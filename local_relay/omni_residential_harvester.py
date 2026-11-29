@@ -1822,7 +1822,14 @@ def parse_idealo_html(html_text: str, task: dict[str, Any], search_url: str) -> 
                     raw_snippet = nt
                     break
 
-        price_val = parse_price_value(raw_snippet)
+        m_eur = re.search(r"(\d+(?:\.\d{3})*(?:,\d{1,2})?)\s*€", raw_snippet)
+        if m_eur:
+            try:
+                price_val: Optional[float] = float(m_eur.group(1).replace(".", "").replace(",", "."))
+            except ValueError:
+                price_val = parse_price_value(raw_snippet)
+        else:
+            price_val = parse_price_value(raw_snippet)
         if price_val is None or price_val <= 0:
             continue
 
@@ -2198,6 +2205,7 @@ def run_task_harvest(
 ) -> dict[str, Any]:
     channels = [str(c).strip().lower() for c in (task.get("channels") or ["olx", "rozetka", "prom", "hotline"])]
     sub_queries = task.get("search_queries") or []
+    channel_queries = task.get("channel_queries") or {}
     if not sub_queries:
         sub_queries = []
 
@@ -2216,7 +2224,13 @@ def run_task_harvest(
     for ch in channels:
         if ch not in CHANNEL_HARVESTERS:
             continue
-        if sub_queries:
+        ch_specific = channel_queries.get(ch)
+        if isinstance(ch_specific, list) and ch_specific:
+            for sq in ch_specific:
+                jobs.append((ch, _query_for_channel(ch, str(sq))))
+        elif isinstance(ch_specific, str) and ch_specific.strip():
+            jobs.append((ch, _query_for_channel(ch, ch_specific)))
+        elif sub_queries:
             for sq in sub_queries:
                 jobs.append((ch, _query_for_channel(ch, str(sq))))
         else:
@@ -2278,6 +2292,9 @@ def run_task_harvest(
         "pickup_regions": task.get("pickup_regions") or [],
         "require_local_pickup": bool(task.get("require_local_pickup", False)),
         "min_ram_gb": task.get("min_ram_gb"),
+        "min_price_uah": task.get("min_price_uah"),
+        "must_include_any": task.get("must_include_any") or [],
+        "exclude_terms": task.get("exclude_terms") or [],
         "channels": channels,
         "offers": offers,
         "manual_links": manual_links,
@@ -2637,6 +2654,26 @@ def _extract_quality_signals(o: dict[str, Any]) -> tuple[float, list[str]]:
     return round(min(100.0, score), 1), tags
 
 
+def _passes_relevance_filter(offer: dict[str, Any], task: dict[str, Any], landed_uah: int) -> bool:
+    if not offer.get("in_stock", True):
+        return False
+    specs = offer.get("specs") or {}
+    sell_st = str(specs.get("sell_status") or "").lower()
+    if sell_st in ("unavailable", "out_of_stock", "archive", "limited_out"):
+        return False
+    min_uah = task.get("min_price_uah")
+    if min_uah is not None and landed_uah < float(min_uah):
+        return False
+    title_low = (offer.get("title") or "").lower()
+    excl = [str(x).strip().lower() for x in (task.get("exclude_terms") or []) if str(x).strip()]
+    if any(term in title_low for term in excl):
+        return False
+    must_any = [str(x).strip().lower() for x in (task.get("must_include_any") or []) if str(x).strip()]
+    if must_any and not any(term in title_low for term in must_any):
+        return False
+    return True
+
+
 def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
     ch_order = [
         ("aliexpress", "AliExpress", "#f97316"),
@@ -2667,7 +2704,7 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
             if bk == "europe_de" and float(o.get("price_raw") or 0) < 10.0:
                 continue
             landed, orig, tax = _estimate_landed_uah_local(o, weight_kg)
-            if min_price_uah > 0 and landed < min_price_uah:
+            if not _passes_relevance_filter(o, t, landed):
                 continue
             qscore, qtags = _extract_quality_signals(o)
             buckets[bk].append({

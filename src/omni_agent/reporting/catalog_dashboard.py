@@ -130,6 +130,10 @@ def build_catalog_payload(
         buckets: dict[str, list[dict[str, Any]]] = {k: [] for k, _, _ in CHANNEL_ORDER}
 
         for o in t["offers_by_url"].values():
+            if not o.get("in_stock", True):
+                continue
+            if str((o.get("specs") or {}).get("sell_status") or "").lower() in ("unavailable", "out_of_stock", "archive"):
+                continue
             b = _normalize_channel_bucket(o.get("channel", ""))
             if b not in buckets:
                 continue
