@@ -54,8 +54,10 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo [2/3] Gotovo! Vidkrivayu COPY_TO_ANTIGRAVITY.md ta papku output\ ...
-if exist "output\COPY_TO_ANTIGRAVITY.md" (
+echo [2/3] Gotovo! Vidkrivayu output\CATALOG_REPORT.html u brauzeri ta papku output\ ...
+if exist "output\CATALOG_REPORT.html" (
+    start "" "output\CATALOG_REPORT.html"
+) else if exist "output\COPY_TO_ANTIGRAVITY.md" (
     start "" notepad.exe "output\COPY_TO_ANTIGRAVITY.md"
 )
 if exist "output" (
