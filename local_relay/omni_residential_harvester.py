@@ -2582,8 +2582,7 @@ def _estimate_landed_uah_local(offer: dict[str, Any], weight_kg: float) -> tuple
     return round(price * rate), f"{price} {cur}", cur
 
 
-def build_catalog_report_html(bundle: dict[str, Any], top_n: int = 10) -> str:
-    """Build a 100% offline-capable HTML catalog (1 product = 1 expandable card, 5 channels separated, Top-N sorted)."""
+def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
     ch_order = [
         ("aliexpress", "AliExpress", "#f97316"),
         ("prom", "Prom.ua", "#8b5cf6"),
@@ -2626,44 +2625,63 @@ def build_catalog_report_html(bundle: dict[str, Any], top_n: int = 10) -> str:
         for ck, _, _ in ch_order:
             items = buckets[ck]
             items.sort(key=lambda x: (x["landed"], -x["sold"]))
-            top_items = items[:top_n]
-            min_u = top_items[0]["landed"] if top_items else None
+            min_u = items[0]["landed"] if items else None
             if min_u is not None and (best_uah is None or min_u < best_uah):
                 best_uah = min_u
                 best_ch = ck
-            ch_map[ck] = [len(items), min_u, top_items, fallbacks.get(ck)]
+            ch_map[ck] = [len(items), min_u, items, fallbacks.get(ck)]
         products.append([tid, title, weight_kg, best_ch, ch_map])
+    return products
 
+
+def _render_catalog_page(
+    products: list[list[Any]],
+    *,
+    gen_at: str,
+    page_title: str,
+    top_n: int = 10,
+    is_single_product: bool = False,
+) -> str:
     data_js = json.dumps(products, ensure_ascii=False).replace("</", "<\\/")
-    gen_at = bundle.get("generated_at", "")
+    single_js = "true" if is_single_product else "false"
+    back_link = '<a href="../CATALOG_REPORT.html" class="btn" style="text-decoration:none">← Усі товари (Каталог)</a>' if is_single_product else ""
+    controls = (
+        f'<div style="display:flex;gap:8px;flex-wrap:wrap">{back_link}</div>'
+        if is_single_product
+        else '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="q" placeholder="Пошук товару..."><button class="btn" id="exp">Розгорнути всі</button><button class="btn" id="col">Згорнути всі</button></div>'
+    )
     return f"""<!DOCTYPE html>
 <html lang="uk"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Omni Shopping — Каталог результатів ({gen_at})</title>
+<title>{html_lib.escape(page_title)}</title>
 <style>
 :root{{--bg:#0f172a;--card:#1e293b;--bd:#334155;--fg:#f1f5f9;--mut:#94a3b8;--lnk:#38bdf8;--hi:rgba(56,189,248,.12)}}
 @media (prefers-color-scheme:light){{:root{{--bg:#f8fafc;--card:#ffffff;--bd:#e2e8f0;--fg:#0f172a;--mut:#64748b;--lnk:#0284c7;--hi:rgba(2,132,199,.09)}}}}
 *{{box-sizing:border-box}}body{{margin:0;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.45}}
 .wrap{{max-width:1280px;margin:0 auto}}.hdr{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--bd);margin-bottom:16px}}
-h1{{margin:4px 0 0;font-size:22px}}.mut{{color:var(--mut);font-size:12px}}.btn,input{{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer}}
+h1{{margin:4px 0 0;font-size:21px}}.mut{{color:var(--mut);font-size:12px}}.btn,input{{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer}}
 .btn.act{{background:var(--lnk);color:#fff;border-color:var(--lnk)}}.card{{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:12px;overflow:hidden}}
 .chdr{{padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:10px}}.chdr:hover{{background:var(--hi)}}
-.row{{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}}.pills{{display:flex;flex-wrap:wrap;gap:6px}}
+.row{{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}}.pills{{display:flex;flex-wrap:wrap;gap:6px}}
 .pill{{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:8px;border:1px solid var(--bd);font-size:12px;background:var(--bg)}}
 .pill.best{{border-color:var(--lnk);background:var(--hi);font-weight:700}}.dot{{width:8px;height:8px;border-radius:50%;display:inline-block}}
 .body{{padding:16px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:14px}}.tabs{{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center}}
+.bars{{padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);display:flex;flex-direction:column;gap:6px}}
+.brow{{display:flex;align-items:center;gap:10px;font-size:12px}}.btrack{{flex:1;height:14px;background:var(--card);border:1px solid var(--bd);border-radius:4px;overflow:hidden}}.bfill{{height:100%;border-radius:3px}}
 table{{width:100%;border-collapse:collapse;font-size:12px}}th,td{{padding:7px 8px;border-top:1px solid var(--bd);text-align:left;vertical-align:top}}
 th{{color:var(--mut);font-weight:600;background:var(--bg)}}tr.bestrow{{background:var(--hi)}}a{{color:var(--lnk);text-decoration:none}}a:hover{{text-decoration:underline}}
-.tblbox{{border:1px solid var(--bd);border-radius:10px;overflow-x:auto}}.tblhdr{{padding:8px 12px;background:var(--bg);font-weight:700;font-size:12px;display:flex;justify-content:space-between}}
+.tblbox{{border:1px solid var(--bd);border-radius:10px;overflow-x:auto}}.tblhdr{{padding:8px 12px;background:var(--bg);font-weight:700;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}}
+.tblftr{{padding:8px 12px;background:var(--bg);border-top:1px solid var(--bd);display:flex;justify-content:center;gap:8px}}
 .fb{{padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}}
 .mono{{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}}
 </style></head><body><div class="wrap">
-<div class="hdr"><div><div class="mut">OMNI SHOPPING RELAY · {gen_at} · 100% VERIFIED DATA</div><h1>Каталог товарів: 1 товар = 1 картка, Топ-{top_n} по кожному каналу</h1></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="q" placeholder="Пошук товару..."><button class="btn" id="exp">Розгорнути всі</button><button class="btn" id="col">Згорнути всі</button></div></div>
+<div class="hdr"><div><div class="mut">OMNI SHOPPING RELAY · {gen_at} · 100% VERIFIED DATA</div><h1>{html_lib.escape(page_title)}</h1></div>{controls}</div>
 <div id="root"></div></div>
 <script>
 const CH=[["aliexpress","AliExpress","#f97316"],["prom","Prom.ua","#8b5cf6"],["rozetka","Rozetka","#10b981"],["hotline","Hotline","#06b6d4"],["europe_de","Європа DE (NP Shopping)","#3b82f6"]];
 const DATA={data_js};
-const st={{q:"",open:new Set(DATA.map(x=>x[0])),tab:{{}},sort:{{}}}};
+const IS_SINGLE={single_js};
+const DEF_TOP={top_n};
+const st={{q:"",open:new Set(IS_SINGLE?DATA.map(x=>x[0]):DATA.slice(0,2).map(x=>x[0])),tab:{{}},sort:{{}},lim:{{}}}};
 const esc=s=>String(s||"").replace(/[&<>"']/g,m=>({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[m]));
 const fU=n=>n==null?"—":Number(n).toLocaleString("uk-UA")+" ₴";
 function draw(){{
@@ -2671,11 +2689,14 @@ function draw(){{
   const q=st.q.trim().toLowerCase();
   DATA.forEach(([tid,title,w,bestCh,chs])=>{{
     if(q && !title.toLowerCase().includes(q) && !tid.toLowerCase().includes(q)) return;
-    const isO=st.open.has(tid), curT=st.tab[tid]||"all", curS=st.sort[tid]||"price";
+    const isO=IS_SINGLE||st.open.has(tid), curT=st.tab[tid]||"all", curS=st.sort[tid]||"price";
     const pills=CH.map(([k,l,c])=>{{const [tot,minU]=chs[k]||[0,null];const b=bestCh===k&&minU!=null;return `<span class="pill ${{b?"best":""}}"><span class="dot" style="background:${{c}}"></span>${{l.split(" ")[0]}}: <span class="mono">${{minU!=null?fU(minU):"0 шт"}}</span>${{b?" ★":""}}</span>`;}}).join("");
     let body="";
     if(isO){{
-      const tBtns=[`<button class="btn ${{curT==="all"?"act":""}}" onclick="setT('${{tid}}','all')">Усі канали</button>`,...CH.map(([k,l])=>`<button class="btn ${{curT===k?"act":""}}" onclick="setT('${{tid}}','${{k}}')">${{l}} (${{(chs[k]||[0,null,[]])[2].length}})</button>`)].join("");
+      const mins=CH.map(([k])=>(chs[k]||[])[1]).filter(v=>v!=null);
+      const maxM=mins.length?Math.max(...mins):1;
+      const barsHtml=mins.length?`<div class="bars">${{CH.map(([k,l,c])=>{{const u=(chs[k]||[])[1];if(u==null)return"";const pct=Math.max(6,Math.round(u/maxM*100));const b=bestCh===k;return `<div class="brow"><span style="width:170px" class="mut">${{l}}</span><div class="btrack"><div class="bfill" style="width:${{pct}}%;background:${{c}};opacity:${{b?1:0.75}}"></div></div><span class="mono" style="width:105px;text-align:right;font-weight:${{b?700:400}}">${{fU(u)}}${{b?" ★":""}}</span></div>`;}}).join("")}}</div>`:"";
+      const tBtns=[`<button class="btn ${{curT==="all"?"act":""}}" onclick="setT('${{tid}}','all')">Усі канали</button>`,...CH.map(([k,l])=>`<button class="btn ${{curT===k?"act":""}}" onclick="setT('${{tid}}','${{k}}')">${{l}} (${{(chs[k]||[0,null,[]])[0]}})</button>`)].join("");
       const sBtns=`<div style="display:flex;gap:6px;align-items:center"><span class="mut">Сортування:</span><button class="btn ${{curS==="price"?"act":""}}" onclick="setS('${{tid}}','price')">Ціна ↑</button><button class="btn ${{curS==="sold"?"act":""}}" onclick="setS('${{tid}}','sold')">Продажі ↓</button></div>`;
       const shown=curT==="all"?CH:CH.filter(x=>x[0]===curT);
       const tbls=shown.map(([k,l,c])=>{{
@@ -2683,28 +2704,74 @@ function draw(){{
         let its=[...raw];
         if(curS==="sold") its.sort((a,b)=>(b.sold-a.sold)||((b.rating||0)-(a.rating||0))||(a.landed-b.landed));
         if(!its.length) return `<div class="fb"><div><span class="dot" style="background:${{c}};margin-right:6px"></span><b>${{l}}</b> — 0 карток (${{fb?esc(fb[0]):"немає даних"}})</div>${{fb&&fb[1]?`<a href="${{esc(fb[1])}}" target="_blank">Прямий пошук ↗</a>`:""}}</div>`;
-        const rows=its.map((it,i)=>{{
+        const limKey=tid+"|"+k, curLim=st.lim[limKey]||DEF_TOP;
+        const vis=its.slice(0,curLim);
+        const rows=vis.map((it,i)=>{{
           const bm=bestCh===k&&i===0&&curS==="price";
           const m=[];if(it.sold>0)m.push(it.sold+" продано");if(it.rating)m.push(it.rating+" ★");
           return `<tr class="${{bm?"bestrow":""}}"><td class="mono mut">${{i+1}}</td><td class="mono"><b>${{fU(it.landed)}}</b>${{bm?" ★":""}}</td><td class="mono mut">${{esc(it.orig)}}</td><td class="mut">${{esc(it.tax)}}</td><td class="mut">${{m.length?esc(m.join(" · ")):"—"}}</td><td><a href="${{esc(it.url)}}" target="_blank">${{esc(it.title)}} ↗</a></td></tr>`;
         }}).join("");
-        return `<div class="tblbox"><div class="tblhdr"><span><span class="dot" style="background:${{c}};margin-right:6px"></span>${{l}} — Топ-${{its.length}}</span><span class="mut">Зібрано: ${{tot}}</span></div><table><thead><tr><th>#</th><th>Під ключ</th><th>Ориг. ціна</th><th>Доставка / Мито</th><th>Продажі / Рейтинг</th><th>Товар</th></tr></thead><tbody>${{rows}}</tbody></table></div>`;
+        const rem=its.length-vis.length;
+        const ftr=rem>0?`<div class="tblftr"><button class="btn" onclick="more('${{limKey}}',20)">Підвантажити ще +20 (залишилось ${{rem}})</button><button class="btn" onclick="more('${{limKey}}',9999)">Показати всі ${{its.length}}</button></div>`:(its.length>DEF_TOP?`<div class="tblftr"><button class="btn" onclick="resetLim('${{limKey}}')">Згорнути до Топ-${{DEF_TOP}}</button></div>`:"");
+        return `<div class="tblbox"><div class="tblhdr"><span><span class="dot" style="background:${{c}};margin-right:6px"></span>${{l}} — показано ${{vis.length}} з ${{tot}}</span>${{fb&&fb[1]?`<a href="${{esc(fb[1])}}" target="_blank" style="font-weight:500">Пошук на сайті ↗</a>`:""}}</div><table><thead><tr><th>#</th><th>Під ключ</th><th>Ориг. ціна</th><th>Доставка / Мито</th><th>Продажі / Рейтинг</th><th>Товар</th></tr></thead><tbody>${{rows}}</tbody></table>${{ftr}}</div>`;
       }}).join("");
-      body=`<div class="body"><div class="tabs"><div style="display:flex;flex-wrap:wrap;gap:6px">${{tBtns}}</div>${{sBtns}}</div>${{tbls}}</div>`;
+      body=`<div class="body">${{barsHtml}}<div class="tabs"><div style="display:flex;flex-wrap:wrap;gap:6px">${{tBtns}}</div>${{sBtns}}</div>${{tbls}}</div>`;
     }}
+    const openLink=IS_SINGLE?"":`<a href="reports/${{encodeURIComponent(tid)}}.html" target="_blank" class="btn" onclick="event.stopPropagation()" style="text-decoration:none">Окремий звіт ↗</a>`;
+    const togBtn=IS_SINGLE?"":`<span class="btn">${{isO?"▲ Згорнути":"▼ Розгорнути"}}</span>`;
     const d=document.createElement("div");d.className="card";
-    d.innerHTML=`<div class="chdr" onclick="tog('${{tid}}')"><div class="row"><div><div class="mut mono">${{esc(tid)}} · ~${{w}} кг</div><div style="font-weight:700;font-size:15px;margin-top:2px">${{esc(title)}}</div></div><span class="btn">${{isO?"▲ Згорнути":"▼ Розгорнути"}}</span></div><div class="pills">${{pills}}</div></div>${{body}}`;
+    d.innerHTML=`<div class="chdr" onclick="tog('${{tid}}')"><div class="row"><div><div class="mut mono">${{esc(tid)}} · ~${{w}} кг</div><div style="font-weight:700;font-size:15px;margin-top:2px">${{esc(title)}}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${{openLink}}${{togBtn}}</div></div><div class="pills">${{pills}}</div></div>${{body}}`;
     root.appendChild(d);
   }});
 }}
-window.tog=id=>{{if(st.open.has(id))st.open.delete(id);else st.open.add(id);draw();}};
+window.tog=id=>{{if(IS_SINGLE)return;if(st.open.has(id))st.open.delete(id);else st.open.add(id);draw();}};
 window.setT=(id,t)=>{{st.tab[id]=t;draw();}};
 window.setS=(id,s)=>{{st.sort[id]=s;draw();}};
-document.getElementById("q").oninput=e=>{{st.q=e.target.value;draw();}};
-document.getElementById("exp").onclick=()=>{{DATA.forEach(x=>st.open.add(x[0]));draw();}};
-document.getElementById("col").onclick=()=>{{st.open.clear();draw();}};
+window.more=(k,add)=>{{st.lim[k]=(st.lim[k]||DEF_TOP)+add;draw();}};
+window.resetLim=k=>{{st.lim[k]=DEF_TOP;draw();}};
+const qEl=document.getElementById("q");if(qEl)qEl.oninput=e=>{{st.q=e.target.value;draw();}};
+const eEl=document.getElementById("exp");if(eEl)eEl.onclick=()=>{{DATA.forEach(x=>st.open.add(x[0]));draw();}};
+const cEl=document.getElementById("col");if(cEl)cEl.onclick=()=>{{st.open.clear();draw();}};
 draw();
 </script></body></html>"""
+
+
+def build_catalog_report_html(bundle: dict[str, Any], top_n: int = 10) -> str:
+    """Build master offline HTML index with all products and full per-channel expandable offers."""
+    products = _prepare_catalog_products(bundle)
+    return _render_catalog_page(
+        products,
+        gen_at=bundle.get("generated_at", ""),
+        page_title=f"Каталог товарів ({len(products)} позицій) — усі канали + окремі звіти",
+        top_n=top_n,
+        is_single_product=False,
+    )
+
+
+def write_per_task_html_reports(bundle: dict[str, Any], out_dir: Path, top_n: int = 10) -> list[Path]:
+    """Write an individual standalone HTML report output/reports/<TASK_ID>.html for each product."""
+    products = _prepare_catalog_products(bundle)
+    reports_dir = out_dir / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    gen_at = bundle.get("generated_at", "")
+    written: list[Path] = []
+    for prod in products:
+        tid = str(prod[0])
+        title = str(prod[1])
+        safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", tid)
+        p_path = reports_dir / f"{safe_id}.html"
+        p_path.write_text(
+            _render_catalog_page(
+                [prod],
+                gen_at=gen_at,
+                page_title=f"{tid}: {title}",
+                top_n=top_n,
+                is_single_product=True,
+            ),
+            encoding="utf-8",
+        )
+        written.append(p_path)
+    return written
 
 
 def _load_dotenv_vars(search_dirs: list[Path]) -> dict[str, str]:
@@ -3024,6 +3091,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     catalog_html_path = out_dir / "CATALOG_REPORT.html"
     catalog_html_path.write_text(build_catalog_report_html(bundle, top_n=10), encoding="utf-8")
+    per_task_paths = write_per_task_html_reports(bundle, out_dir, top_n=10)
 
     env_vars = _load_dotenv_vars([script_dir, script_dir.parent, Path.cwd()])
     webhook_url = (
