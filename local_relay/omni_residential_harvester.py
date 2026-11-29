@@ -20,6 +20,7 @@ import gzip
 import hashlib
 import html as html_lib
 import json
+import math
 import os
 import random
 import re
@@ -1405,8 +1406,13 @@ def harvest_hotline(
 # AliExpress (Embedded JSON + HTML card fallback + x5sec fail-closed)
 # ---------------------------------------------------------------------------
 
-def build_aliexpress_search_url(query: str) -> str:
-    return f"https://www.aliexpress.com/wholesale?SearchText={urllib.parse.quote_plus(query)}"
+def build_aliexpress_search_url(query: str, sort_by: Optional[str] = None) -> str:
+    url = f"https://www.aliexpress.com/wholesale?SearchText={urllib.parse.quote_plus(query)}"
+    if sort_by == "orders":
+        url += "&sortType=total_tranpro_desc"
+    elif sort_by == "price_asc":
+        url += "&sortType=price_asc"
+    return url
 
 
 def _extract_ali_init_json(html_text: str) -> Optional[dict[str, Any]]:
@@ -1681,7 +1687,8 @@ def harvest_aliexpress(
     timeout: float = 20.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     global _ALIEXPRESS_LAST_TS
-    url = build_aliexpress_search_url(query)
+    sort_by = task.get("aliexpress_sort")
+    url = build_aliexpress_search_url(query, sort_by=str(sort_by) if sort_by else None)
     cookies = {"aep_usuc_f": "site=glo&c_tp=USD&region=UA&b_locale=en_US"}
     with _ALIEXPRESS_LOCK:
         now = time.monotonic()
@@ -2261,7 +2268,9 @@ def run_task_harvest(
         "queries_i18n": task.get("queries_i18n") or {},
         "allowed_conditions": task.get("allowed_conditions") or ["brand_new", "open_box", "used_good", "refurbished"],
         "max_budget_uah": task.get("max_budget_uah"),
+        "min_price_uah": task.get("min_price_uah"),
         "target_price_uah": task.get("target_price_uah"),
+        "default_sort": task.get("default_sort"),
         "urgency_days": task.get("urgency_days", 14),
         "estimated_weight_kg": task.get("estimated_weight_kg", 1.5),
         "volumetric_factor": task.get("volumetric_factor", 1.0),
@@ -2582,6 +2591,52 @@ def _estimate_landed_uah_local(offer: dict[str, Any], weight_kg: float) -> tuple
     return round(price * rate), f"{price} {cur}", cur
 
 
+def _extract_quality_signals(o: dict[str, Any]) -> tuple[float, list[str]]:
+    """Compute deterministic social-proof & fabric quality score (0..100) + objective tags from offer fields."""
+    title_low = (o.get("title") or "").lower()
+    store_low = (o.get("store_name") or "").lower()
+    specs = o.get("specs") or {}
+    tags: list[str] = []
+
+    if "sorona" in title_low:
+        tags.append("Sorona")
+    m_gsm = re.search(r"\b(1[89]0|2[0-9]0|3[0-4]0)\s*(?:g|gsm|г/м)\b", title_low)
+    gsm_val = int(m_gsm.group(1)) if m_gsm else 0
+    if gsm_val:
+        tags.append(f"{gsm_val}g")
+    if re.search(r"(?:combed|ring[\s-]?spun|пеньє|пенье|компакт|heavyweight|heavy\s+cotton)", title_low):
+        tags.append("Combed/Heavy")
+    if re.search(r"(?:plus\s*size|3xl|4xl|5xl|6xl|oversize|великі\s+розміри|\b58\b)", title_low):
+        tags.append("Plus/Oversize")
+    if re.search(r"(?:custom|diy|name\s+number|нанесення|принт\s+номер)", title_low):
+        tags.append("Custom")
+    if specs.get("is_choice") or "choice" in store_low:
+        tags.append("Choice")
+
+    rating = o.get("seller_rating")
+    sold = int(o.get("orders_or_reviews") or 0)
+    score = 0.0
+    if rating is not None:
+        r = max(0.0, min(5.0, float(rating)))
+        if r >= 4.9:
+            score += 45.0
+        elif r >= 4.7:
+            score += 36.0
+        elif r >= 4.5:
+            score += 24.0
+        else:
+            score += max(0.0, (r - 3.5) * 12.0)
+    if sold > 0:
+        score += min(35.0, math.log10(sold + 1) * 11.5)
+    if specs.get("is_choice") or int(o.get("trust_tier") or 2) == 1:
+        score += 8.0
+    if "Sorona" in tags:
+        score += 7.0
+    if gsm_val >= 220:
+        score += 5.0
+    return round(min(100.0, score), 1), tags
+
+
 def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
     ch_order = [
         ("aliexpress", "AliExpress", "#f97316"),
@@ -2595,6 +2650,8 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
         tid = t.get("task_id", "TASK")
         title = t.get("raw_query", tid)
         weight_kg = float(t.get("estimated_weight_kg") or 1.0)
+        min_price_uah = float(t.get("min_price_uah") or 0.0)
+        default_sort = str(t.get("default_sort") or "price")
         buckets: dict[str, list[dict[str, Any]]] = {k: [] for k, _, _ in ch_order}
         fallbacks: dict[str, list[str]] = {}
         for ml in t.get("manual_links") or []:
@@ -2610,12 +2667,17 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
             if bk == "europe_de" and float(o.get("price_raw") or 0) < 10.0:
                 continue
             landed, orig, tax = _estimate_landed_uah_local(o, weight_kg)
+            if min_price_uah > 0 and landed < min_price_uah:
+                continue
+            qscore, qtags = _extract_quality_signals(o)
             buckets[bk].append({
                 "landed": landed,
                 "orig": orig,
                 "tax": tax,
                 "sold": int(o.get("orders_or_reviews") or 0),
                 "rating": o.get("seller_rating"),
+                "qscore": qscore,
+                "tags": qtags,
                 "title": (o.get("title") or "").strip(),
                 "url": o.get("url", ""),
             })
@@ -2630,7 +2692,7 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
                 best_uah = min_u
                 best_ch = ck
             ch_map[ck] = [len(items), min_u, items, fallbacks.get(ck)]
-        products.append([tid, title, weight_kg, best_ch, ch_map])
+        products.append([tid, title, weight_kg, best_ch, ch_map, default_sort])
     return products
 
 
@@ -2654,8 +2716,8 @@ def _render_catalog_page(
 <html lang="uk"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html_lib.escape(page_title)}</title>
 <style>
-:root{{--bg:#0f172a;--card:#1e293b;--bd:#334155;--fg:#f1f5f9;--mut:#94a3b8;--lnk:#38bdf8;--hi:rgba(56,189,248,.12)}}
-@media (prefers-color-scheme:light){{:root{{--bg:#f8fafc;--card:#ffffff;--bd:#e2e8f0;--fg:#0f172a;--mut:#64748b;--lnk:#0284c7;--hi:rgba(2,132,199,.09)}}}}
+:root{{--bg:#0f172a;--card:#1e293b;--bd:#334155;--fg:#f1f5f9;--mut:#94a3b8;--lnk:#38bdf8;--hi:rgba(56,189,248,.12);--tag:#0ea5e9}}
+@media (prefers-color-scheme:light){{:root{{--bg:#f8fafc;--card:#ffffff;--bd:#e2e8f0;--fg:#0f172a;--mut:#64748b;--lnk:#0284c7;--hi:rgba(2,132,199,.09);--tag:#0369a1}}}}
 *{{box-sizing:border-box}}body{{margin:0;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.45}}
 .wrap{{max-width:1280px;margin:0 auto}}.hdr{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--bd);margin-bottom:16px}}
 h1{{margin:4px 0 0;font-size:21px}}.mut{{color:var(--mut);font-size:12px}}.btn,input{{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer}}
@@ -2673,6 +2735,7 @@ th{{color:var(--mut);font-weight:600;background:var(--bg)}}tr.bestrow{{backgroun
 .tblftr{{padding:8px 12px;background:var(--bg);border-top:1px solid var(--bd);display:flex;justify-content:center;gap:8px}}
 .fb{{padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}}
 .mono{{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}}
+.qtag{{display:inline-block;padding:1px 6px;margin:2px 4px 0 0;border-radius:5px;font-size:10px;font-weight:600;background:var(--hi);color:var(--tag);border:1px solid var(--bd)}}
 </style></head><body><div class="wrap">
 <div class="hdr"><div><div class="mut">OMNI SHOPPING RELAY · {gen_at} · 100% VERIFIED DATA</div><h1>{html_lib.escape(page_title)}</h1></div>{controls}</div>
 <div id="root"></div></div>
@@ -2687,9 +2750,9 @@ const fU=n=>n==null?"—":Number(n).toLocaleString("uk-UA")+" ₴";
 function draw(){{
   const root=document.getElementById("root");root.innerHTML="";
   const q=st.q.trim().toLowerCase();
-  DATA.forEach(([tid,title,w,bestCh,chs])=>{{
+  DATA.forEach(([tid,title,w,bestCh,chs,defSort])=>{{
     if(q && !title.toLowerCase().includes(q) && !tid.toLowerCase().includes(q)) return;
-    const isO=IS_SINGLE||st.open.has(tid), curT=st.tab[tid]||"all", curS=st.sort[tid]||"price";
+    const isO=IS_SINGLE||st.open.has(tid), curT=st.tab[tid]||"all", curS=st.sort[tid]||defSort||"price";
     const pills=CH.map(([k,l,c])=>{{const [tot,minU]=chs[k]||[0,null];const b=bestCh===k&&minU!=null;return `<span class="pill ${{b?"best":""}}"><span class="dot" style="background:${{c}}"></span>${{l.split(" ")[0]}}: <span class="mono">${{minU!=null?fU(minU):"0 шт"}}</span>${{b?" ★":""}}</span>`;}}).join("");
     let body="";
     if(isO){{
@@ -2697,23 +2760,26 @@ function draw(){{
       const maxM=mins.length?Math.max(...mins):1;
       const barsHtml=mins.length?`<div class="bars">${{CH.map(([k,l,c])=>{{const u=(chs[k]||[])[1];if(u==null)return"";const pct=Math.max(6,Math.round(u/maxM*100));const b=bestCh===k;return `<div class="brow"><span style="width:170px" class="mut">${{l}}</span><div class="btrack"><div class="bfill" style="width:${{pct}}%;background:${{c}};opacity:${{b?1:0.75}}"></div></div><span class="mono" style="width:105px;text-align:right;font-weight:${{b?700:400}}">${{fU(u)}}${{b?" ★":""}}</span></div>`;}}).join("")}}</div>`:"";
       const tBtns=[`<button class="btn ${{curT==="all"?"act":""}}" onclick="setT('${{tid}}','all')">Усі канали</button>`,...CH.map(([k,l])=>`<button class="btn ${{curT===k?"act":""}}" onclick="setT('${{tid}}','${{k}}')">${{l}} (${{(chs[k]||[0,null,[]])[0]}})</button>`)].join("");
-      const sBtns=`<div style="display:flex;gap:6px;align-items:center"><span class="mut">Сортування:</span><button class="btn ${{curS==="price"?"act":""}}" onclick="setS('${{tid}}','price')">Ціна ↑</button><button class="btn ${{curS==="sold"?"act":""}}" onclick="setS('${{tid}}','sold')">Продажі ↓</button></div>`;
+      const sBtns=`<div style="display:flex;gap:6px;align-items:center"><span class="mut">Сортування:</span><button class="btn ${{curS==="quality"?"act":""}}" onclick="setS('${{tid}}','quality')">Топ відгуки ★</button><button class="btn ${{curS==="sold"?"act":""}}" onclick="setS('${{tid}}','sold')">Продажі ↓</button><button class="btn ${{curS==="price"?"act":""}}" onclick="setS('${{tid}}','price')">Ціна ↑</button></div>`;
       const shown=curT==="all"?CH:CH.filter(x=>x[0]===curT);
       const tbls=shown.map(([k,l,c])=>{{
         const [tot,minU,raw,fb]=chs[k]||[0,null,[],null];
         let its=[...raw];
-        if(curS==="sold") its.sort((a,b)=>(b.sold-a.sold)||((b.rating||0)-(a.rating||0))||(a.landed-b.landed));
+        if(curS==="price") its.sort((a,b)=>(a.landed-b.landed)||(b.sold-a.sold));
+        else if(curS==="sold") its.sort((a,b)=>(b.sold-a.sold)||((b.rating||0)-(a.rating||0))||(a.landed-b.landed));
+        else if(curS==="quality") its.sort((a,b)=>((b.qscore||0)-(a.qscore||0))||(b.sold-a.sold)||((b.rating||0)-(a.rating||0))||(a.landed-b.landed));
         if(!its.length) return `<div class="fb"><div><span class="dot" style="background:${{c}};margin-right:6px"></span><b>${{l}}</b> — 0 карток (${{fb?esc(fb[0]):"немає даних"}})</div>${{fb&&fb[1]?`<a href="${{esc(fb[1])}}" target="_blank">Прямий пошук ↗</a>`:""}}</div>`;
         const limKey=tid+"|"+k, curLim=st.lim[limKey]||DEF_TOP;
         const vis=its.slice(0,curLim);
         const rows=vis.map((it,i)=>{{
-          const bm=bestCh===k&&i===0&&curS==="price";
-          const m=[];if(it.sold>0)m.push(it.sold+" продано");if(it.rating)m.push(it.rating+" ★");
-          return `<tr class="${{bm?"bestrow":""}}"><td class="mono mut">${{i+1}}</td><td class="mono"><b>${{fU(it.landed)}}</b>${{bm?" ★":""}}</td><td class="mono mut">${{esc(it.orig)}}</td><td class="mut">${{esc(it.tax)}}</td><td class="mut">${{m.length?esc(m.join(" · ")):"—"}}</td><td><a href="${{esc(it.url)}}" target="_blank">${{esc(it.title)}} ↗</a></td></tr>`;
+          const bm=(curS==="price"&&bestCh===k&&i===0)||(curS==="quality"&&i===0&&(it.qscore||0)>=60);
+          const m=[];if(it.rating)m.push(it.rating+" ★");if(it.sold>0)m.push(it.sold+" продано");if(it.qscore)m.push("Score "+it.qscore);
+          const tgs=(it.tags||[]).map(t=>`<span class="qtag">${{esc(t)}}</span>`).join("");
+          return `<tr class="${{bm?"bestrow":""}}"><td class="mono mut">${{i+1}}</td><td class="mono"><b>${{fU(it.landed)}}</b>${{bm?" ★":""}}</td><td class="mono mut">${{esc(it.orig)}}</td><td class="mut">${{esc(it.tax)}}</td><td class="mut">${{m.length?esc(m.join(" · ")):"—"}}</td><td><a href="${{esc(it.url)}}" target="_blank">${{esc(it.title)}} ↗</a>${{tgs?`<div>${{tgs}}</div>`:""}}</td></tr>`;
         }}).join("");
         const rem=its.length-vis.length;
         const ftr=rem>0?`<div class="tblftr"><button class="btn" onclick="more('${{limKey}}',20)">Підвантажити ще +20 (залишилось ${{rem}})</button><button class="btn" onclick="more('${{limKey}}',9999)">Показати всі ${{its.length}}</button></div>`:(its.length>DEF_TOP?`<div class="tblftr"><button class="btn" onclick="resetLim('${{limKey}}')">Згорнути до Топ-${{DEF_TOP}}</button></div>`:"");
-        return `<div class="tblbox"><div class="tblhdr"><span><span class="dot" style="background:${{c}};margin-right:6px"></span>${{l}} — показано ${{vis.length}} з ${{tot}}</span>${{fb&&fb[1]?`<a href="${{esc(fb[1])}}" target="_blank" style="font-weight:500">Пошук на сайті ↗</a>`:""}}</div><table><thead><tr><th>#</th><th>Під ключ</th><th>Ориг. ціна</th><th>Доставка / Мито</th><th>Продажі / Рейтинг</th><th>Товар</th></tr></thead><tbody>${{rows}}</tbody></table>${{ftr}}</div>`;
+        return `<div class="tblbox"><div class="tblhdr"><span><span class="dot" style="background:${{c}};margin-right:6px"></span>${{l}} — показано ${{vis.length}} з ${{tot}}</span>${{fb&&fb[1]?`<a href="${{esc(fb[1])}}" target="_blank" style="font-weight:500">Пошук на сайті ↗</a>`:""}}</div><table><thead><tr><th>#</th><th>Під ключ</th><th>Ориг. ціна</th><th>Доставка / Мито</th><th>Відгуки / Продажі</th><th>Товар</th></tr></thead><tbody>${{rows}}</tbody></table>${{ftr}}</div>`;
       }}).join("");
       body=`<div class="body">${{barsHtml}}<div class="tabs"><div style="display:flex;flex-wrap:wrap;gap:6px">${{tBtns}}</div>${{sBtns}}</div>${{tbls}}</div>`;
     }}
