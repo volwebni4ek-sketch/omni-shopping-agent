@@ -1,28 +1,12 @@
 {
   "manifest_version": "1.0",
-  "wave": "The Pashyny Family Team Merch — Sorona + Cotton (~600 UAH/pcs, 11 pcs, Sizes incl. 58 / 3XL-5XL)",
-  "description": "High-rating, orders-sorted harvest for The Pashyny family uniform (Sorona + Combed Cotton blanks & sporty merch cuts on AliExpress + premium UA blanks benchmark on Prom/Rozetka)",
-  "team_roster_meta": {
-    "team_name": "THE PASHYNY",
-    "budget_per_shirt_uah": 600,
-    "members": [
-      {"number": "00", "role": "Бабуся", "back_text": "PASHYNA", "size_notes": "UA 58 (Plus Size, груди ~116-124 см)"},
-      {"number": "01", "role": "Тато", "back_text": "PASHYN / TBD", "size_notes": "90 кг, 172 см (груди ~114-120 см, не довга — boxy/regular)"},
-      {"number": "02", "role": "Мама", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "03", "role": "Олег", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "04", "role": "Іван", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "05", "role": "Надія", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "06", "role": "Оксана", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "07", "role": "Ярина", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "08", "role": "Святослав", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "09", "role": "Меланія", "back_text": "TBD", "size_notes": "Уточнити"},
-      {"number": "10", "role": "Анна", "back_text": "TBD", "size_notes": "Уточнити"}
-    ]
-  },
+  "project": "the_pashyny",
+  "wave": "The Pashyny Family Team Merch — Sorona + Cotton (~600 UAH/pcs, 11 pcs, Sizes incl. UA 58 / 3XL-5XL & Youth)",
+  "description": "Dedicated multi-query harvest for The Pashyny family uniform (Sorona + Combed Cotton on AliExpress sorted by orders + UA blanks benchmark on Prom/Rozetka). Results are saved to local_relay/the_pashyny/output/.",
   "tasks": [
     {
       "task_id": "PASHYNY-01-SORONA-UNISEX",
-      "raw_query": "The Pashyny: Sorona + бавовна (унісекс / чоловічі, 230-260 г/м², топ-відгуки, включно з Plus Size 3XL-5XL)",
+      "raw_query": "The Pashyny: Sorona + бавовна (унісекс / чоловічі, 230-260 г/м², топ-відгуки, Plus Size 3XL-5XL)",
       "canonical_mpns": ["Sorona Cotton"],
       "queries_i18n": {
         "en": "sorona cotton t-shirt 240gsm blank"
@@ -48,7 +32,7 @@
     },
     {
       "task_id": "PASHYNY-02-SORONA-WOMEN",
-      "raw_query": "The Pashyny: Sorona + бавовна жіночі (класичні, вільні та Plus Size до 58-го / 4XL-5XL)",
+      "raw_query": "The Pashyny: Sorona + бавовна жіночі (класичні, вільні та Plus Size під 58-й / 4XL-5XL)",
       "canonical_mpns": ["Sorona Women"],
       "queries_i18n": {
         "en": "sorona cotton t-shirt women"
@@ -73,7 +57,7 @@
     },
     {
       "task_id": "PASHYNY-03-RAGLAN-CUSTOM",
-      "raw_query": "The Pashyny: Спортивно-мерчевий фасон (реглан / бейсболка / кастомний друк номера на щільній бавовні)",
+      "raw_query": "The Pashyny: Спортивно-мерчевий фасон (реглан / бейсбольна / кастомний друк номера на щільній бавовні)",
       "canonical_mpns": ["Raglan Merch"],
       "queries_i18n": {
         "en": "raglan t-shirt heavyweight cotton unisex"
@@ -97,8 +81,33 @@
       "channels": ["aliexpress"]
     },
     {
-      "task_id": "PASHYNY-04-UA-BLANKS",
-      "raw_query": "The Pashyny: Преміум-бланки в Україні (компакт-пеньє 200-240 г/м², Malfini Heavy New, B&C E190, Sol's Imperial)",
+      "task_id": "PASHYNY-04-KIDS-YOUTH",
+      "raw_query": "The Pashyny: Sorona / щільна чесана бавовна — підліткові та дитячі (сімейний фемілі-лук)",
+      "canonical_mpns": ["Family Sorona Kids"],
+      "queries_i18n": {
+        "en": "family matching t-shirt heavy cotton blank"
+      },
+      "search_queries": [
+        "sorona cotton t-shirt kids youth blank",
+        "heavyweight combed cotton t-shirt kids blank",
+        "family matching plain cotton t-shirt heavyweight"
+      ],
+      "category": "general",
+      "allowed_conditions": ["brand_new"],
+      "min_price_uah": 180.0,
+      "max_budget_uah": 650.0,
+      "target_price_uah": 500.0,
+      "estimated_weight_kg": 0.2,
+      "customs_mode": "standard_150eur",
+      "aliexpress_sort": "orders",
+      "default_sort": "quality",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": ["aliexpress"]
+    },
+    {
+      "task_id": "PASHYNY-05-UA-BLANKS",
+      "raw_query": "The Pashyny: Преміум-бланки в Україні (компакт-пеньє 200-240 г/м², Malfini Heavy New, B&C E190)",
       "canonical_mpns": ["Malfini Heavy New", "B&C E190"],
       "queries_i18n": {
         "uk": "футболка компакт пеньє 200 г/м2 однотонна"
