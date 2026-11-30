@@ -1694,6 +1694,114 @@ def parse_aliexpress_html(
 
 _ALIEXPRESS_LOCK = threading.Lock()
 _ALIEXPRESS_LAST_TS = 0.0
+_APIFY_TOKEN_CACHE: Optional[str] = None
+_APIFY_LOW_BALANCE = False
+
+
+def _get_apify_token() -> str:
+    global _APIFY_TOKEN_CACHE
+    if _APIFY_TOKEN_CACHE is not None:
+        return _APIFY_TOKEN_CACHE
+    tok = os.environ.get("APIFY_TOKEN", "").strip()
+    if not tok:
+        sd = Path(__file__).resolve().parent
+        env_vars = _load_dotenv_vars([sd, sd.parent, Path.cwd()])
+        tok = env_vars.get("APIFY_TOKEN", "").strip()
+    _APIFY_TOKEN_CACHE = tok
+    return tok
+
+
+def check_apify_balance(token: str, timeout: float = 10.0) -> Optional[dict[str, Any]]:
+    if not token:
+        return None
+    url = f"https://api.apify.com/v2/users/me/limits?token={urllib.parse.quote(token)}"
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace")).get("data") or {}
+        limits = data.get("limits") or {}
+        current = data.get("current") or {}
+        max_usd = float(limits.get("maxMonthlyUsageUsd") or 5.0)
+        used_usd = float(current.get("monthlyUsageUsd") or 0.0)
+        rem_usd = round(max(0.0, max_usd - used_usd), 2)
+        reset_at = str(data.get("monthlyUsageCycle", {}).get("endAt") or "")[:10]
+        return {"max_usd": max_usd, "used_usd": round(used_usd, 2), "remaining_usd": rem_usd, "reset_at": reset_at}
+    except Exception:
+        return None
+
+
+def _harvest_aliexpress_via_apify(
+    task: dict[str, Any],
+    query: str,
+    token: str,
+    *,
+    timeout: float = 60.0,
+) -> list[dict[str, Any]]:
+    actor_id = os.environ.get("APIFY_ALIEXPRESS_ACTOR", "pintostudio~aliexpress-product-search").strip()
+    endpoint = f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items?token={urllib.parse.quote(token)}&timeout=55"
+    payload = json.dumps({"query": query, "search": query, "maxItems": 30, "country": "UA", "currency": "USD"}).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=payload,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as resp:
+        items = json.loads(resp.read().decode("utf-8", errors="replace"))
+    if not isinstance(items, list):
+        return []
+    offers: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    task_id = task.get("task_id", "")
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        raw_url = str(it.get("url") or it.get("productUrl") or it.get("link") or "")
+        m_id = re.search(r"/item/(\d+)\.html", raw_url)
+        pid = str(it.get("productId") or it.get("id") or (m_id.group(1) if m_id else ""))
+        if not pid or pid in seen_ids:
+            continue
+        title = str(it.get("title") or it.get("subject") or it.get("name") or "").strip()
+        price_val = parse_price_value(str(it.get("price") or it.get("salePrice") or it.get("minPrice") or ""))
+        if not title or price_val is None or price_val <= 0:
+            continue
+        seen_ids.add(pid)
+        sold = 0
+        m_s = re.search(r"(\d[\d,]*)", str(it.get("orders") or it.get("sold") or it.get("tradeCount") or "0"))
+        if m_s:
+            sold = int(m_s.group(1).replace(",", ""))
+        rating = None
+        try:
+            r_raw = it.get("rating") or it.get("starRating") or it.get("averageStar")
+            if r_raw is not None:
+                rating = float(r_raw)
+        except Exception:
+            pass
+        offers.append(
+            {
+                "offer_id": f"ali_ua_{pid}",
+                "task_id": task_id,
+                "channel": "aliexpress",
+                "route_country": "UA",
+                "store_name": str(it.get("storeName") or "AliExpress (Apify)"),
+                "trust_tier": 2,
+                "title": title,
+                "url": f"https://www.aliexpress.com/item/{pid}.html",
+                "image_url": str(it.get("image") or it.get("imageUrl") or ""),
+                "price_raw": price_val,
+                "currency": "USD",
+                "shipping_raw": 0.0,
+                "raw_price_snippet": f"US ${price_val:.2f}",
+                "raw_condition": "New",
+                "in_stock": True,
+                "delivery_days": 14,
+                "warranty_months": 12,
+                "seller_rating": rating,
+                "orders_or_reviews": sold,
+                "specs": {"source": "apify"},
+            }
+        )
+    return offers
 
 
 def harvest_aliexpress(
@@ -1704,9 +1812,18 @@ def harvest_aliexpress(
     chrome_path: Optional[str] = None,
     timeout: float = 20.0,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    global _ALIEXPRESS_LAST_TS
+    global _ALIEXPRESS_LAST_TS, _APIFY_LOW_BALANCE
     sort_by = task.get("aliexpress_sort")
     url = build_aliexpress_search_url(query, sort_by=str(sort_by) if sort_by else None)
+    apify_token = _get_apify_token()
+    if apify_token and not _APIFY_LOW_BALANCE:
+        try:
+            apify_offers = _harvest_aliexpress_via_apify(task, query, apify_token)
+            if apify_offers:
+                return apify_offers, []
+        except Exception as exc:
+            print(f"[apify] AliExpress fallback to local HTTP ({exc})", file=sys.stderr)
+
     cookies = {"aep_usuc_f": "site=glo&c_tp=USD&region=UA&b_locale=en_US"}
     with _ALIEXPRESS_LOCK:
         now = time.monotonic()
@@ -2081,7 +2198,14 @@ def parse_amazon_de_html(html_text: str, task: dict[str, Any], search_url: str) 
         asin = card.attr("data-asin").strip()
         if not asin or asin in seen_asins:
             continue
-        h2_el = card.find("h2")
+        h2_candidates = card.find_all("h2")
+        h2_el = None
+        for cand in h2_candidates:
+            if cand.find("a", predicate=lambda a: bool(a.attr("href"))):
+                h2_el = cand
+                break
+        if not h2_el and h2_candidates:
+            h2_el = max(h2_candidates, key=lambda c: len(c.get_text(" ", strip=True)))
         title = h2_el.get_text(" ", strip=True) if h2_el else ""
         if len(title) < 4:
             continue
