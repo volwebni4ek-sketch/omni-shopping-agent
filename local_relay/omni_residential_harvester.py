@@ -3232,7 +3232,95 @@ def run_self_test() -> int:
     return 0
 
 
+def merge_and_verify_with_link_bank(
+    harvested_tasks: list[dict[str, Any]],
+    bank_path: Path,
+    now_iso: str,
+) -> dict[str, Any]:
+    """
+    Two-stage Searcher -> Verifier + Persistent Link Bank:
+      - Verifies every newly harvested offer against strict relevance & in_stock gates.
+      - Tracks Verification Pass Rate (verified / raw); flags < 50% as LOW_PRECISION.
+      - Persists verified offers into output/link_bank.json and reuses cached verified
+        offers when a channel temporarily fails (CAPTCHA / 403) so good links are never lost.
+    """
+    bank: dict[str, dict[str, Any]] = {}
+    if bank_path.is_file():
+        try:
+            loaded = json.loads(bank_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                bank = loaded
+        except Exception:
+            bank = {}
+
+    summary: dict[str, Any] = {}
+    for t in harvested_tasks:
+        tid = t.get("task_id", "")
+        if not tid or tid == "SAVED_BROWSER_IMPORT":
+            continue
+        weight_kg = float(t.get("estimated_weight_kg") or 1.0)
+        raw_offers = list(t.get("offers") or [])
+        verified_live: list[dict[str, Any]] = []
+        live_urls: set[str] = set()
+        live_channels_with_verified: set[str] = set()
+
+        for o in raw_offers:
+            landed, _, _ = _estimate_landed_uah_local(o, weight_kg)
+            if _passes_relevance_filter(o, t, landed):
+                o_copy = dict(o)
+                specs = dict(o_copy.get("specs") or {})
+                specs["verified_at"] = now_iso
+                specs["from_link_bank"] = False
+                o_copy["specs"] = specs
+                verified_live.append(o_copy)
+                u = o_copy.get("url", "")
+                if u:
+                    live_urls.add(u)
+                    bank.setdefault(tid, {})[u] = o_copy
+                live_channels_with_verified.add((o_copy.get("channel") or "").lower())
+
+        raw_cnt = len(raw_offers)
+        ver_cnt = len(verified_live)
+        pass_rate = round((ver_cnt / raw_cnt) * 100.0, 1) if raw_cnt > 0 else 0.0
+        v_status = "PASS" if (raw_cnt == 0 or pass_rate >= 50.0) else "LOW_PRECISION"
+
+        reused_cached = 0
+        for u, cached_offer in (bank.get(tid) or {}).items():
+            if u in live_urls:
+                continue
+            ch = (cached_offer.get("channel") or "").lower()
+            # Reuse cached verified offers for channels that returned 0 verified offers in this run
+            if ch not in live_channels_with_verified:
+                landed, _, _ = _estimate_landed_uah_local(cached_offer, weight_kg)
+                if _passes_relevance_filter(cached_offer, t, landed):
+                    c_copy = dict(cached_offer)
+                    c_specs = dict(c_copy.get("specs") or {})
+                    c_specs["from_link_bank"] = True
+                    c_copy["specs"] = c_specs
+                    t["offers"].append(c_copy)
+                    reused_cached += 1
+
+        v_rep = {
+            "raw_count": raw_cnt,
+            "verified_count": ver_cnt,
+            "pass_rate_pct": pass_rate,
+            "status": v_status,
+            "cached_reused": reused_cached,
+        }
+        t["verifier_report"] = v_rep
+        summary[tid] = v_rep
+        flag = "OK" if v_status == "PASS" else "LOW_PRECISION (<50% — narrow query!)"
+        print(
+            f"[verifier] {tid}: {ver_cnt}/{raw_cnt} verified ({pass_rate}% {flag}) | Link Bank reused: {reused_cached}"
+        )
+
+    bank_path.parent.mkdir(parents=True, exist_ok=True)
+    bank_path.write_text(json.dumps(bank, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summary
+
+
 def main(argv: Optional[list[str]] = None) -> int:
+    global _APIFY_LOW_BALANCE
     script_dir = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(
         prog="omni_residential_harvester",
@@ -3267,6 +3355,20 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.self_test:
         return run_self_test()
+
+    apify_tok = _get_apify_token()
+    if apify_tok:
+        bal = check_apify_balance(apify_tok)
+        if bal:
+            print(
+                f"[apify] Balance: ${bal['remaining_usd']:.2f} / ${bal['max_usd']:.2f} remaining "
+                f"(used ${bal['used_usd']:.2f}, resets {bal['reset_at']})"
+            )
+            if bal["remaining_usd"] < 0.10:
+                _APIFY_LOW_BALANCE = True
+                print("[apify] WARNING: Balance < $0.10 — switching to local HTTP fallback.")
+        else:
+            print("[apify] Token found (balance check unavailable).")
 
     saved_dir = Path(args.saved_dir)
     started = time.time()
@@ -3328,16 +3430,21 @@ def main(argv: Optional[list[str]] = None) -> int:
                     )
 
     now_utc = dt.datetime.now(dt.timezone.utc)
+    now_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    link_bank_path = out_dir / "link_bank.json"
+    verifier_summary = merge_and_verify_with_link_bank(harvested_tasks, link_bank_path, now_iso)
+
     bundle = {
         "schema_version": "1.0",
-        "generated_at": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": now_iso,
         "source_ip_mode": "saved_browser_html" if args.parse_saved else "residential_local",
         "elapsed_sec": round(time.time() - started, 2),
+        "verifier_summary": verifier_summary,
         "tasks": harvested_tasks,
     }
 
-    out_dir = Path(args.output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     ts_name = now_utc.strftime("%Y%m%d_%H%M%S")
     timestamped_json = out_dir / f"relay_result_{ts_name}.json"
     latest_json = out_dir / "latest_relay_result.json"
@@ -3371,8 +3478,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"[relay] Webhook push: {'OK' if pushed else 'FAILED (local files still saved)'}")
 
     print(f"[relay] Saved JSON: {latest_json}")
+    print(f"[relay] Saved Link Bank: {link_bank_path}")
     print(f"[relay] Saved Markdown: {md_path}")
-    print(f"[relay] Saved HTML Catalog: {catalog_html_path}")
+    print(f"[relay] Saved HTML Catalog: {catalog_html_path} (+{len(per_task_paths)} per-task reports)")
     return 0
 
 
