@@ -21,7 +21,7 @@ from omni_agent.core.models import (
 )
 from omni_agent.core.spec_scorer import DomainSpecScorer
 from omni_agent.pure.landed_cost_pure import calculate_landed_cost_pure
-from omni_agent.pure.rates_loader import get_live_fx_rates, parse_nbu_rates_payload
+from omni_agent.pure.rates_loader import get_live_fx_rates, parse_monobank_rates_payload, parse_nbu_rates_payload
 from omni_agent.reporting.catalog_dashboard import build_catalog_payload_from_bundles
 from omni_agent.storage.gsheets_bridge import GoogleSheetsBridge
 from omni_agent.storage.sqlite_store import SQLiteStore
@@ -79,6 +79,20 @@ def test_landed_cost_parity_between_core_pure_and_relay() -> None:
 
 
 def test_live_nbu_fx_parser_and_cache(tmp_path: Path) -> None:
+    sample_mono = [
+        {"currencyCodeA": 840, "currencyCodeB": 980, "rateBuy": 41.20, "rateSell": 41.75},
+        {"currencyCodeA": 978, "currencyCodeB": 980, "rateBuy": 44.60, "rateSell": 45.35},
+        {"currencyCodeA": 985, "currencyCodeB": 980, "rateCross": 10.68},
+        {"currencyCodeA": 826, "currencyCodeB": 980, "rateCross": 53.10},
+        {"currencyCodeA": 978, "currencyCodeB": 840, "rateBuy": 1.08, "rateSell": 1.09},
+    ]
+    mono_parsed = parse_monobank_rates_payload(sample_mono, {"USD": 41.5, "EUR": 45.0, "UAH": 1.0})
+    assert mono_parsed["USD"] == 41.75
+    assert mono_parsed["EUR"] == 45.35
+    assert mono_parsed["PLN"] == 10.68
+    assert mono_parsed["GBP"] == 53.10
+    assert mono_parsed["UAH"] == 1.0
+
     sample_nbu = [
         {"cc": "USD", "rate": 41.85},
         {"cc": "EUR", "rate": 45.20},
@@ -96,15 +110,16 @@ def test_live_nbu_fx_parser_and_cache(tmp_path: Path) -> None:
     cache_file.write_text(
         json.dumps(
             {
+                "source": "monobank",
                 "fetched_at_utc": datetime.now(timezone.utc).isoformat(),
-                "rates": {"USD": 41.99, "EUR": 45.55},
+                "rates": {"USD": 41.75, "EUR": 45.35},
             }
         ),
         encoding="utf-8",
     )
     loaded = get_live_fx_rates(cache_path=cache_file, ttl_hours=12.0, allow_network=False)
-    assert loaded["USD"] == 41.99
-    assert loaded["EUR"] == 45.55
+    assert loaded["USD"] == 41.75
+    assert loaded["EUR"] == 45.35
 
 
 def test_batch_quantity_and_split_parcel_optimizer() -> None:

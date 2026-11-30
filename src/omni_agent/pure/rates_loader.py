@@ -6,7 +6,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+MONOBANK_CURRENCY_URL = "https://api.monobank.ua/bank/currency"
 NBU_EXCHANGE_URL = "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json"
+
+# ISO 4217 numeric codes -> alpha codes
+_ISO_NUM_TO_CC: dict[int, str] = {
+    980: "UAH",
+    840: "USD",
+    978: "EUR",
+    985: "PLN",
+    203: "CZK",
+    826: "GBP",
+}
 
 FALLBACK_RATES_DATA: dict[str, Any] = {
     "fx_rates_uah": {
@@ -67,8 +78,34 @@ def load_rates_config(config_path: Optional[str | Path] = None) -> dict[str, Any
     return dict(FALLBACK_RATES_DATA)
 
 
+def parse_monobank_rates_payload(
+    payload: list[dict[str, Any]],
+    base_rates: dict[str, float],
+) -> dict[str, float]:
+    """
+    Extract UAH card sale rates (`rateSell` -> fallback `rateCross`) from Monobank public API
+    (`https://api.monobank.ua/bank/currency`) for USD, EUR, PLN, CZK, GBP.
+    """
+    updated = dict(base_rates)
+    for row in payload:
+        if not isinstance(row, dict):
+            continue
+        code_a = row.get("currencyCodeA")
+        code_b = row.get("currencyCodeB")
+        if code_b != 980 or code_a not in _ISO_NUM_TO_CC or code_a == 980:
+            continue
+        cc = _ISO_NUM_TO_CC[int(code_a)]
+        rate_sell = row.get("rateSell")
+        rate_cross = row.get("rateCross")
+        chosen = rate_sell if isinstance(rate_sell, (int, float)) and rate_sell > 0 else rate_cross
+        if isinstance(chosen, (int, float)) and chosen > 0:
+            updated[cc] = round(float(chosen), 4)
+    updated["UAH"] = 1.0
+    return updated
+
+
 def parse_nbu_rates_payload(payload: list[dict[str, Any]], base_rates: dict[str, float]) -> dict[str, float]:
-    """Extract tracked currency rates from NBU JSON API list."""
+    """Extract tracked currency rates from NBU JSON API list (fallback source)."""
     updated = dict(base_rates)
     tracked = {"USD", "EUR", "PLN", "CZK", "GBP"}
     for row in payload:
@@ -80,54 +117,79 @@ def parse_nbu_rates_payload(payload: list[dict[str, Any]], base_rates: dict[str,
     return updated
 
 
+def _fetch_json_list(url: str, timeout: float) -> Optional[list[dict[str, Any]]]:
+    req = urllib.request.Request(url, headers={"User-Agent": "OmniShoppingAgent/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8")
+    payload = json.loads(raw)
+    return payload if isinstance(payload, list) else None
+
+
 def get_live_fx_rates(
     *,
     cache_path: str | Path = "data/fx_cache.json",
     ttl_hours: float = 12.0,
     timeout: float = 6.0,
     allow_network: bool = True,
+    prefer_source: str = "monobank",
     base_rates: Optional[dict[str, float]] = None,
 ) -> dict[str, float]:
     """
-    Return FX rates in UAH using cached NBU rates if fresh, else fetch NBU API,
-    always falling back cleanly to `rates.json` defaults offline.
+    Return FX rates in UAH using cached rates if fresh, else fetch Monobank card rates
+    (primary, matching UAH card payments via `rateSell`/`rateCross`), falling back to NBU API
+    and finally to `rates.json` defaults offline.
     """
     defaults = dict(base_rates or load_rates_config().get("fx_rates_uah") or FALLBACK_RATES_DATA["fx_rates_uah"])
     cache_file = Path(cache_path)
 
+    stale_cached_rates: Optional[dict[str, float]] = None
     if cache_file.exists():
         try:
             cached = json.loads(cache_file.read_text(encoding="utf-8"))
             ts_str = cached.get("fetched_at_utc", "")
             rates = cached.get("rates")
             if ts_str and isinstance(rates, dict):
+                merged = dict(defaults)
+                for k, v in rates.items():
+                    if isinstance(v, (int, float)) and v > 0:
+                        merged[k.upper()] = float(v)
+                stale_cached_rates = merged
                 fetched_at = datetime.fromisoformat(ts_str)
                 age_hours = (datetime.now(timezone.utc) - fetched_at).total_seconds() / 3600.0
                 if age_hours <= ttl_hours:
-                    merged = dict(defaults)
-                    for k, v in rates.items():
-                        if isinstance(v, (int, float)) and v > 0:
-                            merged[k.upper()] = float(v)
                     return merged
         except Exception:
             pass
 
     if not allow_network:
-        return defaults
+        return stale_cached_rates or defaults
 
-    try:
-        req = urllib.request.Request(NBU_EXCHANGE_URL, headers={"User-Agent": "OmniShoppingAgent/1.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8")
-        payload = json.loads(raw)
-        if isinstance(payload, list):
-            fresh = parse_nbu_rates_payload(payload, defaults)
+    sources = (
+        ["monobank", "nbu"]
+        if (prefer_source or "monobank").lower() == "monobank"
+        else ["nbu", "monobank"]
+    )
+    for src in sources:
+        try:
+            if src == "monobank":
+                payload = _fetch_json_list(MONOBANK_CURRENCY_URL, timeout)
+                if payload:
+                    fresh = parse_monobank_rates_payload(payload, defaults)
+                else:
+                    continue
+            else:
+                payload = _fetch_json_list(NBU_EXCHANGE_URL, timeout)
+                if payload:
+                    fresh = parse_nbu_rates_payload(payload, defaults)
+                else:
+                    continue
+
             try:
                 cache_file.parent.mkdir(parents=True, exist_ok=True)
                 cache_file.write_text(
                     json.dumps(
                         {
-                            "source": "nbu",
+                            "source": src,
                             "fetched_at_utc": datetime.now(timezone.utc).isoformat(),
                             "rates": fresh,
                         },
@@ -139,7 +201,7 @@ def get_live_fx_rates(
             except Exception:
                 pass
             return fresh
-    except Exception:
-        pass
+        except Exception:
+            continue
 
-    return defaults
+    return stale_cached_rates or defaults
