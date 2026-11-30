@@ -110,6 +110,7 @@ async def _run_search_cmd(args: argparse.Namespace) -> dict[str, Any]:
         db_path=args.db_path,
         reports_dir=reports_dir,
         demo_mode=args.demo,
+        use_live_fx=not args.demo,
     )
     customs_mode = CustomsMode(args.customs_mode) if args.customs_mode else None
     task = orch.build_task_from_query(
@@ -144,6 +145,7 @@ async def _run_queue_cmd(args: argparse.Namespace) -> list[dict[str, Any]]:
         db_path=args.db_path,
         reports_dir=args.export_dir,
         demo_mode=args.demo,
+        use_live_fx=not args.demo,
     )
     tasks: list[ShoppingTask] = []
 

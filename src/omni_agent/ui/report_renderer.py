@@ -79,6 +79,16 @@ def _render_offer_card(offer: dict[str, Any], slot_label: str = "") -> str:
         else ""
     )
 
+    img_url = _esc(offer.get("image_url") or "")
+    cid = _esc(offer.get("canonical_id") or "")
+    img_html = (
+        f'<img src="{img_url}" alt="" loading="lazy" '
+        'style="width:44px;height:44px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid #e2e8f0;float:right;margin-left:10px;" />'
+        if img_url
+        else ""
+    )
+    cid_html = f'<span class="pill">{cid}</span>' if cid else ""
+
     return f"""
     <article class="card offer-card"
              data-offer-id="{offer_id}"
@@ -92,9 +102,11 @@ def _render_offer_card(offer: dict[str, Any], slot_label: str = "") -> str:
       <div class="card-top">
         {_badge_chip(str(offer.get("deal_badge", "")))}
         <span class="pill">{channel} · {route}</span>
+        {cid_html}
         {panel_html}
         {disc_html}
       </div>
+      {img_html}
       <h3 class="offer-title"><a href="{url}" target="_blank" rel="noopener noreferrer">{title}</a></h3>
       <div class="meta-line">
         <span>🏪 {store}</span>

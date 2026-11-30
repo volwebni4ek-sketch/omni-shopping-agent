@@ -412,6 +412,24 @@ def render_catalog_html(payload: dict[str, Any]) -> str:
             </div>`;
           }}).join("");
 
+          // Level 2 Canonical Products strip (grouped concrete products with images)
+          const cpList = prod.canonical_products || [];
+          const cpStrip = cpList.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            ${{cpList.slice(0, 6).map(cp => {{
+              const imgHtml = cp.primary_image_url
+                ? `<img src="${{esc(cp.primary_image_url)}}" alt="" loading="lazy" class="w-12 h-12 rounded object-contain bg-white border border-[var(--border)] shrink-0" />`
+                : `<div class="w-12 h-12 rounded bg-[var(--secondary)] border border-[var(--border)] shrink-0 flex items-center justify-center text-xs text-[var(--muted-foreground)]">📦</div>`;
+              return `<div class="flex items-center gap-2.5 p-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs">
+                ${{imgHtml}}
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold truncate">${{esc(cp.display_name)}}</div>
+                  <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate">${{esc(cp.canonical_id)}} · ${{cp.offers_count || 0}} оферів</div>
+                  <div class="text-[11px] font-mono font-bold text-[var(--link)]">${{cp.min_landed_uah ? fmtUah(cp.min_landed_uah) : '—'}}</div>
+                </div>
+              </div>`;
+            }}).join("")}}
+          </div>` : "";
+
           // Channel tabs inside this product
           const tabsHtml = [
             `<button data-tid="${{prod.task_id}}" data-tab="all" class="ch-tab px-2.5 py-1 rounded-lg text-xs font-semibold border border-[var(--border)] ${{curTab === 'all' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)]'}}">Усі канали</button>`,
@@ -458,13 +476,19 @@ def render_catalog_html(payload: dict[str, Any]) -> str:
               if (it.sold > 0) metaParts.push(`${{it.sold}} продано`);
               if (it.rating) metaParts.push(`${{it.rating}} ★`);
               const metaStr = metaParts.length ? metaParts.join(" · ") : "—";
+              const thumbHtml = it.image_url
+                ? `<img src="${{esc(it.image_url)}}" alt="" loading="lazy" class="w-8 h-8 rounded object-contain bg-white border border-[var(--border)] shrink-0" />`
+                : "";
+              const cidBadge = it.canonical_id
+                ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[10px] font-mono text-[var(--muted-foreground)]">${{esc(it.canonical_id)}}</span>`
+                : "";
               return `<tr class="border-t border-[var(--border)] ${{rowBg}}">
                 <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)] w-7">${{idx + 1}}</td>
                 <td class="py-1.5 px-2 font-mono font-bold whitespace-nowrap">${{fmtUah(it.landed_uah)}} ${{isMinOverall ? '<span class="text-[10px] text-[var(--link)] font-semibold ml-1">★ Мін.</span>' : ''}}</td>
                 <td class="py-1.5 px-2 font-mono text-[11px] text-[var(--muted-foreground)] whitespace-nowrap">${{esc(it.orig_price)}}</td>
                 <td class="py-1.5 px-2 text-[11px] text-[var(--muted-foreground)] whitespace-nowrap">${{esc(it.tax_note)}}</td>
                 <td class="py-1.5 px-2 text-[11px] text-[var(--muted-foreground)] whitespace-nowrap">${{esc(metaStr)}}</td>
-                <td class="py-1.5 px-2"><a href="${{esc(it.url)}}" target="_blank" class="text-[var(--link)] hover:underline font-medium">${{esc(it.title)}} ↗</a></td>
+                <td class="py-1.5 px-2"><div class="flex items-center gap-2">${{thumbHtml}}<div><a href="${{esc(it.url)}}" target="_blank" class="text-[var(--link)] hover:underline font-medium">${{esc(it.title)}} ↗</a>${{cidBadge}}</div></div></td>
               </tr>`;
             }}).join("");
 
@@ -496,6 +520,7 @@ def render_catalog_html(payload: dict[str, Any]) -> str:
 
           bodyHtml = `<div class="p-4 border-t border-[var(--border)] space-y-4">
             ${{miniBars ? `<div class="space-y-1.5 p-3 rounded-lg bg-[var(--background)]/50 border border-[var(--border)]">${{miniBars}}</div>` : ''}}
+            ${{cpStrip}}
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap gap-1.5">${{tabsHtml}}</div>
               ${{sortToggle}}

@@ -180,3 +180,49 @@ async def test_telegram_daemon_auth_tasks_add_and_polling(tmp_path: Path) -> Non
     assert "заборонено" in sent_messages[0]["text"].lower()
     assert sent_messages[1]["chat_id"] == 12345
     assert "T1" in sent_messages[1]["text"]
+
+
+def test_sqlite_legacy_schema_alter_table_migration(tmp_path: Path) -> None:
+    import sqlite3
+    from omni_agent.storage.sqlite_store import SQLiteStore
+
+    legacy_db = tmp_path / "legacy.db"
+    conn = sqlite3.connect(legacy_db)
+    conn.execute(
+        """
+        CREATE TABLE offers_current (
+            offer_id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            route_country TEXT NOT NULL,
+            store_name TEXT NOT NULL DEFAULT '',
+            trust_tier INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            price_raw REAL NOT NULL,
+            currency TEXT NOT NULL,
+            realistic_landed_uah REAL NOT NULL,
+            base_landed_uah REAL NOT NULL,
+            effective_quality_score REAL NOT NULL,
+            quality_score REAL NOT NULL,
+            channel_score REAL NOT NULL,
+            topsis_score REAL NOT NULL,
+            is_pareto INTEGER NOT NULL DEFAULT 0,
+            deal_badge TEXT NOT NULL,
+            discount_vs_median_pct REAL NOT NULL DEFAULT 0.0,
+            condition_code TEXT NOT NULL,
+            warranty_months INTEGER NOT NULL DEFAULT 0,
+            delivery_days INTEGER NOT NULL DEFAULT 0,
+            verification_status TEXT NOT NULL,
+            offer_json TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    store = SQLiteStore(legacy_db)
+    cols = {r["name"] for r in store._conn.execute("PRAGMA table_info(offers_current)").fetchall()}
+    assert "canonical_id" in cols
+    store.close()

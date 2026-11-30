@@ -2754,6 +2754,15 @@ def _load_shared_rates_cfg() -> dict[str, Any]:
             try:
                 data = json.loads(cand.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and "fx_rates_uah" in data:
+                    for fx_cand in (here.parent / "data" / "fx_cache.json", here.parent.parent / "data" / "fx_cache.json"):
+                        if fx_cand.exists():
+                            try:
+                                cached_fx = json.loads(fx_cand.read_text(encoding="utf-8"))
+                                if isinstance(cached_fx.get("rates"), dict):
+                                    data["fx_rates_uah"].update(cached_fx["rates"])
+                                    break
+                            except Exception:
+                                pass
                     _SHARED_RATES_CACHE = data
                     return data
             except Exception:

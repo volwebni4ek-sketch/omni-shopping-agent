@@ -191,6 +191,17 @@ class SQLiteStore:
                 );
                 """
             )
+            cols = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(offers_current)").fetchall()
+            }
+            if "canonical_id" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE offers_current ADD COLUMN canonical_id TEXT NOT NULL DEFAULT ''"
+                )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_offers_current_canonical ON offers_current(canonical_id)"
+            )
 
     def upsert_task(self, task: ShoppingTask) -> None:
         task_dict = task.model_dump(mode="json")

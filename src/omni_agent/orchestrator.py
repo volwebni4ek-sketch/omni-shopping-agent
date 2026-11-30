@@ -119,12 +119,13 @@ class OmniOrchestrator:
         gemini_reviewer: Optional[OptionalGeminiReviewer] = None,
         gsheets_bridge: Optional[GoogleSheetsBridge] = None,
         demo_mode: bool = False,
+        use_live_fx: bool = False,
         timeout: float = 15.0,
     ) -> None:
         self.db_path = str(db_path)
         self.reports_dir = Path(reports_dir)
         self.reports_dir.mkdir(parents=True, exist_ok=True)
-        self.landed_cost_engine = landed_cost_engine or LandedCostEngine()
+        self.landed_cost_engine = landed_cost_engine or LandedCostEngine(use_live_fx=use_live_fx and not demo_mode)
         self.store = SQLiteStore(self.db_path)
         self.gemini_reviewer = gemini_reviewer or OptionalGeminiReviewer(
             db_path=Path(self.db_path).parent / "llm_eval_cache.sqlite"
@@ -711,12 +712,23 @@ class OmniOrchestrator:
         ranked_offers = ParetoTopsisEngine.rank_with_topsis(audit.valid_candidates)
 
         # Level-2 CanonicalProduct grouping & primary image selection
-        from omni_agent.core.canonicalizer import group_offers_into_canonical_products
+        from omni_agent.core.canonicalizer import enrich_missing_image_via_og, group_offers_into_canonical_products
 
         canonical_products = group_offers_into_canonical_products(
             list(ranked_offers) + list(audit.human_review_deals),
             task=prepared_task,
         )
+        if not use_demo and injected_offers is None:
+            missing = [cp for cp in canonical_products if not cp.primary_image_url][:3]
+            for cp in missing:
+                cand_offer = next(
+                    (o for o in ranked_offers if o.canonical_id == cp.canonical_id and o.url.startswith("http")),
+                    None,
+                )
+                if cand_offer is not None:
+                    og_img = await enrich_missing_image_via_og(cand_offer.url, timeout=5.0)
+                    if og_img:
+                        cp.primary_image_url = og_img
 
         top_chart = ParetoTopsisEngine.build_top_chart_quartet(
             ranked_offers=ranked_offers,
