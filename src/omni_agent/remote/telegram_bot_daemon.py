@@ -16,6 +16,25 @@ import httpx
 
 RESTART_EXIT_CODE = 42
 
+MAIN_MENU_KEYBOARD: dict[str, Any] = {
+    "keyboard": [
+        [{"text": "📋 Задачі"}, {"text": "🚀 Харвест всіх"}],
+        [{"text": "📡 Статус"}, {"text": "➕ Додати задачу"}],
+        [{"text": "🔄 Оновити бота"}, {"text": "🛑 Стоп"}],
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True,
+}
+
+BUTTON_TO_CMD: dict[str, str] = {
+    "📋 задачі": "/tasks",
+    "🚀 харвест всіх": "/harvest",
+    "📡 статус": "/status",
+    "➕ додати задачу": "/add_prompt",
+    "🔄 оновити бота": "/update",
+    "🛑 стоп": "/stop",
+}
+
 
 def _esc(val: Any) -> str:
     return html_lib.escape(str(val or ""), quote=True)
@@ -24,8 +43,8 @@ def _esc(val: Any) -> str:
 class TelegramRelayDaemon:
     """
     Zero-port-forwarding Telegram Bot pull-daemon for remote residential harvesting.
-    Runs on the home PC/mini-PC and polls Telegram Bot API (`getUpdates`).
-    Only whitelisted `allowed_chat_ids` can trigger `/harvest`, `/add`, `/tasks`, `/show`, `/update`, `/stop`.
+    Features persistent reply-keyboard navigation, inline task/offer action buttons,
+    model hero photos, clickable offer lists, HITL decision buttons, and `/update` self-restart.
     """
 
     def __init__(
@@ -62,6 +81,7 @@ class TelegramRelayDaemon:
         self._harvest_task: Optional[asyncio.Task[None]] = None
         self._last_run_summary: str = "Ще не запускався"
         self._restart_requested: bool = False
+        self._awaiting_add_chats: set[int] = set()
 
     @property
     def api_base(self) -> str:
@@ -76,6 +96,7 @@ class TelegramRelayDaemon:
         text: str,
         *,
         parse_mode: Optional[str] = None,
+        reply_markup: Optional[dict[str, Any]] = None,
     ) -> None:
         if not self.bot_token or not text:
             return
@@ -86,8 +107,22 @@ class TelegramRelayDaemon:
         }
         if parse_mode:
             payload["parse_mode"] = parse_mode
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         async with httpx.AsyncClient(timeout=15.0, transport=self.transport) as client:
             await client.post(f"{self.api_base}/sendMessage", json=payload)
+
+    async def answer_callback(self, callback_id: str, text: str = "") -> None:
+        if not self.bot_token or not callback_id:
+            return
+        try:
+            async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
+                await client.post(
+                    f"{self.api_base}/answerCallbackQuery",
+                    json={"callback_query_id": callback_id, "text": text[:180]},
+                )
+        except Exception:
+            pass
 
     async def send_photo(
         self,
@@ -96,6 +131,7 @@ class TelegramRelayDaemon:
         caption: str = "",
         *,
         parse_mode: Optional[str] = "HTML",
+        reply_markup: Optional[dict[str, Any]] = None,
     ) -> bool:
         if not self.bot_token or not photo_url:
             return False
@@ -106,6 +142,8 @@ class TelegramRelayDaemon:
         }
         if parse_mode:
             payload["parse_mode"] = parse_mode
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         try:
             async with httpx.AsyncClient(timeout=20.0, transport=self.transport) as client:
                 resp = await client.post(f"{self.api_base}/sendPhoto", json=payload)
@@ -151,7 +189,6 @@ class TelegramRelayDaemon:
 
     @staticmethod
     def _pick_bundle_hero_photo(bundle: dict[str, Any]) -> tuple[str, str]:
-        """Return (image_url, model_label) from Level-2 CanonicalProducts or top ranked offer."""
         cps = bundle.get("canonical_products") or []
         for cp in cps:
             img = str(cp.get("primary_image_url") or "").strip()
@@ -166,10 +203,6 @@ class TelegramRelayDaemon:
 
     @staticmethod
     def format_task_results_html(bundle: dict[str, Any], max_offers: int = 8) -> str:
-        """
-        Format a task bundle as rich Telegram HTML with clickable links, landed cost,
-        channel, condition/orders, and brief engineering tradeoff description.
-        """
         task = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task.get("task_id") or "")
         query = str(task.get("raw_query") or tid)
@@ -188,7 +221,7 @@ class TelegramRelayDaemon:
             lines.append("🏷 Моделі: " + " · ".join(cp_names))
 
         if not ranked:
-            lines.append("ℹ️ Поки немає збережених пропозицій. Надішліть <code>/harvest " + _esc(tid) + "</code>")
+            lines.append("ℹ️ Поки немає збережених пропозицій. Натисніть «🔄 Оновити ціни» нижче.")
             return "\n".join(lines)
 
         lines.append("")
@@ -226,24 +259,94 @@ class TelegramRelayDaemon:
 
         return "\n".join(lines)
 
+    @staticmethod
+    def _build_task_card_buttons(bundle: dict[str, Any]) -> dict[str, Any]:
+        tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
+        rows: list[list[dict[str, str]]] = []
+        ranked = bundle.get("ranked_offers") or []
+        if ranked:
+            top_oid = str(ranked[0].get("offer_id") or "")
+            if top_oid and len(top_oid) <= 48:
+                rows.append(
+                    [
+                        {"text": "✅ Куплено (#1)", "callback_data": f"dec:APPROVE:{top_oid}"},
+                        {"text": "👀 Стежити (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
+                    ]
+                )
+        rows.append(
+            [
+                {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
+                {"text": "📋 Усі задачі", "callback_data": "tasks"},
+            ]
+        )
+        return {"inline_keyboard": rows}
+
     async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 8) -> None:
-        """Send product hero photo first (if available), followed by clickable offer list."""
         photo_url, model_label = self._pick_bundle_hero_photo(bundle)
         task = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task.get("task_id") or "")
         body_html = self.format_task_results_html(bundle, max_offers=max_offers)
+        inline_kb = self._build_task_card_buttons(bundle)
 
         if photo_url:
-            # If body fits in Telegram's 1024-char photo caption, send as single rich photo card
             if len(body_html) <= 950:
-                ok = await self.send_photo(chat_id, photo_url, caption=body_html, parse_mode="HTML")
+                ok = await self.send_photo(
+                    chat_id, photo_url, caption=body_html, parse_mode="HTML", reply_markup=inline_kb
+                )
                 if ok:
                     return
             else:
                 cap = f"🖼 <b>{_esc(model_label or tid)}</b> (<code>{_esc(tid)}</code>)"
                 await self.send_photo(chat_id, photo_url, caption=cap, parse_mode="HTML")
 
-        await self.send_message(chat_id, body_html, parse_mode="HTML")
+        await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
+
+    async def send_tasks_menu(self, chat_id: int) -> None:
+        manifest = self._load_tasks_manifest()
+        tasks = manifest.get("tasks") or []
+        if not tasks:
+            await self.send_message(
+                chat_id,
+                "📭 Черга задач порожня. Натисніть «➕ Додати задачу».",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
+            return
+
+        inline_rows: list[list[dict[str, str]]] = []
+        lines = [f"📋 <b>Оберіть задачу ({len(tasks)}):</b>"]
+        for t in tasks[:15]:
+            tid = str(t.get("task_id") or "")
+            raw_q = str(t.get("raw_query") or tid)
+            short_label = raw_q[:32] + ("…" if len(raw_q) > 32 else "")
+            bundle = self._get_bundle_from_db(tid)
+            if bundle and (bundle.get("ranked_offers") or []):
+                top = bundle["ranked_offers"][0]
+                min_p = round(float((top.get("landed_cost") or {}).get("realistic_landed_uah") or 0))
+                btn_text = f"📦 {short_label} · {min_p:,} ₴".replace(",", " ")
+                lines.append(f"• <b>{_esc(tid)}</b>: від {min_p:,} ₴ ({len(bundle['ranked_offers'])} шт.)".replace(",", " "))
+            else:
+                btn_text = f"🔎 {short_label}"
+                lines.append(f"• <b>{_esc(tid)}</b>: ще не зібрано")
+
+            inline_rows.append(
+                [
+                    {"text": btn_text[:60], "callback_data": f"show:{tid[:52]}"},
+                    {"text": "🚀", "callback_data": f"harvest:{tid[:50]}"},
+                ]
+            )
+
+        inline_rows.append(
+            [
+                {"text": "🚀 Харвест всіх", "callback_data": "harvest_all"},
+                {"text": "➕ Додати задачу", "callback_data": "add_prompt"},
+            ]
+        )
+        await self.send_message(
+            chat_id,
+            "\n".join(lines),
+            parse_mode="HTML",
+            reply_markup={"inline_keyboard": inline_rows},
+        )
 
     def _add_task(self, raw_query: str) -> dict[str, Any]:
         manifest = self._load_tasks_manifest()
@@ -275,7 +378,7 @@ class TelegramRelayDaemon:
                 manifest = self._load_tasks_manifest()
                 matched = [t for t in manifest.get("tasks", []) if t.get("task_id") == filter_task_id]
                 if not matched:
-                    await self.send_message(chat_id, f"❌ Задачу `{filter_task_id}` не знайдено у {self.tasks_path.name}.")
+                    await self.send_message(chat_id, f"❌ Задачу {filter_task_id} не знайдено.")
                     return
                 tmp_manifest = self.output_dir / f"_tg_{filter_task_id}.json"
                 self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -298,7 +401,7 @@ class TelegramRelayDaemon:
 
             if rc != 0:
                 self._last_run_summary = f"Помилка харвесту (exit={rc}) о {datetime.now(timezone.utc).strftime('%H:%M UTC')}"
-                await self.send_message(chat_id, f"⚠️ Харвест завершився з кодом {rc}.")
+                await self.send_message(chat_id, f"⚠️ Харвест завершився з кодом {rc}.", reply_markup=MAIN_MENU_KEYBOARD)
                 return
 
             latest_json = self.output_dir / "latest_relay_result.json"
@@ -314,7 +417,7 @@ class TelegramRelayDaemon:
                     await self.send_task_card(chat_id, b, max_offers=6)
             else:
                 self._last_run_summary = f"✅ Харвест завершено о {datetime.now(timezone.utc).strftime('%H:%M UTC')}"
-                await self.send_message(chat_id, self._last_run_summary)
+                await self.send_message(chat_id, self._last_run_summary, reply_markup=MAIN_MENU_KEYBOARD)
 
             catalog_html = self.output_dir / "CATALOG_REPORT.html"
             if catalog_html.exists():
@@ -322,6 +425,85 @@ class TelegramRelayDaemon:
         except Exception as exc:
             self._active_proc = None
             await self.send_message(chat_id, f"❌ Помилка під час запуску: {type(exc).__name__}: {exc}")
+
+    async def handle_callback(self, chat_id: int, callback_id: str, data: str) -> None:
+        if not self.is_authorized(chat_id):
+            await self.answer_callback(callback_id, "⛔ Доступ заборонено")
+            return
+
+        if data == "tasks":
+            await self.answer_callback(callback_id)
+            await self.send_tasks_menu(chat_id)
+            return
+
+        if data == "add_prompt":
+            self._awaiting_add_chats.add(chat_id)
+            await self.answer_callback(callback_id)
+            await self.send_message(
+                chat_id,
+                "✍️ Надішліть назву товару, який потрібно додати (наприклад: `UNI-T UT210E`):",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
+            return
+
+        if data == "harvest_all":
+            await self.answer_callback(callback_id, "🚀 Запускаю харвест…")
+            reply = await self.handle_command(chat_id, "/harvest")
+            if reply:
+                await self.send_message(chat_id, reply, reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("show:"):
+            tid = data.split(":", 1)[1]
+            await self.answer_callback(callback_id)
+            bundle = self._get_bundle_from_db(tid)
+            if bundle is not None:
+                await self.send_task_card(chat_id, bundle, max_offers=8)
+            else:
+                await self.send_message(
+                    chat_id,
+                    f"ℹ️ Для <code>{_esc(tid)}</code> ще немає зібраних пропозицій.",
+                    parse_mode="HTML",
+                    reply_markup={
+                        "inline_keyboard": [
+                            [
+                                {"text": "🚀 Запустити збір", "callback_data": f"harvest:{tid[:50]}"},
+                                {"text": "📋 Усі задачі", "callback_data": "tasks"},
+                            ]
+                        ]
+                    },
+                )
+            return
+
+        if data.startswith("harvest:"):
+            tid = data.split(":", 1)[1]
+            await self.answer_callback(callback_id, f"🚀 Збір {tid}…")
+            reply = await self.handle_command(chat_id, f"/harvest {tid}")
+            if reply:
+                await self.send_message(chat_id, reply, reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("dec:"):
+            parts = data.split(":", 2)
+            if len(parts) == 3:
+                _, decision, offer_id = parts
+                from omni_agent.storage.sqlite_store import SQLiteStore
+
+                store = SQLiteStore(self.db_path)
+                try:
+                    store.update_human_decision(offer_id=offer_id, decision=decision, notes="Via Telegram")
+                finally:
+                    store.close()
+                await self.answer_callback(callback_id, f"✅ Збережено: {decision}")
+                await self.send_message(
+                    chat_id,
+                    f"✅ Зафіксовано рішення <b>{_esc(decision)}</b> для <code>{_esc(offer_id)}</code>.",
+                    parse_mode="HTML",
+                    reply_markup=MAIN_MENU_KEYBOARD,
+                )
+                return
+
+        await self.answer_callback(callback_id)
 
     async def handle_command(self, chat_id: int, text: str) -> str:
         clean = (text or "").strip()
@@ -333,28 +515,64 @@ class TelegramRelayDaemon:
                 )
             return "⛔ Доступ заборонено."
 
+        # Map persistent keyboard button labels to internal commands
+        mapped = BUTTON_TO_CMD.get(clean.lower())
+        if mapped:
+            clean = mapped
+
+        # If user tapped "➕ Додати задачу" and now sent plain product name
+        if chat_id in self._awaiting_add_chats and not clean.startswith("/"):
+            self._awaiting_add_chats.discard(chat_id)
+            added = self._add_task(clean)
+            await self.send_message(
+                chat_id,
+                f"➕ Додано задачу <code>{_esc(added['task_id'])}</code>:\n<b>{_esc(added['raw_query'])}</b>",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {"text": "🚀 Зібрати зараз", "callback_data": f"harvest:{added['task_id'][:50]}"},
+                            {"text": "📋 Усі задачі", "callback_data": "tasks"},
+                        ]
+                    ]
+                },
+            )
+            return ""
+
         parts = clean.split(maxsplit=1)
         cmd = parts[0].lower().split("@")[0]
         arg = parts[1].strip() if len(parts) > 1 else ""
 
-        if cmd in ("/start", "/help"):
-            return (
-                "🤖 Omni Shopping Remote Harvester\n\n"
-                "/status — стан демона та останній запуск\n"
-                "/tasks — усі задачі з фото, посиланнями та пропозиціями\n"
-                "/show <task_id> — детальна картка конкретного товару з фото й посиланнями\n"
-                "/add <запит> — додати нову задачу\n"
-                "/harvest [task_id] — запустити збір з домашнього IP\n"
-                "/update — підтягнути оновлення коду з GitHub і перезапустити бота\n"
-                "/stop — зупинити активний збір"
+        if cmd in ("/start", "/help", "/menu"):
+            await self.send_message(
+                chat_id,
+                "🤖 <b>Omni Shopping Remote Harvester</b>\n\n"
+                "Користуйтеся кнопками меню нижче 👇\n"
+                "• <b>📋 Задачі</b> — список задач із кнопками, фото й посиланнями\n"
+                "• <b>🚀 Харвест всіх</b> — запустити збір із домашнього IP\n"
+                "• <b>➕ Додати задачу</b> — швидко додати новий товар\n"
+                "• <b>📡 Статус</b> — стан домашнього ПК\n"
+                "• <b>🔄 Оновити бота</b> — підтягнути свіжий код із GitHub",
+                parse_mode="HTML",
+                reply_markup=MAIN_MENU_KEYBOARD,
             )
+            return ""
+
+        if cmd == "/add_prompt":
+            self._awaiting_add_chats.add(chat_id)
+            await self.send_message(
+                chat_id,
+                "✍️ Надішліть назву товару, який потрібно додати (наприклад: `UNI-T UT210E`):",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
+            return ""
 
         if cmd == "/status":
             running = self._harvest_task is not None and not self._harvest_task.done()
             manifest = self._load_tasks_manifest()
             t_count = len(manifest.get("tasks") or [])
             return (
-                f"📡 Стан: {'🔄 ВИКОНУЄТЬСЯ ХАРВЕСТ' if running else '🟢 Очікую команд'}\n"
+                f"📡 Стан: {'🔄 ВИКОНУЄТЬСЯ ХАРВЕСТ' if running else '🟢 Онлайн, очікую команд'}\n"
                 f"📋 Задач у маніфесті: {t_count}\n"
                 f"🕒 Останній результат:\n{self._last_run_summary}"
             )
@@ -366,46 +584,32 @@ class TelegramRelayDaemon:
                     await self.send_task_card(chat_id, bundle, max_offers=10)
                     return ""
                 return f"ℹ️ Для `{arg}` ще немає зібраних пропозицій у базі. Запустіть `/harvest {arg}`."
-
-            manifest = self._load_tasks_manifest()
-            tasks = manifest.get("tasks") or []
-            if not tasks:
-                return "📭 Черга задач порожня."
-
-            sent_cards = 0
-            summary_lines = [f"📋 <b>Задачі ({len(tasks)}):</b>"]
-            for t in tasks[:15]:
-                tid = str(t.get("task_id") or "")
-                q = str(t.get("raw_query") or "")[:65]
-                bundle = self._get_bundle_from_db(tid)
-                if bundle and (bundle.get("ranked_offers") or []):
-                    top = bundle["ranked_offers"][0]
-                    min_p = round(float((top.get("landed_cost") or {}).get("realistic_landed_uah") or 0))
-                    summary_lines.append(
-                        f"• <code>{_esc(tid)}</code> — від <b>{min_p:,} ₴</b> ({len(bundle['ranked_offers'])} оферів) — {_esc(q)}".replace(",", " ")
-                    )
-                    if sent_cards < 5:
-                        await self.send_task_card(chat_id, bundle, max_offers=5)
-                        sent_cards += 1
-                else:
-                    summary_lines.append(f"• <code>{_esc(tid)}</code> — ще не зібрано — {_esc(q)}")
-
-            if sent_cards == 0:
-                await self.send_message(chat_id, "\n".join(summary_lines), parse_mode="HTML")
-                return ""
-            summary_lines.append("\nДля деталей по будь-якій задачі: <code>/show TASK_ID</code>")
-            await self.send_message(chat_id, "\n".join(summary_lines), parse_mode="HTML")
+            await self.send_tasks_menu(chat_id)
             return ""
 
         if cmd == "/add":
             if not arg:
-                return "Використання: `/add UNI-T UT210E`"
+                self._awaiting_add_chats.add(chat_id)
+                return "✍️ Надішліть назву товару, який додати (наприклад: `UNI-T UT210E`):"
             added = self._add_task(arg)
-            return f"➕ Додано задачу `{added['task_id']}`: {added['raw_query']}"
+            await self.send_message(
+                chat_id,
+                f"➕ Додано задачу <code>{_esc(added['task_id'])}</code>:\n<b>{_esc(added['raw_query'])}</b>",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {"text": "🚀 Зібрати зараз", "callback_data": f"harvest:{added['task_id'][:50]}"},
+                            {"text": "📋 Усі задачі", "callback_data": "tasks"},
+                        ]
+                    ]
+                },
+            )
+            return ""
 
         if cmd == "/harvest":
             if self._harvest_task is not None and not self._harvest_task.done():
-                return "⏳ Харвест уже запущено. Дочекайтесь завершення або надішліть /stop."
+                return "⏳ Харвест уже запущено. Дочекайтесь завершення або натисніть «🛑 Стоп»."
             self._harvest_task = asyncio.create_task(
                 self._run_harvest_background(chat_id, filter_task_id=arg or None)
             )
@@ -434,7 +638,7 @@ class TelegramRelayDaemon:
                 return "🛑 Сигнал зупинки надіслано."
             return "ℹ️ Зараз немає активного процесу харвесту."
 
-        return "Невідома команда. Надішліть /help."
+        return "Невідома команда. Натисніть кнопку меню або /start."
 
     async def poll_once(self) -> int:
         if not self.bot_token:
@@ -452,13 +656,24 @@ class TelegramRelayDaemon:
         for upd in updates:
             uid = int(upd.get("update_id") or 0)
             self._offset = max(self._offset, uid + 1)
+
+            cb = upd.get("callback_query")
+            if isinstance(cb, dict):
+                cb_id = str(cb.get("id") or "")
+                cb_data = str(cb.get("data") or "")
+                cb_chat_id = ((cb.get("message") or {}).get("chat") or {}).get("id")
+                if cb_chat_id is not None and cb_data:
+                    await self.handle_callback(int(cb_chat_id), cb_id, cb_data)
+                    processed += 1
+                continue
+
             msg = upd.get("message") or {}
             chat_id = (msg.get("chat") or {}).get("id")
             text = msg.get("text") or ""
             if chat_id is not None and text:
                 reply = await self.handle_command(int(chat_id), str(text))
                 if reply:
-                    await self.send_message(int(chat_id), reply)
+                    await self.send_message(int(chat_id), reply, reply_markup=MAIN_MENU_KEYBOARD)
                 processed += 1
         return processed
 

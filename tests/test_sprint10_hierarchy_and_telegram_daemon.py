@@ -166,13 +166,14 @@ async def test_telegram_daemon_auth_tasks_add_and_polling(tmp_path: Path) -> Non
     unauth = await daemon.handle_command(99999, "/harvest")
     assert "заборонено" in unauth.lower()
 
-    add_reply = await daemon.handle_command(12345, "/add UNI-T UT210E")
-    assert "Додано задачу" in add_reply
+    await daemon.handle_command(12345, "/add UNI-T UT210E")
+    assert any("Додано задачу" in m.get("text", "") for m in sent_messages)
 
     status_reply = await daemon.handle_command(12345, "/status")
     assert "Задач у маніфесті: 2" in status_reply
 
     # Polling test
+    sent_messages.clear()
     processed = await daemon.poll_once()
     assert processed == 2
     assert len(sent_messages) == 2
@@ -180,6 +181,7 @@ async def test_telegram_daemon_auth_tasks_add_and_polling(tmp_path: Path) -> Non
     assert "заборонено" in sent_messages[0]["text"].lower()
     assert sent_messages[1]["chat_id"] == 12345
     assert "T1" in sent_messages[1]["text"]
+    assert "inline_keyboard" in (sent_messages[1].get("reply_markup") or {})
 
 
 def test_sqlite_legacy_schema_alter_table_migration(tmp_path: Path) -> None:
@@ -229,13 +231,12 @@ def test_sqlite_legacy_schema_alter_table_migration(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_telegram_daemon_tasks_sends_photo_and_clickable_offer_links(tmp_path: Path) -> None:
+async def test_telegram_daemon_button_navigation_photo_and_decision_callback(tmp_path: Path) -> None:
     db_path = tmp_path / "hub.db"
     orch = OmniOrchestrator(db_path=db_path, reports_dir=tmp_path / "reports", demo_mode=True)
     task = orch.build_task_from_query('Монітор 43" 4K IPS LG 43SQ700S-W', include_used=True)
     bundle = await orch.run_task(task, ua_only=True, include_used=True, demo_mode=True)
 
-    # Set a real image URL on the canonical product in SQLite to verify sendPhoto
     from omni_agent.storage.sqlite_store import SQLiteStore
 
     store = SQLiteStore(db_path)
@@ -271,10 +272,24 @@ async def test_telegram_daemon_tasks_sends_photo_and_clickable_offer_links(tmp_p
         transport=httpx.MockTransport(handler),
     )
 
-    await daemon.handle_command(12345, "/tasks")
+    # 1. Tap "📋 Задачі" button -> receives inline keyboard with task button
+    await daemon.handle_command(12345, "📋 Задачі")
+    assert len(sent_messages) == 1
+    kb = sent_messages[0]["reply_markup"]["inline_keyboard"]
+    assert kb[0][0]["callback_data"] == f"show:{task.task_id[:52]}"
+
+    # 2. Tap inline task button -> receives model hero photo + clickable links + decision buttons
+    await daemon.handle_callback(12345, "cb1", f"show:{task.task_id}")
     assert len(sent_photos) == 1
     assert sent_photos[0]["photo"] == "https://content.rozetka.com.ua/goods/images/big/lg43.jpg"
-    # Either caption (if short) or follow-up message contains clickable HTML links & descriptions
-    combined_html = sent_photos[0].get("caption", "") + "\n" + "\n".join(m.get("text", "") for m in sent_messages)
+    combined_html = sent_photos[0].get("caption", "") + "\n" + "\n".join(m.get("text", "") for m in sent_messages[1:])
     assert "<a href=" in combined_html
     assert "₴" in combined_html
+
+    # 3. Tap "✅ Куплено (#1)" decision button -> persists APPROVE in SQLite
+    top_oid = bundle["ranked_offers"][0]["offer_id"]
+    await daemon.handle_callback(12345, "cb2", f"dec:APPROVE:{top_oid}")
+    store = SQLiteStore(db_path)
+    decs = store.get_human_decisions([top_oid])
+    store.close()
+    assert decs[top_oid]["decision"] == "APPROVE"
