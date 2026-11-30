@@ -303,8 +303,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             run_ingest=not args.no_ingest,
         )
         print("[omni-agent] Starting Telegram Bot Remote Harvest Daemon (long-polling)...")
-        asyncio.run(daemon.run_forever())
-        return 0
+        rc = asyncio.run(daemon.run_forever())
+        return int(rc or 0)
 
     return 1
 

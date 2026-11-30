@@ -226,3 +226,55 @@ def test_sqlite_legacy_schema_alter_table_migration(tmp_path: Path) -> None:
     cols = {r["name"] for r in store._conn.execute("PRAGMA table_info(offers_current)").fetchall()}
     assert "canonical_id" in cols
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_telegram_daemon_tasks_sends_photo_and_clickable_offer_links(tmp_path: Path) -> None:
+    db_path = tmp_path / "hub.db"
+    orch = OmniOrchestrator(db_path=db_path, reports_dir=tmp_path / "reports", demo_mode=True)
+    task = orch.build_task_from_query('Монітор 43" 4K IPS LG 43SQ700S-W', include_used=True)
+    bundle = await orch.run_task(task, ua_only=True, include_used=True, demo_mode=True)
+
+    # Set a real image URL on the canonical product in SQLite to verify sendPhoto
+    from omni_agent.storage.sqlite_store import SQLiteStore
+
+    store = SQLiteStore(db_path)
+    cps = bundle["canonical_products"]
+    cps[0]["primary_image_url"] = "https://content.rozetka.com.ua/goods/images/big/lg43.jpg"
+    store.upsert_canonical_products(task.task_id, cps)
+    store.close()
+
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(
+        json.dumps({"manifest_version": "1.0", "tasks": [{"task_id": task.task_id, "raw_query": task.raw_query}]}),
+        encoding="utf-8",
+    )
+
+    sent_photos: list[dict] = []
+    sent_messages: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/sendPhoto"):
+            sent_photos.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"ok": True})
+        if request.url.path.endswith("/sendMessage"):
+            sent_messages.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json={"ok": True})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        output_dir=tmp_path / "out",
+        db_path=db_path,
+        transport=httpx.MockTransport(handler),
+    )
+
+    await daemon.handle_command(12345, "/tasks")
+    assert len(sent_photos) == 1
+    assert sent_photos[0]["photo"] == "https://content.rozetka.com.ua/goods/images/big/lg43.jpg"
+    # Either caption (if short) or follow-up message contains clickable HTML links & descriptions
+    combined_html = sent_photos[0].get("caption", "") + "\n" + "\n".join(m.get("text", "") for m in sent_messages)
+    assert "<a href=" in combined_html
+    assert "₴" in combined_html

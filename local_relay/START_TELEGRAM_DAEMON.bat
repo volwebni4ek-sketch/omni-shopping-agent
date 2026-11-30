@@ -3,6 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0.."
 
+:loop
 echo ========================================================
 echo   Omni Shopping Agent - Telegram Remote Harvest Daemon
 echo ========================================================
@@ -20,4 +21,11 @@ if %ERRORLEVEL%==0 (
 ) else (
     python -m omni_agent.cli telegram-daemon --tasks local_relay/relay_tasks.json
 )
+
+if %ERRORLEVEL%==42 (
+    echo [omni-agent] Restarting after /update...
+    timeout /t 2 /nobreak >nul
+    goto loop
+)
+
 pause
