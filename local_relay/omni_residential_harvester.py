@@ -889,7 +889,7 @@ def harvest_rozetka(
     query: str,
     *,
     timeout: float = 15.0,
-    max_hydrate: int = 10,
+    max_hydrate: int = 24,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     api_url = build_rozetka_api_url(query, category=str(task.get("category") or ""))
     manual_url = build_rozetka_search_url(query)
@@ -1136,6 +1136,20 @@ def harvest_prom(
         ]
 
     offers, mlink = parse_prom_html(body, task, url)
+    if offers:
+        sep = "&" if "?" in url else "?"
+        url_p2 = f"{url}{sep}page=2"
+        try:
+            sc2, body2, _ = http_get(url_p2, referer=url, timeout=timeout)
+            if sc2 == 200 and body2 and not is_antibot_challenge(sc2, body2):
+                offers2, _ = parse_prom_html(body2, task, url_p2)
+                seen_u = {o.get("url") for o in offers}
+                for o2 in offers2:
+                    if o2.get("url") not in seen_u:
+                        seen_u.add(o2.get("url"))
+                        offers.append(o2)
+        except Exception:
+            pass
     return offers, ([mlink] if mlink else [])
 
 
