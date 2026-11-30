@@ -536,6 +536,15 @@ class AliExpressConnector(BaseConnector):
             )
 
         if is_antibot_challenge(status_code, html):
+            fallback_res = await self._try_api_fallback(
+                query=query,
+                task=task,
+                route_country=route,
+                currency=cur,
+                extra_coupons=collected_coupons,
+            )
+            if fallback_res is not None:
+                return fallback_res
             return self.make_manual_result(
                 task=task,
                 direct_search_url=final_url or direct_url,
@@ -554,4 +563,74 @@ class AliExpressConnector(BaseConnector):
             extra_coupons=collected_coupons,
             search_url=direct_url,
             best_ua_uah=best_ua_uah,
+        )
+
+    async def _try_api_fallback(
+        self,
+        *,
+        query: str,
+        task: ShoppingTask,
+        route_country: str,
+        currency: str,
+        extra_coupons: list[Coupon],
+    ) -> Optional[ChannelHarvestResult]:
+        """Optional RapidAPI / Apify fallback when direct AliExpress HTML is gated by antibot."""
+        import os
+        import httpx
+
+        rapid_key = os.environ.get("RAPIDAPI_KEY", "").strip()
+        apify_token = os.environ.get("APIFY_TOKEN", "").strip()
+        if not rapid_key and not apify_token:
+            return None
+
+        raw_deals: list[AliExpressRawDeal] = []
+        try:
+            if rapid_key:
+                rapid_host = os.environ.get("RAPIDAPI_ALIEXPRESS_HOST", "aliexpress-datahub.p.rapidapi.com")
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    resp = await client.get(
+                        f"https://{rapid_host}/item_search_2",
+                        params={"q": query, "page": "1"},
+                        headers={"X-RapidAPI-Key": rapid_key, "X-RapidAPI-Host": rapid_host},
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        items = (data.get("result") or {}).get("resultList") or data.get("items") or []
+                        for row in items:
+                            item = row.get("item") if isinstance(row, dict) and "item" in row else row
+                            if not isinstance(item, dict):
+                                continue
+                            pid = str(item.get("itemId") or item.get("productId") or "").strip()
+                            title = str(item.get("title") or "").strip()
+                            price = _parse_float((item.get("sku") or {}).get("def", {}).get("promotionPrice") or item.get("price"))
+                            if pid and title and price and price > 0:
+                                raw_deals.append(
+                                    AliExpressRawDeal(
+                                        product_id=pid,
+                                        title=title,
+                                        url=f"https://www.aliexpress.com/item/{pid}.html",
+                                        sale_price=price,
+                                        currency=currency,
+                                        orders_count=_parse_orders(item.get("sales")),
+                                        raw_price_snippet=f"${price:.2f}",
+                                    )
+                                )
+        except Exception:
+            raw_deals = []
+
+        if not raw_deals:
+            return None
+
+        offers, discovered_mpns = self.normalize_deals(
+            raw_deals,
+            task,
+            route_country=route_country,
+            extra_coupons=extra_coupons,
+        )
+        return ChannelHarvestResult(
+            channel=self.channel_name,
+            route_country=route_country,
+            status=VerificationStatus.VERIFIED,
+            offers=offers,
+            discovered_mpns=discovered_mpns,
         )

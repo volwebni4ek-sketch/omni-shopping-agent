@@ -1,0 +1,17 @@
+{
+  "profile_name": "measuring_instruments",
+  "category_aliases": ["measuring", "measuring_instruments", "мультиметри", "вимірювальні"],
+  "keywords": ["мультиметр", "струмові кліщі", "clamp meter", "uni-t", "ut210e", "ut139c", "atorch", "dl24", "yr1035", "omron", "тонометр"],
+  "base_score": 50.0,
+  "brand_tiers": {
+    "tier_a": ["fluke", "uni-t", "omron", "brymen", "hioki", "sanwa"],
+    "tier_b": ["atorch", "aneng", "mustool", "richmeters", "fnirsi", "zoyi"]
+  },
+  "rules": [
+    {"name": "true_rms", "pattern": "true\\s*rms", "delta": 10.0},
+    {"name": "ac_dc_clamp", "pattern": "ac/dc|ac\\s*dc|постійного і змінного|ut210e", "delta": 10.0},
+    {"name": "safety_cat", "pattern": "cat\\s*iii|cat\\s*iv|600v|1000v", "delta": 6.0},
+    {"name": "kelvin_4wire", "pattern": "4-wire|4\\s*wire|kelvin|кельвін|yr1035", "delta": 10.0},
+    {"name": "bluetooth_telemetry", "pattern": "bluetooth|afib|intelli\\s*wrap|hem-fl31", "delta": 8.0}
+  ]
+}

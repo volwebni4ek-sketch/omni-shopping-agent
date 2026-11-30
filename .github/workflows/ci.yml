@@ -1,0 +1,20 @@
+name: Omni Shopping Agent CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Run core & integration pytest suite
+        run: uv run python -m pytest -v
+      - name: Run zero-dependency local_relay self-test
+        run: python3 local_relay/omni_residential_harvester.py --self-test

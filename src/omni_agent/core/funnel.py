@@ -228,7 +228,7 @@ class StatisticalFunnelEngine:
                 pruned_summary_uk=f"Відсіяно {len(pruned)} пропозицій на етапі семантичного фільтру (0 валідних кандидатів).",
             )
 
-        # ---- Stage 2: Robust Median & IQR ----
+        # ---- Stage 2: Robust Median & IQR (with bimodal MPN sub-clustering) ----
         ua_new_anchors = [
             o.landed_cost.realistic_landed_uah
             for o in stage1_survivors
@@ -256,16 +256,55 @@ class StatisticalFunnelEngine:
         iqr = round(max(q3 - q1, reference_median * 0.10), 2)
         upper_fence = q3 + 1.5 * iqr
 
+        # Check if multiple canonical MPNs create bimodal price clusters (e.g., LAOA vs Knipex)
+        cluster_stats: dict[str, tuple[float, float]] = {}
+        offer_cluster: dict[int, str] = {}
+        canonical_tokens = [m.strip().upper() for m in task.canonical_mpns if m and len(m.strip()) >= 3]
+        if len(canonical_tokens) >= 2:
+            buckets_by_token: dict[str, list[NormalizedOffer]] = {}
+            for off in stage1_survivors:
+                t_up = f"{off.title} {' '.join(off.mpn_codes)}".upper()
+                matched_tok = next((tok for tok in canonical_tokens if tok in t_up), None)
+                if matched_tok:
+                    buckets_by_token.setdefault(matched_tok, []).append(off)
+                    offer_cluster[id(off)] = matched_tok
+
+            valid_clusters = {k: v for k, v in buckets_by_token.items() if len(v) >= 2}
+            if len(valid_clusters) >= 2:
+                medians = {
+                    k: float(statistics.median(o.landed_cost.realistic_landed_uah for o in v))
+                    for k, v in valid_clusters.items()
+                }
+                min_m = min(medians.values())
+                max_m = max(medians.values())
+                if min_m > 0 and (max_m / min_m) >= 1.8:
+                    for k, v in valid_clusters.items():
+                        c_prices = sorted(o.landed_cost.realistic_landed_uah for o in v)
+                        c_med = round(float(statistics.median(c_prices)), 2)
+                        c_q1 = _percentile(c_prices, 0.25)
+                        c_q3 = _percentile(c_prices, 0.75)
+                        c_iqr = max(c_q3 - c_q1, c_med * 0.15)
+                        cluster_stats[k] = (c_med, c_q3 + 1.5 * c_iqr)
+
         # Determine top 10% effective quality threshold for premium tier protection
         sorted_eff_q = sorted(o.effective_quality_score for o in stage1_survivors)
         top_10_quality_cutoff = _percentile(sorted_eff_q, 0.90)
 
         stage2_survivors: list[NormalizedOffer] = []
+        offer_ref_median: dict[int, float] = {}
         for offer in stage1_survivors:
             price = offer.landed_cost.realistic_landed_uah
-            if reference_median > 0:
+            c_key = offer_cluster.get(id(offer))
+            if c_key and c_key in cluster_stats:
+                local_median, local_upper_fence = cluster_stats[c_key]
+                offer.specs["subcluster_key"] = c_key
+            else:
+                local_median, local_upper_fence = reference_median, upper_fence
+            offer_ref_median[id(offer)] = local_median
+
+            if local_median > 0:
                 offer.discount_vs_median_pct = round(
-                    ((reference_median - price) / reference_median) * 100.0, 1
+                    ((local_median - price) / local_median) * 100.0, 1
                 )
             else:
                 offer.discount_vs_median_pct = 0.0
@@ -274,9 +313,10 @@ class StatisticalFunnelEngine:
             is_overpriced = False
             overprice_reason = ""
 
-            if price > upper_fence:
+            if price > local_upper_fence:
                 has_equal_or_better_cheaper = any(
                     other is not offer
+                    and (not cluster_stats or offer_cluster.get(id(other)) == c_key)
                     and other.effective_quality_score >= offer.effective_quality_score
                     and other.landed_cost.realistic_landed_uah < 0.80 * price
                     for other in stage1_survivors
@@ -284,20 +324,20 @@ class StatisticalFunnelEngine:
                 is_same_mpn_scalper = any(
                     other is not offer
                     and cls._shares_exact_mpn(offer, other)
-                    and price > 1.8 * reference_median
+                    and price > 1.8 * local_median
                     for other in stage1_survivors
-                ) or (bool(offer.mpn_codes) and price > 1.8 * reference_median)
+                ) or (bool(offer.mpn_codes) and price > 1.8 * local_median)
 
                 if offer.effective_quality_score >= top_10_quality_cutoff and not has_equal_or_better_cheaper and not is_same_mpn_scalper:
                     is_overpriced = False
                 elif has_equal_or_better_cheaper or is_same_mpn_scalper:
                     is_overpriced = True
                     overprice_reason = (
-                        f"Завищена ціна ({round(price)} ₴ > межі IQR {round(upper_fence)} ₴ "
+                        f"Завищена ціна ({round(price)} ₴ > межі IQR {round(local_upper_fence)} ₴ "
                         "за наявності рівноцінної/кращої дешевшої альтернативи)"
                     )
 
-            elif reference_median > 0 and price > 1.8 * reference_median:
+            elif local_median > 0 and price > 1.8 * local_median:
                 # Exact same MPN priced > 1.8x median
                 has_same_mpn_peer = any(
                     other is not offer and cls._shares_exact_mpn(offer, other)
@@ -306,7 +346,7 @@ class StatisticalFunnelEngine:
                 if has_same_mpn_peer:
                     is_overpriced = True
                     overprice_reason = (
-                        f"Спекулятивна націнка для того ж MPN ({round(price)} ₴ > 1.8× медіани {round(reference_median)} ₴)"
+                        f"Спекулятивна націнка для того ж MPN ({round(price)} ₴ > 1.8× медіани {round(local_median)} ₴)"
                     )
 
             if is_overpriced:
@@ -325,12 +365,13 @@ class StatisticalFunnelEngine:
         for offer in stage2_survivors:
             price = offer.landed_cost.realistic_landed_uah
             disc = offer.discount_vs_median_pct
-            suspicious_low = reference_median > 0 and price < 0.25 * reference_median
+            local_med = offer_ref_median.get(id(offer), reference_median)
+            suspicious_low = local_med > 0 and price < 0.25 * local_med
 
             if suspicious_low:
                 offer.deal_badge = DealTierBadge.QUARANTINE_LOW_TRUST
                 offer.prune_reason = (
-                    f"Підозріло низька ціна ({round(price)} ₴ < 25% від медіани {round(reference_median)} ₴)"
+                    f"Підозріло низька ціна ({round(price)} ₴ < 25% від медіани {round(local_med)} ₴)"
                 )
                 quarantine_offers.append(offer)
                 continue

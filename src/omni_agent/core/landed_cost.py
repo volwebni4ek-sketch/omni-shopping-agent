@@ -13,11 +13,14 @@ from omni_agent.config.routes_and_rates import (
     ForwarderRate,
 )
 from omni_agent.core.models import Coupon, CustomsMode, LandedCostResult
+from omni_agent.pure.landed_cost_pure import optimize_parcel_split_pure
+from omni_agent.pure.rates_loader import get_live_fx_rates
 
 
 class LandedCostEngine:
     """
-    Multi-Country Landed Cost Engine v2 for UA domestic, EU/US forwarders, and direct EU export.
+    Multi-Country Landed Cost Engine v2 for UA domestic, EU/US forwarders, direct EU export,
+    and batch/split-parcel optimization.
     """
 
     def __init__(
@@ -28,8 +31,10 @@ class LandedCostEngine:
         fx_spread_pct: float = DEFAULT_FX_SPREAD_PCT,
         major_fx_spread_pct: float = MAJOR_FX_SPREAD_PCT,
         broker_fee_uah: float = DEFAULT_BROKER_FEE_UAH,
+        use_live_fx: bool = False,
     ) -> None:
-        self.fx_rates_uah = {k.upper(): v for k, v in (fx_rates_uah or DEFAULT_FX_RATES_UAH).items()}
+        base_fx = fx_rates_uah or (get_live_fx_rates() if use_live_fx else DEFAULT_FX_RATES_UAH)
+        self.fx_rates_uah = {k.upper(): v for k, v in base_fx.items()}
         self.forwarders = {k.upper(): v for k, v in (forwarders or DEFAULT_FORWARDERS).items()}
         self.eu_vat_rates = {k.upper(): v for k, v in (eu_vat_rates or EU_VAT_RATES).items()}
         self.fx_spread_pct = fx_spread_pct
@@ -91,12 +96,15 @@ class LandedCostEngine:
         coupons: Optional[list[Coupon]] = None,
         local_escrow_shipping_uah: float = 0.0,
         is_aliexpress_cn: bool = False,
+        quantity: int = 1,
     ) -> LandedCostResult:
+        qty = max(1, int(quantity))
         route = (route_country or "UA").upper()
         cur = (currency or "UAH").upper()
 
-        coupon_discount_raw, applied_coupon_code = self.match_best_coupon(item_price_raw, cur, coupons)
-        discounted_gross_raw = max(0.0, item_price_raw - coupon_discount_raw)
+        total_item_raw = max(0.0, item_price_raw * qty)
+        coupon_discount_raw, applied_coupon_code = self.match_best_coupon(total_item_raw, cur, coupons)
+        discounted_gross_raw = max(0.0, total_item_raw - coupon_discount_raw)
 
         discounted_gross_uah = self._to_uah(discounted_gross_raw, cur)
         origin_shipping_uah = self._to_uah(max(0.0, shipping_raw), cur)
@@ -110,13 +118,14 @@ class LandedCostEngine:
             vat_deducted_uah = discounted_gross_uah - net_item_uah
 
         # Forwarder shipping & billable weight
-        billable_weight_kg = max(0.5, round(max(0.0, weight_kg) * max(0.1, volumetric_factor), 3))
+        total_weight_kg = max(0.0, weight_kg) * qty
+        billable_weight_kg = max(0.5, round(total_weight_kg * max(0.1, volumetric_factor), 3))
         forwarder_fee_uah = 0.0
 
         if route != "UA" and not direct_to_ua_export:
             fw = self.forwarders.get(route)
             if fw is not None:
-                billable_weight_kg = max(fw.min_weight_kg, round(max(0.0, weight_kg) * max(0.1, volumetric_factor), 3))
+                billable_weight_kg = max(fw.min_weight_kg, round(total_weight_kg * max(0.1, volumetric_factor), 3))
                 forwarder_fee_usd = fw.base_fee_usd + fw.per_kg_usd * billable_weight_kg
                 forwarder_fee_uah = self._to_uah(forwarder_fee_usd, "USD")
             elif route not in ("CN",):
@@ -179,8 +188,13 @@ class LandedCostEngine:
         ):
             risk_flags.append("DEAD_ZONE_UNPROFITABLE")
 
+        if route != "UA" and qty >= 5:
+            risk_flags.append("COMMERCIAL_BATCH_RISK")
+
         # Concise Ukrainian notes
         notes_parts: list[str] = []
+        if qty > 1:
+            notes_parts.append(f"Партія {qty} шт.")
         if route == "UA":
             notes_parts.append("Локальна доставка по Україні")
             if local_escrow_uah > 0:
@@ -218,8 +232,34 @@ class LandedCostEngine:
             base_landed_uah=round(base_landed_uah, 2),
             realistic_landed_uah=round(realistic_landed_uah, 2),
             billable_weight_kg=billable_weight_kg,
+            quantity=qty,
             risk_flags=risk_flags,
             notes_uk="; ".join(notes_parts),
+        )
+
+    def optimize_parcel_split(
+        self,
+        unit_price_raw: float,
+        quantity: int,
+        currency: str,
+        route_country: str = "DE",
+        unit_weight_kg: float = 0.5,
+        volumetric_factor: float = 1.0,
+        customs_mode: CustomsMode = CustomsMode.STANDARD_150EUR,
+        direct_to_ua_export: bool = False,
+        shipping_per_parcel_raw: float = 0.0,
+    ) -> dict[str, Any]:
+        return optimize_parcel_split_pure(
+            unit_price_raw=unit_price_raw,
+            quantity=quantity,
+            currency=currency,
+            route_country=route_country,
+            unit_weight_kg=unit_weight_kg,
+            volumetric_factor=volumetric_factor,
+            customs_mode=customs_mode.value,
+            direct_to_ua_export=direct_to_ua_export,
+            shipping_per_parcel_raw=shipping_per_parcel_raw,
+            fx_rates_uah=self.fx_rates_uah,
         )
 
     def calculate_foreign_breakeven_price(

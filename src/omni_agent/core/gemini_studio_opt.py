@@ -29,11 +29,13 @@ class OptionalGeminiReviewer:
         db_path: Optional[str | Path] = None,
         max_calls_per_task: int = 5,
         timeout_seconds: float = 15.0,
+        cache_ttl_hours: int = 48,
     ) -> None:
         self.api_key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")).strip()
         self.db_path = str(db_path or Path("data") / "llm_eval_cache.sqlite")
         self.max_calls_per_task = max_calls_per_task
         self.timeout_seconds = timeout_seconds
+        self.cache_ttl_hours = cache_ttl_hours
         self._task_call_counts: dict[str, int] = {}
         self._mem_conn: Optional[sqlite3.Connection] = None
         self._init_db()
@@ -78,10 +80,20 @@ class OptionalGeminiReviewer:
     def _get_cached(self, cache_key: str) -> Optional[dict[str, Any]]:
         conn = self._connect()
         try:
-            cur = conn.execute(
-                "SELECT response_json FROM llm_eval_cache WHERE cache_key = ?",
-                (cache_key,),
-            )
+            if self.cache_ttl_hours > 0:
+                cur = conn.execute(
+                    """
+                    SELECT response_json FROM llm_eval_cache
+                    WHERE cache_key = ?
+                      AND created_at >= datetime('now', ?)
+                    """,
+                    (cache_key, f"-{int(self.cache_ttl_hours)} hours"),
+                )
+            else:
+                cur = conn.execute(
+                    "SELECT response_json FROM llm_eval_cache WHERE cache_key = ?",
+                    (cache_key,),
+                )
             row = cur.fetchone()
             if row:
                 return json.loads(row[0])

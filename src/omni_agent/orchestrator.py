@@ -561,7 +561,20 @@ class OmniOrchestrator:
                 manual_links.append(ulink)
 
         if not ua_only:
-            ali = AliExpressConnector(route_country="UA", landed_cost_engine=self.landed_cost_engine, timeout=self.timeout)
+            import os
+            from omni_agent.connectors.telegram_promos import TelegramPromoScraper
+
+            tg_env = os.environ.get("OMNI_TELEGRAM_PROMO_CHANNELS", "").strip()
+            tg_channels = [c.strip() for c in tg_env.split(",") if c.strip()] if tg_env else []
+            tg_scraper = TelegramPromoScraper(channels=tg_channels, timeout=self.timeout) if tg_channels else None
+
+            ali = AliExpressConnector(
+                route_country="UA",
+                landed_cost_engine=self.landed_cost_engine,
+                timeout=self.timeout,
+                telegram_scraper=tg_scraper,
+                telegram_channels=tg_channels,
+            )
             amz_de = AmazonEUConnector(country="DE", landed_cost_engine=self.landed_cost_engine, timeout=self.timeout)
             idealo = IdealoDEConnector(landed_cost_engine=self.landed_cost_engine, timeout=self.timeout)
             ceneo = CeneoPLConnector(landed_cost_engine=self.landed_cost_engine, timeout=self.timeout)
@@ -573,6 +586,14 @@ class OmniOrchestrator:
                 ceneo.search(enriched_task, best_ua_uah=best_ua_uah),
             )
             for res in wave2_results:
+                self.store.record_channel_metric(
+                    task_id=task.task_id,
+                    channel=res.channel,
+                    status_code=200 if res.status == VerificationStatus.VERIFIED else 403,
+                    offers_raw=len(res.offers),
+                    offers_valid=len(res.offers),
+                    antibot_hit=(res.manual_link is not None and "ANTIBOT" in res.manual_link.reason_status),
+                )
                 for off in res.offers:
                     if off.offer_id not in seen_offer_ids:
                         seen_offer_ids.add(off.offer_id)

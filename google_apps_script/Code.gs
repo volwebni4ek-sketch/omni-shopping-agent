@@ -92,8 +92,15 @@ function _jsonResponse(obj) {
 
 function _verifySecret(secret) {
   const expected = PropertiesService.getScriptProperties().getProperty("OMNI_SYNC_SECRET") || "";
-  if (!expected) return true;
+  if (!expected) return false;
   return String(secret || "") === expected;
+}
+
+function setSyncSecret(secretValue) {
+  const clean = String(secretValue || "").trim();
+  if (!clean) throw new Error("Secret cannot be empty");
+  PropertiesService.getScriptProperties().setProperty("OMNI_SYNC_SECRET", clean);
+  return { ok: true };
 }
 
 function _ensureSheet(ss, name, headers) {
@@ -276,6 +283,36 @@ function _pushHarvestResults(payload) {
   };
 }
 
+function _pullHumanDecisions() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const allTopHeaders = TOP_CHARTS_HEADERS_A_TO_V.concat(TOP_CHARTS_HUMAN_HEADERS_W_TO_Y);
+  const topSheet = _ensureSheet(ss, TAB_TOP_CHARTS, allTopHeaders);
+  const lastRow = topSheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  const rows = topSheet.getRange(2, 1, lastRow - 1, 25).getValues();
+  const decisions = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const taskId = String(r[0] || "").trim();
+    const offerId = String(r[1] || "").trim();
+    const decision = String(r[22] || "").trim().toUpperCase();
+    const targetPrice = r[23] !== "" && r[23] !== null ? Number(r[23]) : null;
+    const notes = String(r[24] || "").trim();
+    if (!offerId) continue;
+    if ((decision && decision !== "PENDING") || targetPrice !== null || notes) {
+      decisions.push({
+        task_id: taskId,
+        offer_id: offerId,
+        decision: decision || "PENDING",
+        target_price_uah: targetPrice,
+        notes: notes,
+      });
+    }
+  }
+  return decisions;
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
@@ -288,6 +325,9 @@ function doGet(e) {
     }
     if (action === "pull_pending_tasks") {
       return _jsonResponse({ ok: true, tasks: _pullPendingTasks() });
+    }
+    if (action === "pull_human_decisions") {
+      return _jsonResponse({ ok: true, decisions: _pullHumanDecisions() });
     }
     return _jsonResponse({ ok: false, error: "UNKNOWN_ACTION: " + action });
   } catch (err) {

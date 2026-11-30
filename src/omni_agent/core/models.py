@@ -86,6 +86,7 @@ class LandedCostResult(BaseModel):
     base_landed_uah: float
     realistic_landed_uah: float
     billable_weight_kg: float = 0.5
+    quantity: int = 1
     risk_flags: list[str] = Field(default_factory=list)
     notes_uk: str = ""
 
@@ -104,6 +105,7 @@ class ShoppingTask(BaseModel):
     urgency_days: int = 14
     estimated_weight_kg: float = 1.5
     volumetric_factor: float = 1.0
+    quantity: int = 1
     customs_mode: CustomsMode = CustomsMode.STANDARD_150EUR
     pickup_regions: list[str] = Field(default_factory=list)
     require_local_pickup: bool = False

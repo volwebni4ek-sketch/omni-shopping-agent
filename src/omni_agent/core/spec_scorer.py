@@ -1,10 +1,33 @@
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any, Optional
 
 from omni_agent.core.models import ChannelTrustTier, NormalizedOffer, ShoppingTask
 from omni_agent.core.normalizer import extract_ram_gb
+
+_PROFILES_DIR = Path(__file__).resolve().parent.parent / "config" / "scoring_profiles"
+_DECLARATIVE_PROFILES_CACHE: Optional[dict[str, dict[str, Any]]] = None
+
+
+def _load_declarative_profiles() -> dict[str, dict[str, Any]]:
+    global _DECLARATIVE_PROFILES_CACHE
+    if _DECLARATIVE_PROFILES_CACHE is not None:
+        return _DECLARATIVE_PROFILES_CACHE
+    profiles: dict[str, dict[str, Any]] = {}
+    if _PROFILES_DIR.exists():
+        for path in sorted(_PROFILES_DIR.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                name = str(data.get("profile_name") or path.stem).strip()
+                if name:
+                    profiles[name] = data
+            except Exception:
+                continue
+    _DECLARATIVE_PROFILES_CACHE = profiles
+    return profiles
 
 TIER_A_BRANDS = {
     "dell", "lg", "apple", "sony", "bosch", "miele", "delonghi", "ecoflow",
@@ -109,6 +132,15 @@ class DomainSpecScorer:
             return "power_stations"
         if any(kw in combined for kw in AI_MINI_PC_KEYWORDS):
             return "ai_mini_pc"
+
+        for prof_name, prof_cfg in _load_declarative_profiles().items():
+            aliases = [str(a).lower() for a in (prof_cfg.get("category_aliases") or [])]
+            if cat and any(a == cat or a in cat for a in aliases):
+                return prof_name
+        for prof_name, prof_cfg in _load_declarative_profiles().items():
+            kws = [str(k).lower() for k in (prof_cfg.get("keywords") or [])]
+            if any(k in combined for k in kws):
+                return prof_name
         return "general"
 
     @staticmethod
@@ -408,6 +440,47 @@ class DomainSpecScorer:
 
         return _clamp(score, low=15.0, high=100.0)
 
+    @staticmethod
+    def _score_declarative_profile(offer: NormalizedOffer, profile_cfg: dict[str, Any]) -> float:
+        specs = offer.specs or {}
+        title_low = (offer.title or "").lower()
+        store_low = (offer.store_name or "").lower()
+        text = f"{title_low} {store_low} {specs.get('brand', '')}".lower()
+
+        score = float(profile_cfg.get("base_score", 50.0))
+
+        tiers = profile_cfg.get("brand_tiers") or {}
+        tier_a = [str(b).lower() for b in (tiers.get("tier_a") or [])]
+        tier_b = [str(b).lower() for b in (tiers.get("tier_b") or [])]
+        if any(re.search(rf"\b{re.escape(b)}\b", text) for b in tier_a):
+            score += 12.0
+        elif any(re.search(rf"\b{re.escape(b)}\b", text) for b in tier_b):
+            score += 6.0
+
+        for rule in profile_cfg.get("rules") or []:
+            pat = rule.get("pattern")
+            delta = float(rule.get("delta") or 0.0)
+            if pat and re.search(pat, text, re.IGNORECASE):
+                score += delta
+
+        rating = offer.seller_rating if offer.seller_rating is not None else specs.get("rating")
+        if rating is not None:
+            r = float(rating)
+            if r >= 4.8:
+                score += 6.0
+            elif r >= 4.5:
+                score += 3.0
+            elif r < 3.5:
+                score -= 6.0
+
+        reviews = offer.orders_or_reviews or int(specs.get("reviews_count") or 0)
+        if reviews >= 100:
+            score += 6.0
+        elif reviews >= 20:
+            score += 3.0
+
+        return _clamp(score)
+
     @classmethod
     def compute_quality_score(cls, offer: NormalizedOffer, task: ShoppingTask) -> float:
         profile = cls.detect_profile(offer, task)
@@ -417,6 +490,9 @@ class DomainSpecScorer:
             return cls._score_power_station(offer, task)
         if profile == "ai_mini_pc":
             return cls._score_ai_mini_pc(offer, task)
+        declarative = _load_declarative_profiles()
+        if profile in declarative:
+            return cls._score_declarative_profile(offer, declarative[profile])
         return cls._score_general(offer, task)
 
     @staticmethod

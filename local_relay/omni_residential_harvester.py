@@ -2721,33 +2721,132 @@ def build_copy_to_antigravity_markdown(bundle: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _estimate_landed_uah_local(offer: dict[str, Any], weight_kg: float) -> tuple[int, str, str]:
+_SHARED_RATES_CACHE: Optional[dict[str, Any]] = None
+
+
+def _load_shared_rates_cfg() -> dict[str, Any]:
+    global _SHARED_RATES_CACHE
+    if _SHARED_RATES_CACHE is not None:
+        return _SHARED_RATES_CACHE
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parent / "rates.json",
+        here.parent.parent / "src" / "omni_agent" / "config" / "rates.json",
+    ]
+    for cand in candidates:
+        if cand.exists():
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and "fx_rates_uah" in data:
+                    _SHARED_RATES_CACHE = data
+                    return data
+            except Exception:
+                continue
+    _SHARED_RATES_CACHE = {
+        "fx_rates_uah": {"UAH": 1.0, "USD": 41.5, "EUR": 45.0, "PLN": 10.5, "CZK": 1.78, "GBP": 52.5},
+        "fx_spread_pct": 0.02,
+        "major_fx_spread_pct": 0.01,
+        "customs_threshold_eur": 150.0,
+        "default_broker_fee_uah": 350.0,
+        "eu_vat_rates": {"DE": 0.19, "PL": 0.23},
+        "forwarders": {"DE": {"base_fee_usd": 3.5, "per_kg_usd": 3.8, "min_weight_kg": 0.5}},
+    }
+    return _SHARED_RATES_CACHE
+
+
+def _estimate_landed_uah_local(
+    offer: dict[str, Any],
+    weight_kg: float,
+    customs_mode: str = "standard_150eur",
+    quantity: int = 1,
+) -> tuple[int, str, str]:
+    cfg = _load_shared_rates_cfg()
+    fx = {k.upper(): float(v) for k, v in cfg["fx_rates_uah"].items()}
+    eur_rate = fx["EUR"]
+    usd_rate = fx["USD"]
+    threshold_eur = float(cfg.get("customs_threshold_eur", 150.0))
+    broker_default = float(cfg.get("default_broker_fee_uah", 350.0))
+    major_spread = float(cfg.get("major_fx_spread_pct", 0.01))
+    default_spread = float(cfg.get("fx_spread_pct", 0.02))
+
     ch = (offer.get("channel") or "").strip().lower()
     price = float(offer.get("price_raw") or 0.0)
     cur = (offer.get("currency") or "UAH").upper()
-    fx = {"UAH": 1.0, "USD": 42.0, "EUR": 45.5, "PLN": 10.6, "GBP": 53.0}
-    rate = fx.get(cur, 42.0)
+    rate = fx.get(cur, usd_rate)
+    qty = max(1, int(quantity))
+    mode = (customs_mode or "standard_150eur").lower()
 
     if ch in ("prom", "rozetka", "hotline", "olx"):
-        return round(price), f"{round(price):,} ₴".replace(",", " "), "UA · 0 ₴ мито"
+        total_uah = round(price * qty)
+        return total_uah, f"{total_uah:,} ₴".replace(",", " "), "UA · 0 ₴ мито"
+
+    def _calc_foreign(
+        *,
+        route: str,
+        direct_export: bool,
+        shipping_raw: float,
+    ) -> tuple[float, float, float, float]:
+        gross_uah = price * qty * rate
+        ship_uah = max(0.0, shipping_raw) * rate
+        vat_rate = float(cfg.get("eu_vat_rates", {}).get(route, 0.0))
+        net_uah = (gross_uah / (1.0 + vat_rate)) if (direct_export and vat_rate > 0) else gross_uah
+        fw_uah = 0.0
+        if not direct_export and route != "CN":
+            fw = cfg.get("forwarders", {}).get(route, {"base_fee_usd": 3.5, "per_kg_usd": 3.8, "min_weight_kg": 0.5})
+            bw = max(float(fw.get("min_weight_kg", 0.5)), round(max(0.0, weight_kg) * qty, 3))
+            fw_uah = (float(fw["base_fee_usd"]) + float(fw["per_kg_usd"]) * bw) * usd_rate
+        net_eur = net_uah / eur_rate
+        duty_uah = 0.0
+        if mode == "standard_150eur" and net_eur > threshold_eur:
+            duty_uah = (net_eur - threshold_eur) * eur_rate * 0.32
+        broker_uah = broker_default if duty_uah > 0 else 0.0
+        spread_pct = major_spread if cur in ("USD", "EUR") else default_spread
+        fx_spread_uah = (net_uah + ship_uah + fw_uah) * spread_pct if cur != "UAH" else 0.0
+        total = net_uah + ship_uah + fw_uah + duty_uah + broker_uah + fx_spread_uah
+        return total, fw_uah, duty_uah, broker_uah
 
     if ch == "aliexpress":
-        base_uah = price * rate
-        eur_eq = base_uah / fx["EUR"]
-        duty = round((eur_eq - 150.0) * 0.32 * fx["EUR"]) if eur_eq > 150.0 else 0
-        duty_note = "0 ₴ мито (≤€150)" if duty == 0 else f"+{duty:,} ₴ мито/ПДВ".replace(",", " ")
-        return round(base_uah + duty), f"${price:.2f}", duty_note
+        total, _, duty, broker = _calc_foreign(
+            route="CN",
+            direct_export=True,
+            shipping_raw=float(offer.get("shipping_raw") or 0.0),
+        )
+        if mode == "energy_exempt":
+            duty_note = "0 ₴ мито (пільга)"
+        elif duty == 0:
+            duty_note = "0 ₴ мито (≤€150)"
+        else:
+            duty_note = f"+{round(duty + broker):,} ₴ мито/ПДВ/брокер".replace(",", " ")
+        return round(total), f"${price:.2f}", duty_note
 
     if ch in ("amazon_de", "idealo_de"):
-        base_uah = price * rate
-        ship_uah = round((3.5 + max(0.5, weight_kg) * 3.8) * fx["USD"])
-        eur_eq = base_uah / fx["EUR"]
-        duty = round((eur_eq - 150.0) * 0.32 * fx["EUR"]) if eur_eq > 150.0 else 0
-        duty_note = "0 ₴ мито (≤€150)" if duty == 0 else f"+{duty:,} ₴ мито/ПДВ".replace(",", " ")
-        src = "Amazon.de" if ch == "amazon_de" else "Idealo.de"
-        return round(base_uah + ship_uah + duty), f"€{price:.2f} ({src})", f"NP Shopping ~{ship_uah} ₴ · {duty_note}"
+        fw_total, fw_uah, fw_duty, fw_broker = _calc_foreign(
+            route="DE",
+            direct_export=False,
+            shipping_raw=0.0,
+        )
+        chosen_total, chosen_duty, chosen_broker, is_direct = fw_total, fw_duty, fw_broker, False
+        if ch == "amazon_de":
+            dir_ship = float(offer.get("shipping_raw") or 0.0) or 25.0
+            dir_total, _, dir_duty, dir_broker = _calc_foreign(
+                route="DE",
+                direct_export=True,
+                shipping_raw=dir_ship,
+            )
+            if dir_total < fw_total:
+                chosen_total, chosen_duty, chosen_broker, is_direct = dir_total, dir_duty, dir_broker, True
 
-    return round(price * rate), f"{price} {cur}", cur
+        if mode == "energy_exempt":
+            duty_note = "0 ₴ мито (пільга)"
+        elif chosen_duty == 0:
+            duty_note = "0 ₴ мито (≤€150)"
+        else:
+            duty_note = f"+{round(chosen_duty + chosen_broker):,} ₴ мито/ПДВ/брокер".replace(",", " ")
+        src = "Amazon.de" if ch == "amazon_de" else "Idealo.de"
+        route_note = "Direct -19% VAT" if is_direct else f"NP Shopping ~{round(fw_uah)} ₴"
+        return round(chosen_total), f"€{price:.2f} ({src})", f"{route_note} · {duty_note}"
+
+    return round(price * qty * rate), f"{price} {cur}", cur
 
 
 def _extract_quality_signals(o: dict[str, Any]) -> tuple[float, list[str]]:
@@ -2829,6 +2928,8 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
         tid = t.get("task_id", "TASK")
         title = t.get("raw_query", tid)
         weight_kg = float(t.get("estimated_weight_kg") or 1.0)
+        customs_mode = str(t.get("customs_mode") or "standard_150eur")
+        quantity = int(t.get("quantity") or 1)
         min_price_uah = float(t.get("min_price_uah") or 0.0)
         default_sort = str(t.get("default_sort") or "price")
         buckets: dict[str, list[dict[str, Any]]] = {k: [] for k, _, _ in ch_order}
@@ -2845,7 +2946,7 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
                 continue
             if bk == "europe_de" and float(o.get("price_raw") or 0) < 10.0:
                 continue
-            landed, orig, tax = _estimate_landed_uah_local(o, weight_kg)
+            landed, orig, tax = _estimate_landed_uah_local(o, weight_kg, customs_mode=customs_mode, quantity=quantity)
             if not _passes_relevance_filter(o, t, landed):
                 continue
             qscore, qtags = _extract_quality_signals(o)

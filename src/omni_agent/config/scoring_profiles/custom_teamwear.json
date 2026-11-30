@@ -1,0 +1,18 @@
+{
+  "profile_name": "custom_teamwear",
+  "category_aliases": ["custom_teamwear", "teamwear", "jersey", "the_pashyny", "одяг", "форма"],
+  "keywords": ["jersey", "джерсі", "футбол", "бейсбол", "esports", "sorona", "combed", "пеньє", "gsm", "name number", "нанесення прізвища"],
+  "base_score": 48.0,
+  "brand_tiers": {
+    "tier_a": ["sorona", "nike", "adidas", "joma", "macron"],
+    "tier_b": ["gildan", "fruit of the loom", "sol's", "roly"]
+  },
+  "rules": [
+    {"name": "sorona_fabric", "pattern": "\\bsorona\\b", "delta": 14.0},
+    {"name": "heavy_gsm", "pattern": "\\b(2[2-9]0|3[0-4]0)\\s*(?:g|gsm|г/м)\\b", "delta": 10.0},
+    {"name": "combed_cotton", "pattern": "combed|ring[\\s-]?spun|пеньє|пенье|компакт", "delta": 8.0},
+    {"name": "plus_size_support", "pattern": "plus\\s*size|3xl|4xl|5xl|6xl|oversize|великі\\s*розміри", "delta": 6.0},
+    {"name": "custom_name_number", "pattern": "custom|name\\s*(?:&|and)?\\s*number|нанесення|принт\\s+номер", "delta": 8.0},
+    {"name": "choice_badge", "pattern": "\\bchoice\\b", "delta": 5.0}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "profile_name": "auto_diagnostics",
+  "category_aliases": ["auto_diagnostics", "obd2", "автодіагностика"],
+  "keywords": ["obd2", "obd", "vgate", "vlinker", "enet", "bimmercode", "ista", "bmw f30", "elm327"],
+  "base_score": 50.0,
+  "brand_tiers": {
+    "tier_a": ["vgate", "obdlink", "mhd", "thor"],
+    "tier_b": ["veepeak", "carista", "konnwei"]
+  },
+  "rules": [
+    {"name": "vlinker_bm_plus", "pattern": "vlinker\\s*bm\\+|vlinker\\s*mc\\+|bimmercode", "delta": 16.0},
+    {"name": "enet_fast", "pattern": "enet|rj45|f-series|f\\s*series|g-series", "delta": 10.0},
+    {"name": "ble_wifi", "pattern": "bluetooth\\s*4\\.0|ble|wi-fi|wifi", "delta": 6.0},
+    {"name": "cheap_elm_clone", "pattern": "v2\\.1\\s*mini|elm327\\s*v2\\.1", "delta": -15.0}
+  ]
+}

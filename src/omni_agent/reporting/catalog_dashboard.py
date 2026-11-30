@@ -18,8 +18,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from omni_agent.core.condition_grader import ConditionGrader
 from omni_agent.core.landed_cost import LandedCostEngine
 from omni_agent.core.models import CustomsMode
+from omni_agent.core.normalizer import detect_kit_trap
 
 CHANNEL_ORDER = [
     ("aliexpress", "AliExpress", "--chart-1"),
@@ -134,12 +136,15 @@ def build_catalog_payload(
                 continue
             if str((o.get("specs") or {}).get("sell_status") or "").lower() in ("unavailable", "out_of_stock", "archive"):
                 continue
+            if detect_kit_trap(o.get("title") or ""):
+                continue
             b = _normalize_channel_bucket(o.get("channel", ""))
             if b not in buckets:
                 continue
             # Basic noise guard for obviously broken Idealo.de 1 EUR placeholder rows
             if b == "europe_de" and float(o.get("price_raw") or 0) < 10.0:
                 continue
+            cond = ConditionGrader.grade(o.get("title") or "", raw_condition=str(o.get("raw_condition") or ""))
             landed_uah, orig_str, tax_note = _compute_offer_landed(o, weight_kg, engine)
             buckets[b].append(
                 {
@@ -148,6 +153,7 @@ def build_catalog_payload(
                     "landed_uah": landed_uah,
                     "orig_price": orig_str,
                     "tax_note": tax_note,
+                    "condition_badge": cond.badge,
                     "sold": int(o.get("orders_or_reviews") or 0),
                     "rating": o.get("seller_rating"),
                     "store": (o.get("store_name") or "").strip(),
@@ -186,6 +192,105 @@ def build_catalog_payload(
                 "weight_kg": weight_kg,
                 "best_uah": best_overall_uah,
                 "best_channel": best_overall_channel,
+                "channels": channels_out,
+            }
+        )
+
+    return {
+        "top_n": top_n,
+        "total_products": len(products),
+        "products": products,
+    }
+
+
+def build_catalog_payload_from_bundles(
+    bundles: list[dict[str, Any]],
+    top_n: int = 10,
+) -> dict[str, Any]:
+    """
+    Build standardized 5-channel catalog payload directly from processed OmniOrchestrator /
+    SQLiteStore task bundles (preserving Funnel, ConditionGrader, Pareto/TOPSIS, and Risk Flags).
+    """
+    products: list[dict[str, Any]] = []
+    for b in bundles:
+        task = b.get("task") or {}
+        tid = str(b.get("task_id") or task.get("task_id") or "")
+        if not tid:
+            continue
+        weight_kg = float(task.get("estimated_weight_kg") or 1.0)
+        buckets: dict[str, list[dict[str, Any]]] = {k: [] for k, _, _ in CHANNEL_ORDER}
+
+        for o in b.get("ranked_offers") or []:
+            ch_bucket = _normalize_channel_bucket(o.get("channel", ""))
+            if ch_bucket not in buckets:
+                continue
+            lc = o.get("landed_cost") or {}
+            cond = o.get("condition") or {}
+            landed_uah = round(float(lc.get("realistic_landed_uah") or 0.0))
+            if landed_uah <= 0:
+                continue
+            cur = str(o.get("currency") or "UAH").upper()
+            raw_p = float(o.get("price_raw") or 0.0)
+            orig_str = f"{round(raw_p):,} ₴".replace(",", " ") if cur == "UAH" else f"{raw_p:.2f} {cur}"
+            buckets[ch_bucket].append(
+                {
+                    "offer_id": o.get("offer_id", ""),
+                    "title": (o.get("title") or "").strip(),
+                    "url": _clean_url(o.get("url", "")),
+                    "landed_uah": landed_uah,
+                    "orig_price": orig_str,
+                    "tax_note": lc.get("notes_uk") or "",
+                    "deal_badge": o.get("deal_badge", ""),
+                    "is_pareto": bool(o.get("is_pareto")),
+                    "topsis_score": float(o.get("topsis_score") or 0.0),
+                    "condition_badge": cond.get("badge") or cond.get("code") or "",
+                    "risk_flags": lc.get("risk_flags") or [],
+                    "human_decision": o.get("human_decision") or "PENDING",
+                    "sold": int(o.get("orders_or_reviews") or 0),
+                    "rating": o.get("seller_rating"),
+                    "store": (o.get("store_name") or "").strip(),
+                }
+            )
+
+        manual_by_bucket: dict[str, dict[str, str]] = {}
+        for ml in b.get("manual_links") or []:
+            ch_b = _normalize_channel_bucket(ml.get("channel", ""))
+            if ch_b not in manual_by_bucket:
+                manual_by_bucket[ch_b] = {
+                    "reason": ml.get("reason_status", "NO_RESULTS"),
+                    "url": ml.get("direct_search_url", ""),
+                }
+
+        channels_out: dict[str, dict[str, Any]] = {}
+        best_overall_uah: int | None = None
+        best_overall_channel: str | None = None
+        for ch_key, ch_label, ch_color in CHANNEL_ORDER:
+            items = buckets[ch_key]
+            items.sort(key=lambda x: (x["landed_uah"], -x["sold"]))
+            top_items = items[:top_n]
+            min_uah = top_items[0]["landed_uah"] if top_items else None
+            if min_uah is not None and (best_overall_uah is None or min_uah < best_overall_uah):
+                best_overall_uah = min_uah
+                best_overall_channel = ch_key
+            channels_out[ch_key] = {
+                "label": ch_label,
+                "color_var": ch_color,
+                "count": len(top_items),
+                "total_parsed": len(items),
+                "min_uah": min_uah,
+                "items": top_items,
+                "fallback": manual_by_bucket.get(ch_key),
+            }
+
+        audit = b.get("audit") or {}
+        products.append(
+            {
+                "task_id": tid,
+                "title": task.get("raw_query") or tid,
+                "weight_kg": weight_kg,
+                "best_uah": best_overall_uah,
+                "best_channel": best_overall_channel,
+                "funnel_summary_uk": audit.get("pruned_summary_uk", ""),
                 "channels": channels_out,
             }
         )

@@ -44,6 +44,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_queue.add_argument("--tasks-json", default=None, help="Path to JSON file containing a list of ShoppingTask dicts")
     p_queue.add_argument("--from-gsheets", action="store_true", help="Pull pending tasks from Google Sheets Web App")
     p_queue.add_argument("--push-gsheets", action="store_true", help="Push results back to Google Sheets Web App")
+    p_queue.add_argument("--sync-decisions", action="store_true", help="Pull human decisions (W:Y) from Google Sheets into SQLite")
     p_queue.add_argument("--export-dir", default="reports", help="Directory for HTML & Markdown reports")
     p_queue.add_argument("--db-path", default="data/shopping_hub.db", help="SQLite DB path")
     p_queue.add_argument("--demo", action="store_true", help="Use offline realistic demo offers")
@@ -68,6 +69,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_relay.add_argument("--db-path", default="data/shopping_hub.db", help="SQLite DB path")
     p_relay.add_argument("--push-gsheets", action="store_true", help="Push results back to Google Sheets Web App")
     p_relay.add_argument("--backup-drive", action="store_true", help="Backup SQLite DB to Google Drive folder if configured")
+
+    # 5. export-relay-tasks
+    p_export = sub.add_parser(
+        "export-relay-tasks",
+        help="Export active (unpurchased) tasks from SQLite into relay_tasks.json",
+    )
+    p_export.add_argument("--db-path", default="data/shopping_hub.db", help="SQLite DB path")
+    p_export.add_argument("--out", default="local_relay/relay_tasks.json", help="Output relay_tasks.json path")
 
     return parser
 
@@ -134,10 +143,13 @@ async def _run_queue_cmd(args: argparse.Namespace) -> list[dict[str, Any]]:
             raw_data = raw_data.get("tasks") or [raw_data]
         tasks.extend(ShoppingTask.model_validate(item) for item in raw_data)
 
-    if args.from_gsheets:
+    if args.from_gsheets or getattr(args, "sync_decisions", False):
         bridge = GoogleSheetsBridge()
         if bridge.enabled:
-            tasks.extend(await bridge.pull_pending_tasks())
+            if getattr(args, "sync_decisions", False):
+                await bridge.sync_human_decisions_to_store(orch.store)
+            if args.from_gsheets:
+                tasks.extend(await bridge.pull_pending_tasks())
 
     if not tasks:
         pending = orch.store.list_tasks(status="PENDING")
@@ -158,6 +170,55 @@ async def _run_queue_cmd(args: argparse.Namespace) -> list[dict[str, Any]]:
         )
         bundles.append(b)
     return bundles
+
+
+def export_active_tasks_to_relay_json(db_path: str | Path, out_path: str | Path) -> int:
+    from omni_agent.storage.sqlite_store import SQLiteStore
+
+    store = SQLiteStore(db_path)
+    try:
+        tasks = store.list_tasks()
+        decisions = store.get_human_decisions()
+        active_tasks: list[dict[str, Any]] = []
+        for t in tasks:
+            bundle = store.get_task_bundle(t.task_id)
+            task_offers = bundle.get("offers") or []
+            is_closed = any(
+                (decisions.get(o.get("offer_id", ""), {}).get("decision") or "").upper()
+                in ("APPROVE", "APPROVED", "BOUGHT", "КУПЛЕНО")
+                for o in task_offers
+            )
+            if is_closed or t.status.upper() in ("BOUGHT", "CLOSED", "CANCELLED"):
+                continue
+            active_tasks.append(
+                {
+                    "task_id": t.task_id,
+                    "raw_query": t.raw_query,
+                    "canonical_mpns": t.canonical_mpns,
+                    "queries_i18n": t.queries_i18n,
+                    "category": t.category,
+                    "allowed_conditions": [c.value for c in t.allowed_conditions],
+                    "max_budget_uah": t.max_budget_uah,
+                    "target_price_uah": t.target_price_uah,
+                    "urgency_days": t.urgency_days,
+                    "estimated_weight_kg": t.estimated_weight_kg,
+                    "volumetric_factor": t.volumetric_factor,
+                    "quantity": t.quantity,
+                    "customs_mode": t.customs_mode.value,
+                    "pickup_regions": t.pickup_regions,
+                    "require_local_pickup": t.require_local_pickup,
+                    "min_ram_gb": t.min_ram_gb,
+                }
+            )
+        out = Path(out_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(
+            json.dumps({"manifest_version": "1.0", "tasks": active_tasks}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return len(active_tasks)
+    finally:
+        store.close()
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -213,6 +274,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 f"  - {b['task_id']}: {len(ranked)} ranked | "
                 f"HTML -> {b['reports']['latest_html']}"
             )
+        return 0
+
+    if args.command == "export-relay-tasks":
+        count = export_active_tasks_to_relay_json(args.db_path, args.out)
+        print(f"[omni-agent] Exported {count} active task(s) to {args.out}.")
         return 0
 
     return 1

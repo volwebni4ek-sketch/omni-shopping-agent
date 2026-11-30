@@ -285,3 +285,35 @@ class GoogleSheetsBridge:
             resp = await client.post(self.webapp_url, json=body)
             resp.raise_for_status()
             return resp.json()
+
+    async def pull_human_decisions(self) -> list[dict[str, Any]]:
+        if not self.enabled:
+            return []
+        params = {"action": "pull_human_decisions"}
+        if self.sync_secret:
+            params["secret"] = self.sync_secret
+
+        async with httpx.AsyncClient(
+            timeout=self.timeout,
+            follow_redirects=True,
+            transport=self.transport,
+        ) as client:
+            resp = await client.get(self.webapp_url, params=params)
+            resp.raise_for_status()
+            data = resp.json()
+
+        raw_decisions = data.get("decisions") or []
+        return [d for d in raw_decisions if isinstance(d, dict) and d.get("offer_id")]
+
+    async def sync_human_decisions_to_store(self, store: Any) -> int:
+        decisions = await self.pull_human_decisions()
+        synced = 0
+        for d in decisions:
+            store.update_human_decision(
+                offer_id=str(d["offer_id"]),
+                decision=str(d.get("decision") or "PENDING"),
+                target_price_uah=d.get("target_price_uah"),
+                notes=str(d.get("notes") or ""),
+            )
+            synced += 1
+        return synced

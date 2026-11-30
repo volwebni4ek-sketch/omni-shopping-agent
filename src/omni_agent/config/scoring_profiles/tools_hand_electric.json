@@ -1,0 +1,16 @@
+{
+  "profile_name": "tools_hand_electric",
+  "category_aliases": ["tools", "tools_hand_electric", "інструменти", "зварювання", "cutters"],
+  "keywords": ["knipex", "laoa", "tsunoda", "бокоріз", "кусачк", "кабелеріз", "кримпер", "yqk-70", "spot welder", "точкова зварка", "паяльник", "fnirsi"],
+  "base_score": 50.0,
+  "brand_tiers": {
+    "tier_a": ["knipex", "wera", "wiha", "tsunoda", "fluke", "fnirsi", "makita", "dewalt", "bosch"],
+    "tier_b": ["laoa", "glitter", "docreate", "kaisi", "workpro", "tolsen"]
+  },
+  "rules": [
+    {"name": "made_in_germany_japan", "pattern": "made in germany|made in japan|chrome vanadium|cr-v|cr-mo|sk5", "delta": 12.0},
+    {"name": "supercapacitor_spot_welder", "pattern": "supercapacitor|farad|іоністор|суперконденсатор", "delta": 14.0},
+    {"name": "gan_pd_power", "pattern": "100w|pd|usb-c|type-c|gan", "delta": 6.0},
+    {"name": "no_name_warning", "pattern": "без бренду|no name|generic", "delta": -8.0}
+  ]
+}

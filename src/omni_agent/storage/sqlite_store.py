@@ -32,6 +32,9 @@ class SQLiteStore:
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        if self.db_path != ":memory:":
+            self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA foreign_keys=ON")
         self._init_schema()
 
     def close(self) -> None:
@@ -41,6 +44,27 @@ class SQLiteStore:
         with self._conn:
             self._conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'initial_schema');
+                INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (2, 'wal_and_channel_metrics');
+
+                CREATE TABLE IF NOT EXISTS harvest_run_metrics (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    status_code INTEGER NOT NULL DEFAULT 200,
+                    offers_raw INTEGER NOT NULL DEFAULT 0,
+                    offers_valid INTEGER NOT NULL DEFAULT 0,
+                    antibot_hit INTEGER NOT NULL DEFAULT 0,
+                    elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_metrics_channel
+                    ON harvest_run_metrics(channel, id DESC);
                 CREATE TABLE IF NOT EXISTS tasks (
                     task_id TEXT PRIMARY KEY,
                     raw_query TEXT NOT NULL,
@@ -556,3 +580,60 @@ class SQLiteStore:
             "price_history": price_history,
             "updated_at": audit_row["updated_at"] if audit_row else None,
         }
+
+    def record_channel_metric(
+        self,
+        *,
+        task_id: str,
+        channel: str,
+        status_code: int = 200,
+        offers_raw: int = 0,
+        offers_valid: int = 0,
+        antibot_hit: bool = False,
+        elapsed_ms: int = 0,
+    ) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO harvest_run_metrics (
+                    task_id, channel, status_code, offers_raw, offers_valid, antibot_hit, elapsed_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (task_id, channel.lower(), int(status_code), int(offers_raw), int(offers_valid), 1 if antibot_hit else 0, int(elapsed_ms)),
+            )
+
+    def get_channel_health(self, lookback: int = 3) -> dict[str, dict[str, Any]]:
+        channels = [
+            r["channel"]
+            for r in self._conn.execute("SELECT DISTINCT channel FROM harvest_run_metrics").fetchall()
+        ]
+        health: dict[str, dict[str, Any]] = {}
+        for ch in channels:
+            rows = self._conn.execute(
+                """
+                SELECT status_code, offers_raw, offers_valid, antibot_hit, elapsed_ms, recorded_at
+                FROM harvest_run_metrics
+                WHERE channel = ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (ch, lookback),
+            ).fetchall()
+            consecutive_empty_200 = (
+                len(rows) >= lookback
+                and all(r["status_code"] == 200 and r["offers_raw"] == 0 and r["antibot_hit"] == 0 for r in rows)
+            )
+            antibot_hits = sum(1 for r in rows if r["antibot_hit"])
+            if consecutive_empty_200:
+                status = "SELECTOR_DRIFT"
+            elif antibot_hits == len(rows) and rows:
+                status = "ANTIBOT_BLOCKED"
+            else:
+                status = "HEALTHY"
+            health[ch] = {
+                "status": status,
+                "recent_runs": len(rows),
+                "last_offers_raw": rows[0]["offers_raw"] if rows else 0,
+                "antibot_hits": antibot_hits,
+            }
+        return health

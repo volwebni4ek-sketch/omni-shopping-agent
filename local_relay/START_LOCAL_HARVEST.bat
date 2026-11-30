@@ -22,26 +22,56 @@ if %ERRORLEVEL%==0 (
     )
 )
 
-REM Auto-pull latest relay_tasks.json and omni_residential_harvester.py from cloud unless --no-update passed
-if /I not "%~1"=="--no-update" (
+REM Auto-pull relay_tasks.json (validated as JSON). Python code updates require explicit --update-code + SHA-256 check.
+set "DO_UPDATE_TASKS=1"
+set "DO_UPDATE_CODE=0"
+set "TASKS_FILE=relay_tasks.json"
+for %%A in (%*) do (
+    if /I "%%~A"=="--no-update" set "DO_UPDATE_TASKS=0"
+    if /I "%%~A"=="--update-code" set "DO_UPDATE_CODE=1"
+)
+if not "%~1"=="" if /I not "%~1"=="--no-update" if /I not "%~1"=="--update-code" set "TASKS_FILE=%~1"
+
+if "%DO_UPDATE_TASKS%"=="1" (
     where curl >nul 2>nul
     if %ERRORLEVEL%==0 (
-        echo [0/3] Avto-onovlennya relay_tasks.json ta skriptu z хmari...
+        echo [0/3] Avto-onovlennya relay_tasks.json z xmari ^(z validatsiyeyu JSON^)...
         curl -fsSL "https://drive.google.com/uc?export=download&id=1_KfUOCAsrZEF2MjJGicMZCKWbHAZd3-v" -o "relay_tasks.json.tmp" 2>nul
         if exist "relay_tasks.json.tmp" (
-            for %%A in ("relay_tasks.json.tmp") do if %%~zA GTR 100 move /y "relay_tasks.json.tmp" "relay_tasks.json" >nul
-            if exist "relay_tasks.json.tmp" del /q "relay_tasks.json.tmp" >nul
-        )
-        curl -fsSL "https://raw.githubusercontent.com/volwebni4ek-sketch/omni-shopping-agent/main/local_relay/omni_residential_harvester.py" -o "omni_residential_harvester.py.tmp" 2>nul
-        if exist "omni_residential_harvester.py.tmp" (
-            for %%A in ("omni_residential_harvester.py.tmp") do if %%~zA GTR 5000 move /y "omni_residential_harvester.py.tmp" "omni_residential_harvester.py" >nul
-            if exist "omni_residential_harvester.py.tmp" del /q "omni_residential_harvester.py.tmp" >nul
+            %PY_CMD% -c "import json,sys; d=json.load(open('relay_tasks.json.tmp',encoding='utf-8')); assert isinstance(d.get('tasks'), list)" 2>nul
+            if %ERRORLEVEL%==0 (
+                move /y "relay_tasks.json.tmp" "relay_tasks.json" >nul
+            ) else (
+                echo [WARN] Zavantazheniy relay_tasks.json ne proishov validatsiyu JSON, zalishayu lokalniy.
+                del /q "relay_tasks.json.tmp" >nul
+            )
         )
     )
 )
 
-set "TASKS_FILE=relay_tasks.json"
-if not "%~1"=="" if /I not "%~1"=="--no-update" set "TASKS_FILE=%~1"
+if "%DO_UPDATE_CODE%"=="1" (
+    where curl >nul 2>nul
+    if %ERRORLEVEL%==0 (
+        echo [0/3] Perevirka onovlennya skriptu z GitHub ^(SHA-256^)...
+        curl -fsSL "https://raw.githubusercontent.com/volwebni4ek-sketch/omni-shopping-agent/main/local_relay/omni_residential_harvester.py" -o "omni_residential_harvester.py.tmp" 2>nul
+        curl -fsSL "https://raw.githubusercontent.com/volwebni4ek-sketch/omni-shopping-agent/main/local_relay/omni_residential_harvester.py.sha256" -o "omni_residential_harvester.py.sha256.tmp" 2>nul
+        if exist "omni_residential_harvester.py.tmp" if exist "omni_residential_harvester.py.sha256.tmp" (
+            %PY_CMD% -c "import hashlib; h=hashlib.sha256(open('omni_residential_harvester.py.tmp','rb').read()).hexdigest().lower(); exp=open('omni_residential_harvester.py.sha256.tmp').read().strip().split()[0].lower(); assert h==exp" 2>nul
+            if %ERRORLEVEL%==0 (
+                move /y "omni_residential_harvester.py.tmp" "omni_residential_harvester.py" >nul
+                echo [OK] Skript onovleno ta pidtverdzheno SHA-256.
+            ) else (
+                echo [WARN] SHA-256 ne zbigsya! Skript NE onovleno z mirkuvan bezpeky.
+                del /q "omni_residential_harvester.py.tmp" >nul
+            )
+            del /q "omni_residential_harvester.py.sha256.tmp" >nul
+        ) else (
+            echo [WARN] Vidsutniy .sha256 fayl; onovlennya kodu skasovano.
+            if exist "omni_residential_harvester.py.tmp" del /q "omni_residential_harvester.py.tmp" >nul
+            if exist "omni_residential_harvester.py.sha256.tmp" del /q "omni_residential_harvester.py.sha256.tmp" >nul
+        )
+    )
+)
 
 echo [1/3] Zapusk zboru z vashoho domashnyoho IP (%TASKS_FILE%)...
 %PY_CMD% omni_residential_harvester.py --tasks "%TASKS_FILE%" --chrome
