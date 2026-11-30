@@ -78,6 +78,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_export.add_argument("--db-path", default="data/shopping_hub.db", help="SQLite DB path")
     p_export.add_argument("--out", default="local_relay/relay_tasks.json", help="Output relay_tasks.json path")
 
+    # 6. telegram-daemon
+    p_tg = sub.add_parser(
+        "telegram-daemon",
+        help="Run Telegram Bot pull-daemon on home PC for remote harvest triggering",
+    )
+    p_tg.add_argument("--tasks", default="local_relay/relay_tasks.json", help="Path to relay_tasks.json")
+    p_tg.add_argument("--db-path", default="data/shopping_hub.db", help="SQLite DB path")
+    p_tg.add_argument("--no-chrome", action="store_true", help="Disable --chrome fallback during remote harvests")
+    p_tg.add_argument("--no-ingest", action="store_true", help="Skip ingest-relay after harvest")
+
     return parser
 
 
@@ -279,6 +289,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "export-relay-tasks":
         count = export_active_tasks_to_relay_json(args.db_path, args.out)
         print(f"[omni-agent] Exported {count} active task(s) to {args.out}.")
+        return 0
+
+    if args.command == "telegram-daemon":
+        from omni_agent.remote.telegram_bot_daemon import TelegramRelayDaemon
+
+        daemon = TelegramRelayDaemon(
+            tasks_path=args.tasks,
+            db_path=args.db_path,
+            use_chrome=not args.no_chrome,
+            run_ingest=not args.no_ingest,
+        )
+        print("[omni-agent] Starting Telegram Bot Remote Harvest Daemon (long-polling)...")
+        asyncio.run(daemon.run_forever())
         return 0
 
     return 1

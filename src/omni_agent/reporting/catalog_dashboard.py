@@ -235,8 +235,10 @@ def build_catalog_payload_from_bundles(
             buckets[ch_bucket].append(
                 {
                     "offer_id": o.get("offer_id", ""),
+                    "canonical_id": o.get("canonical_id", ""),
                     "title": (o.get("title") or "").strip(),
                     "url": _clean_url(o.get("url", "")),
+                    "image_url": o.get("image_url", ""),
                     "landed_uah": landed_uah,
                     "orig_price": orig_str,
                     "tax_note": lc.get("notes_uk") or "",
@@ -291,6 +293,7 @@ def build_catalog_payload_from_bundles(
                 "best_uah": best_overall_uah,
                 "best_channel": best_overall_channel,
                 "funnel_summary_uk": audit.get("pruned_summary_uk", ""),
+                "canonical_products": b.get("canonical_products") or [],
                 "channels": channels_out,
             }
         )

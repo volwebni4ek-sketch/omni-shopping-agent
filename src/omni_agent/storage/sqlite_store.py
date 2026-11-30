@@ -85,9 +85,30 @@ class SQLiteStore:
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
 
+                INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (3, 'canonical_products_hierarchy');
+
+                CREATE TABLE IF NOT EXISTS canonical_products (
+                    canonical_id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL DEFAULT '',
+                    brand TEXT NOT NULL DEFAULT '',
+                    mpn TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT 'general',
+                    display_name TEXT NOT NULL,
+                    primary_image_url TEXT NOT NULL DEFAULT '',
+                    local_image_path TEXT NOT NULL DEFAULT '',
+                    min_landed_uah REAL,
+                    offers_count INTEGER NOT NULL DEFAULT 0,
+                    channels_json TEXT NOT NULL DEFAULT '[]',
+                    specs_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_canonical_products_task
+                    ON canonical_products(task_id);
+
                 CREATE TABLE IF NOT EXISTS offers_current (
                     offer_id TEXT PRIMARY KEY,
                     task_id TEXT NOT NULL,
+                    canonical_id TEXT NOT NULL DEFAULT '',
                     channel TEXT NOT NULL,
                     route_country TEXT NOT NULL,
                     store_name TEXT NOT NULL DEFAULT '',
@@ -347,16 +368,17 @@ class SQLiteStore:
                 self._conn.execute(
                     """
                     INSERT INTO offers_current (
-                        offer_id, task_id, channel, route_country, store_name, trust_tier,
+                        offer_id, task_id, canonical_id, channel, route_country, store_name, trust_tier,
                         title, url, price_raw, currency, realistic_landed_uah, base_landed_uah,
                         effective_quality_score, quality_score, channel_score, topsis_score,
                         is_pareto, deal_badge, discount_vs_median_pct, condition_code,
                         warranty_months, delivery_days, verification_status, offer_json, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                     """,
                     (
                         off.offer_id,
                         task_id,
+                        off.canonical_id,
                         off.channel,
                         off.route_country,
                         off.store_name,
@@ -565,9 +587,40 @@ class SQLiteStore:
             if o.get("deal_badge") == "HUMAN_REVIEW_DEAL"
         ]
 
+        cp_rows = self._conn.execute(
+            """
+            SELECT canonical_id, task_id, brand, mpn, category, display_name,
+                   primary_image_url, local_image_path, min_landed_uah, offers_count,
+                   channels_json, specs_json, updated_at
+            FROM canonical_products
+            WHERE task_id = ?
+            ORDER BY COALESCE(min_landed_uah, 999999999) ASC
+            """,
+            (task_id,),
+        ).fetchall()
+        canonical_products = [
+            {
+                "canonical_id": r["canonical_id"],
+                "task_id": r["task_id"],
+                "brand": r["brand"],
+                "mpn": r["mpn"],
+                "category": r["category"],
+                "display_name": r["display_name"],
+                "primary_image_url": r["primary_image_url"],
+                "local_image_path": r["local_image_path"],
+                "min_landed_uah": r["min_landed_uah"],
+                "offers_count": r["offers_count"],
+                "channels": json.loads(r["channels_json"] or "[]"),
+                "specs": json.loads(r["specs_json"] or "{}"),
+                "updated_at": r["updated_at"],
+            }
+            for r in cp_rows
+        ]
+
         return {
             "task_id": task_id,
             "task": task_dict,
+            "canonical_products": canonical_products,
             "offers": offers,
             "ranked_offers": ranked_offers,
             "human_review_deals": human_review_deals,
@@ -580,6 +633,50 @@ class SQLiteStore:
             "price_history": price_history,
             "updated_at": audit_row["updated_at"] if audit_row else None,
         }
+
+    def upsert_canonical_products(self, task_id: str, products: list[Any]) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM canonical_products WHERE task_id = ?", (task_id,))
+            for p in products:
+                pd = _model_to_dict(p)
+                self._conn.execute(
+                    """
+                    INSERT INTO canonical_products (
+                        canonical_id, task_id, brand, mpn, category, display_name,
+                        primary_image_url, local_image_path, min_landed_uah, offers_count,
+                        channels_json, specs_json, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(canonical_id) DO UPDATE SET
+                        task_id = excluded.task_id,
+                        brand = excluded.brand,
+                        mpn = excluded.mpn,
+                        category = excluded.category,
+                        display_name = excluded.display_name,
+                        primary_image_url = CASE
+                            WHEN excluded.primary_image_url != '' THEN excluded.primary_image_url
+                            ELSE canonical_products.primary_image_url
+                        END,
+                        min_landed_uah = excluded.min_landed_uah,
+                        offers_count = excluded.offers_count,
+                        channels_json = excluded.channels_json,
+                        specs_json = excluded.specs_json,
+                        updated_at = CURRENT_TIMESTAMP
+                    """,
+                    (
+                        pd["canonical_id"],
+                        task_id or pd.get("task_id", ""),
+                        pd.get("brand", ""),
+                        pd.get("mpn", ""),
+                        pd.get("category", "general"),
+                        pd.get("display_name", pd["canonical_id"]),
+                        pd.get("primary_image_url", ""),
+                        pd.get("local_image_path", ""),
+                        pd.get("min_landed_uah"),
+                        int(pd.get("offers_count") or 0),
+                        json.dumps(pd.get("channels") or [], ensure_ascii=False),
+                        json.dumps(pd.get("specs") or {}, ensure_ascii=False),
+                    ),
+                )
 
     def record_channel_metric(
         self,

@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from omni_agent.core.canonicalizer import (
+    build_canonical_product_id,
+    group_offers_into_canonical_products,
+)
+from omni_agent.core.condition_grader import ConditionGrader
+from omni_agent.core.landed_cost import LandedCostEngine
+from omni_agent.core.models import (
+    ChannelTrustTier,
+    NormalizedOffer,
+    ShoppingTask,
+)
+from omni_agent.orchestrator import OmniOrchestrator
+from omni_agent.remote.telegram_bot_daemon import TelegramRelayDaemon
+from omni_agent.reporting.catalog_dashboard import build_catalog_payload_from_bundles
+
+
+def test_canonical_id_determinism_and_fallback() -> None:
+    cid1, brand1, mpn1, _ = build_canonical_product_id(
+        'Монітор 42.5" LG 43SQ700S-W 4K IPS',
+        category="monitors_large_format",
+    )
+    cid2, brand2, mpn2, _ = build_canonical_product_id(
+        "LG Electronics 43SQ700S-W Smart Monitor UHD",
+        category="monitors_large_format",
+    )
+    assert cid1 == cid2 == "prod_lg_43sq700sw"
+    assert brand1 == "lg"
+    assert mpn1.upper() == "43SQ700S-W"
+
+    # Non-MPN fallback (e.g., teamwear)
+    cid_apparel, _, mpn_apparel, _ = build_canonical_product_id(
+        "Custom Football Jersey Sorona Breathable",
+        category="custom_teamwear",
+    )
+    assert cid_apparel.startswith("prod_custom_teamwear_")
+    assert mpn_apparel == ""
+
+
+def test_group_offers_into_canonical_products_and_image_priority() -> None:
+    task = ShoppingTask(
+        task_id="T-UNI",
+        raw_query="UNI-T UT210E",
+        canonical_mpns=["UT210E"],
+    )
+    engine = LandedCostEngine()
+    offers = [
+        NormalizedOffer(
+            offer_id="ali_1",
+            task_id="T-UNI",
+            channel="aliexpress",
+            route_country="UA",
+            title="UNI-T UT210E Mini Clamp Meter",
+            url="https://www.aliexpress.com/item/111.html",
+            image_url="https://ae01.alicdn.com/kf/ali_ut210e.jpg",
+            price_raw=42.0,
+            currency="USD",
+            condition=ConditionGrader.grade("New"),
+            landed_cost=engine.calculate(42.0, "USD", "CN", direct_to_ua_export=True, is_aliexpress_cn=True),
+        ),
+        NormalizedOffer(
+            offer_id="roz_1",
+            task_id="T-UNI",
+            channel="rozetka",
+            route_country="UA",
+            trust_tier=ChannelTrustTier.TIER_1_OFFICIAL,
+            title="Струмові кліщі UNI-T UT210E True RMS",
+            url="https://rozetka.com.ua/ua/p222/",
+            image_url="https://content.rozetka.com.ua/goods/images/big/ut210e.jpg",
+            price_raw=2150.0,
+            currency="UAH",
+            condition=ConditionGrader.grade("New"),
+            landed_cost=engine.calculate(2150.0, "UAH", "UA"),
+        ),
+        NormalizedOffer(
+            offer_id="prom_other",
+            task_id="T-UNI",
+            channel="prom",
+            route_country="UA",
+            title="Мультиметр UNI-T UT139C",
+            url="https://prom.ua/ua/p333.html",
+            image_url="https://images.prom.ua/ut139c.jpg",
+            price_raw=1850.0,
+            currency="UAH",
+            condition=ConditionGrader.grade("New"),
+            landed_cost=engine.calculate(1850.0, "UAH", "UA"),
+        ),
+    ]
+    products = group_offers_into_canonical_products(offers, task=task)
+    assert len(products) == 2
+
+    by_id = {p.canonical_id: p for p in products}
+    assert "prod_unit_ut210e" in by_id
+    assert "prod_unit_ut139c" in by_id
+
+    ut210e = by_id["prod_unit_ut210e"]
+    assert ut210e.offers_count == 2
+    assert set(ut210e.channels) == {"aliexpress", "rozetka"}
+    # Rozetka image takes priority over AliExpress
+    assert ut210e.primary_image_url == "https://content.rozetka.com.ua/goods/images/big/ut210e.jpg"
+    assert offers[0].canonical_id == offers[1].canonical_id == "prod_unit_ut210e"
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_persists_3_level_hierarchy(tmp_path: Path) -> None:
+    orch = OmniOrchestrator(
+        db_path=tmp_path / "hub.db",
+        reports_dir=tmp_path / "reports",
+        demo_mode=True,
+    )
+    task = orch.build_task_from_query('Монітор 43" 4K IPS LG 43SQ700S-W 43UN700-B', include_used=True)
+    bundle = await orch.run_task(task, ua_only=True, include_used=True, demo_mode=True)
+
+    cps = bundle.get("canonical_products") or []
+    assert len(cps) >= 2
+    assert all(o.get("canonical_id") for o in bundle["ranked_offers"])
+
+    catalog = build_catalog_payload_from_bundles([bundle])
+    assert len(catalog["products"][0]["canonical_products"]) == len(cps)
+
+
+@pytest.mark.asyncio
+async def test_telegram_daemon_auth_tasks_add_and_polling(tmp_path: Path) -> None:
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(
+        json.dumps({"manifest_version": "1.0", "tasks": [{"task_id": "T1", "raw_query": "Test 1"}]}),
+        encoding="utf-8",
+    )
+
+    sent_messages: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getUpdates"):
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {"update_id": 101, "message": {"chat": {"id": 99999}, "text": "/harvest"}},
+                        {"update_id": 102, "message": {"chat": {"id": 12345}, "text": "/tasks"}},
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendMessage"):
+            sent_messages.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json={"ok": True})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        output_dir=tmp_path / "out",
+        db_path=tmp_path / "hub.db",
+        transport=httpx.MockTransport(handler),
+    )
+
+    # Direct command checks
+    unauth = await daemon.handle_command(99999, "/harvest")
+    assert "заборонено" in unauth.lower()
+
+    add_reply = await daemon.handle_command(12345, "/add UNI-T UT210E")
+    assert "Додано задачу" in add_reply
+
+    status_reply = await daemon.handle_command(12345, "/status")
+    assert "Задач у маніфесті: 2" in status_reply
+
+    # Polling test
+    processed = await daemon.poll_once()
+    assert processed == 2
+    assert len(sent_messages) == 2
+    assert sent_messages[0]["chat_id"] == 99999
+    assert "заборонено" in sent_messages[0]["text"].lower()
+    assert sent_messages[1]["chat_id"] == 12345
+    assert "T1" in sent_messages[1]["text"]

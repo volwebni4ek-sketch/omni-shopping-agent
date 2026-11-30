@@ -709,6 +709,15 @@ class OmniOrchestrator:
         # Compute Pareto frontier & TOPSIS ranking over valid_candidates
         ParetoTopsisEngine.compute_pareto_frontier(audit.valid_candidates)
         ranked_offers = ParetoTopsisEngine.rank_with_topsis(audit.valid_candidates)
+
+        # Level-2 CanonicalProduct grouping & primary image selection
+        from omni_agent.core.canonicalizer import group_offers_into_canonical_products
+
+        canonical_products = group_offers_into_canonical_products(
+            list(ranked_offers) + list(audit.human_review_deals),
+            task=prepared_task,
+        )
+
         top_chart = ParetoTopsisEngine.build_top_chart_quartet(
             ranked_offers=ranked_offers,
             human_review_deals=audit.human_review_deals,
@@ -722,6 +731,7 @@ class OmniOrchestrator:
             "candidates": [
                 {
                     "offer_id": o.offer_id,
+                    "canonical_id": o.canonical_id,
                     "title": o.title,
                     "channel": o.channel,
                     "route_country": o.route_country,
@@ -742,6 +752,7 @@ class OmniOrchestrator:
             audit=audit,
             top_chart=top_chart,
         )
+        self.store.upsert_canonical_products(prepared_task.task_id, canonical_products)
 
         prepared_task.status = "DONE"
         self.store.upsert_task(prepared_task)

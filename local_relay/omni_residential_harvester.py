@@ -1654,6 +1654,15 @@ def parse_aliexpress_html(
             )
             rating_val = float(m_rating.group(1)) if m_rating else None
 
+            img_node = a.find("img")
+            img_url = ""
+            if img_node:
+                raw_src = (img_node.attr("src") or img_node.attr("data-src") or "").strip()
+                if raw_src.startswith("//"):
+                    img_url = f"https:{raw_src}"
+                elif raw_src.startswith("http"):
+                    img_url = raw_src
+
             seen_ids.add(pid)
             offers.append(
                 {
@@ -1665,7 +1674,7 @@ def parse_aliexpress_html(
                     "trust_tier": 2,
                     "title": clean_title,
                     "url": f"https://www.aliexpress.com/item/{pid}.html",
-                    "image_url": "",
+                    "image_url": img_url,
                     "price_raw": price_val,
                     "currency": currency,
                     "shipping_raw": 0.0,
@@ -2235,6 +2244,13 @@ def parse_amazon_de_html(html_text: str, task: dict[str, Any], search_url: str) 
         if price_val is None or price_val <= 0:
             continue
 
+        img_node = card.find("img", predicate=lambda n: n.has_class("s-image")) or card.find("img")
+        amz_img_url = ""
+        if img_node:
+            raw_src = (img_node.attr("src") or img_node.attr("data-src") or "").strip()
+            if raw_src.startswith("http"):
+                amz_img_url = raw_src
+
         seen_asins.add(asin)
         offers.append(
             {
@@ -2246,7 +2262,7 @@ def parse_amazon_de_html(html_text: str, task: dict[str, Any], search_url: str) 
                 "trust_tier": 1,
                 "title": title,
                 "url": full_url,
-                "image_url": "",
+                "image_url": amz_img_url,
                 "price_raw": price_val,
                 "currency": "EUR",
                 "shipping_raw": 25.0,

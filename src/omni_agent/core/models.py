@@ -114,9 +114,26 @@ class ShoppingTask(BaseModel):
     human_notes: str = ""
 
 
+class CanonicalProduct(BaseModel):
+    """Level 2 entity between ShoppingTask (Level 1) and NormalizedOffer (Level 3)."""
+    canonical_id: str
+    task_id: str = ""
+    brand: str = ""
+    mpn: str = ""
+    category: str = "general"
+    display_name: str
+    primary_image_url: str = ""
+    local_image_path: str = ""
+    min_landed_uah: Optional[float] = None
+    offers_count: int = 0
+    channels: list[str] = Field(default_factory=list)
+    specs: dict[str, Any] = Field(default_factory=dict)
+
+
 class NormalizedOffer(BaseModel):
     offer_id: str
     task_id: str
+    canonical_id: str = ""
     channel: str
     route_country: str = "UA"
     store_name: str = ""
