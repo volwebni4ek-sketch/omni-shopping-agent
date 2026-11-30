@@ -1,138 +1,39 @@
-# Omni Shopping Agent — Аудит слабких місць і Топ-10 покращень
+# Omni Shopping Agent — Аудит слабких місць, статус Топ-10 та наступна хвиля розвитку (`v1.8.0+`)
 
-> Критичний інженерний аудит екосистеми `omni-shopping-agent` + `local_relay` + `aliexpress-deals-finder`, сформований за результатами аналізу реального коду під час створення трирівневої документації ([`01`](01_VISION_AND_STRATEGY.md) / [`02`](02_ARCHITECTURE_AND_PRINCIPLES.md) / [`03`](03_TECHNICAL_IMPLEMENTATION_GUIDE.md)). Усі слабкі місця підкріплені конкретними модулями й розбіжностями в поточній реалізації.
-
----
-
-## Частина 1. Діагноз: ключові слабкі місця поточної архітектури
-
-### 1. Роздвоєння кодової бази та фінансовий дрейф (Codebase Bifurcation)
-Це **головна системна проблема проєкту**. Через вимогу «0 залежностей на домашньому ПК» скрипт `local_relay/omni_residential_harvester.py` розрісся до **3 257 рядків** і почав дублювати майже все ядро `src/omni_agent/`: парсери 7 каналів, формулу `Landed Cost`, скоринг якості та генератор HTML-каталогу.
-Наслідок — **прямі розбіжності в розрахунках** для одного й того самого товару:
-- У `src/omni_agent/config/routes_and_rates.py` курси зашиті як `USD = 41.5, EUR = 45.0, PLN = 10.5, GBP = 52.5`, а в `omni_residential_harvester.py` (`_estimate_landed_uah_local`, рядок 2604) — `USD = 42.0, EUR = 45.5, PLN = 10.6, GBP = 53.0`.
-- Локальний калькулятор релею **не додає брокерський збір `350 ₴`**, **не рахує валютний спред (`1–2%`)**, **не порівнює подвійний маршрут Amazon DE (`-19% VAT` Direct Export vs форвардер)** і **не підтримує `ENERGY_EXEMPT`** (`0%` мита для зарядних станцій) — через що користувач бачить різні ціни «під ключ» у локальному `CATALOG_REPORT.html` та у хмарному/ядерному звіті.
-
-### 2. Розрив між аналітичним ядром і реальним каталогом користувача
-Найсильніші інженерні модулі проєкту (`DomainSpecScorer`, `StatisticalFunnelEngine`, `ConditionGrader`, `ParetoTopsisEngine`, `SQLiteStore`) задіяні лише в `OmniOrchestrator` + `ui/report_renderer.py`, тоді як щоденний робочий формат — `reporting/catalog_dashboard.py` та локальний `CATALOG_REPORT.html` — **повністю обходить воронку, скорер, класифікатор стану та базу історії цін**.
-- У результаті в 5-канальному каталозі немає захисту від пасток `Solo / 110V`, немає історії динаміки цін і алертів падіння, немає `Hard Trade-Off` карток і немає збереження людських рішень (`APPROVE / WATCH / REJECT`).
-- Навпаки, HITL-портал (`ui/dashboard_app.py`) не вміє показувати мульти-товарний 5-канальний вигляд за стандартом `omni-catalog-report`. Фактично проєкт підтримує **два паралельних продукти**, жоден із яких не має 100% можливостей іншого.
-
-### 3. Статичні курси валют, тарифи й спрощена митна модель (особливо для партій)
-- `DEFAULT_FX_RATES_UAH` та `DEFAULT_FORWARDERS` захардкоджені вручну без автоматичного оновлення з API НБУ / Monobank. Біля порогу `150 EUR` похибка курсу навіть у 2–3% може приховати або хибно нарахувати **+32% мита + 350 ₴ брокера**.
-- `LandedCostEngine.calculate()` рахує митну базу тільки від `net_item_uah` за 1 одиницю товару. Це ламає економіку **партійних закупівель** (наприклад, 10–15 футболок `the_pashyny` по `$12–18`: поштучно вони «≤ 150 EUR, 0 ₴ мито», але в одній посилці перетинають і ліміт 150 EUR, і ризик визнання комерційною партією). Також `estimated_weight_kg` задається один на всю задачу, хоча в межах однієї задачі варіанти товару можуть важити по-різному.
-
-### 4. Ризики безпеки в авто-оновленні та Google Apps Script вебхуку
-- **`local_relay/START_LOCAL_HARVEST.bat`** завантажує через `curl` і **негайно виконує** Python-скрипт із `raw.githubusercontent.com/.../main/...` та маніфест із Google Drive за захардкодженим File ID (`1_KfUOCAsrZEF2MjJGicMZCKWbHAZd3-v`) **без перевірки SHA-256 хешу, тегу релізу або підпису**. Будь-який небезпечний коміт у `main` або компрометація файлу на Drive автоматично виконається на локальному Windows-ПК користувача.
-- **`google_apps_script/Code.gs`** публікується з доступом `Access: Anyone`, але у `_verifySecret()` (рядки 93–97) реалізовано **fail-open**: якщо `OMNI_SYNC_SECRET` не задано у Script Properties, функція повертає `true` для будь-кого, хто знає URL вебхука.
-
-### 5. Змішування різних цінових класів в одній задачі ламає IQR і медіану
-У реальних маніфестах (`relay_tasks.json`) в одну задачу часто об'єднують бюджетний і преміальний бренди або різні моделі — наприклад, `TASK-CUTTERS-011` (`LAOA` за ~350 ₴ та `Knipex` за ~1 600 ₴) або `TASK-MULTIMETER-013` (`UT210E` та `UT139C`).
-- `StatisticalFunnelEngine` будує **одну спільну медіану й один IQR** на весь `task_id`. У бімодальному розподілі (`LAOA` vs `Knipex`) дорожчий `Knipex` ризикує бути відсіяним як «завищена ціна / IQR outlier», а дешевший `LAOA` — отримати хибний бейдж `VERIFIED_JACKPOT / HUMAN_REVIEW_DEAL` (або потрапити в карантин `< 25%` медіани).
-
-### 6. Одностороння синхронізація та Split-Brain стану
-Стан закупівель розкиданий між 4 ізольованими джерелами: `local_relay/relay_tasks.json`, `local_relay/output/*.json`, `data/shopping_hub.db` та Google Sheets.
-- `GoogleSheetsBridge` має `pull_pending_tasks()` і `push_harvest_results()`, але **не має `pull_human_decisions()`** — отже, вердикти `APPROVE / WATCH / КУПЛЕНО`, виставлені людиною в колонках `W:Y` Google Таблиці, ніколи не повертаються в локальний `SQLiteStore` і не оновлюють `relay_tasks.json` (щоб не парсити вже куплені товари).
-- У `SQLiteStore` таблиця `tasks` вже відстала від Pydantic-моделі `ShoppingTask` і полів релею: нові поля (`min_ram_gb`, `pickup_regions`, `require_local_pickup`, `channel_queries`, `must_include_any`, `exclude_terms`) відсутні в SQL-колонках, немає WAL-режиму і механізму міграції схеми.
-
-### 7. Крихкість HTML-парсерів (Selector Rot) і відсутність резервних API-каналів
-- Усі 7 живих каналів у `omni_residential_harvester.py` та `connectors/` покладаються на CSS-селектори, регулярки або внутрішні JSON-змінні (`_init_data_`). Будь-яка зміна верстки маркетплейсу призводить до тихого повернення `0 карток` без алертів про деградацію парсера.
-- При цьому в сусідньому репозиторії **`aliexpress-deals-finder`** вже реалізовані офіційний `OfficialAliExpressProvider` та `RapidAPIProvider`, а скіл `omni-iterative-research` згадує резервний `Apify`, але жоден із цих провайдерів досі не підключений у `omni-shopping-agent`.
-
-### 8. Вузька спеціалізація `DomainSpecScorer` та «прикручені» правила в релеї
-`DomainSpecScorer` уміє якісно оцінювати лише 3 ніші (`monitors_large_format`, `power_stations`, `ai_mini_pc`), а всі інші реальні категорії з Wave 5 (інструменти, мультиметри, OBD2, спот-зварювачі, Wi-Fi Mesh, текстиль/джерсі) потрапляють у примітивний `_score_general`. Через це правила для текстилю (`Sorona`, `GSM`, `Combed`) довелося хардкодити прямо всередину моноліту `omni_residential_harvester.py`, порушуючи розділення відповідальності.
-
-### 9. Невикористаний потенціал `TelegramPromoScraper` та невирішена доля `aliexpress-deals-finder`
-- `TelegramPromoScraper` існує в `connectors/telegram_promos.py`, але **взагалі не викликається** ні в `OmniOrchestrator._harvest_live()`, ні в `local_relay/omni_residential_harvester.py` — тобто купони AliExpress із Telegram-каналів фактично не застосовуються в реальних прогонах.
-- Репозиторій `aliexpress-deals-finder` залишається паралельним проєктом із частковим дублюванням коду й тестів без чіткого статусу (архів чи бібліотека провайдерів).
-
-### 10. Відсутність спостережуваності (Observability), кеш-TTL та CI-перевірки контрактів
-- Немає автоматичного трекінгу метрик здоров'я збору по каналах (yield %, частота антиботу `403/x5sec`, середній час відповіді, частка відсіяного шуму).
-- У `OptionalGeminiReviewer` кеш `llm_eval_cache` не має TTL (терміну придатності), хоча актуальність оферів і цін змінюється щодня.
-- Немає єдиного CI-пайплайну, який автоматично проганяв би 69 тестів ядра, `--self-test` релею і тест на ідентичність розрахунків між `LandedCostEngine` та локальним релеєм.
+> Живий аудит екосистеми `omni-shopping-agent`. Оновлено до актуального стану **`v1.8.0`**. Усі 10 критичних покращень першої хвилі (виявлених під час первинного аудиту `v1.5.1`) **реалізовано й покрито тестами (87 passed)**; нижче зафіксовано їхній статус та сформовано наступну хвилю оптимізацій (`v1.9+`).
 
 ---
 
-## Частина 2. Топ-10 покращень (пріоритезований план розвитку)
+## Частина 1. Статус первинних Топ-10 покращень (`v1.5.1 → v1.8.0`)
 
-Рейтинг відсортований за співвідношенням **Вплив на якість рішень і надійність (Impact) / Зусилля реалізації (Effort)**.
-
-| # | Покращення | Вплив | Зусилля | Етап |
+| # | Покращення | Статус | Версія | Реалізовано в коді |
 | :-: | :--- | :---: | :---: | :--- |
-| **1** | **Єдиний контракт `Landed Cost` + автопідтягування живих курсів НБУ/Monobank** | Критичний | Низькі | Quick Win |
-| **2** | **Об'єднання Каталогу (`catalog_dashboard`) і Ядра (`Funnel + TOPSIS + SQLite`)** | Критичний | Середні | Core |
-| **3** | **Харденінг безпеки `START_LOCAL_HARVEST.bat` (SHA-256 / реліз-пін) та `Code.gs` (fail-closed)** | Високий | Низькі | Quick Win |
-| **4** | **Двостороння синхронізація рішень `W:Y` (Google Sheets ↔ SQLite ↔ `relay_tasks.json`)** | Високий | Низькі | Quick Win |
-| **5** | **Кластеризація по MPN / підгрупах всередині задачі (фікс бімодального IQR)** | Високий | Середні | Core |
-| **6** | **Розбиття моноліту `omni_residential_harvester.py` на збірку (build-bundle) зі спільного ядра** | Високий | Середні | Core |
-| **7** | **Модель партійної логістики й мита (Batch Quantity / Split-Parcel Optimizer)** | Середній–Високий | Низькі | Quick Win |
-| **8** | **Декларативні YAML/JSON-профілі скорингу замість хардкоду в `DomainSpecScorer`** | Середній–Високий | Середні | Core |
-| **9** | **Резервні API-провайдери (перенос AliExpress Official/RapidAPI + Apify) та інтеграція Telegram-купонів** | Високий | Середні | Scale |
-| **10** | **Телеметрія здоров'я каналів (Canary Audit), SQLite WAL + міграції та GitHub Actions CI** | Середній | Низькі–Середні | Scale |
+| **1** | **Єдиний контракт `Landed Cost` + живі карткові курси Monobank (`NBU` fallback)** | ✅ Готово | `v1.6.0` | `config/rates.json`, `pure/rates_loader.py` (`rateSell/rateCross`), паритет у `omni_residential_harvester.py` |
+| **2** | **Уніфікація 5-канального каталогу поверх аналітичного ядра + фото** | ✅ Готово | `v1.6.0–v1.7.1` | `reporting/catalog_dashboard.py` (`build_catalog_payload_from_bundles`, панель `CanonicalProducts`, мініатюри) |
+| **3** | **Харденінг безпеки (`Code.gs` fail-closed + `START_LOCAL_HARVEST.bat` SHA-256)** | ✅ Готово | `v1.6.0` | `Code.gs` (`_verifySecret` fail-closed + `setSyncSecret`), `.bat` (`--update-code` + `.sha256`) |
+| **4** | **Двостороння синхронізація рішень `W:Y` (`Sheets ↔ SQLite ↔ relay_tasks.json`)** | ✅ Готово | `v1.6.0` | `Code.gs` (`pull_human_decisions`), `gsheets_bridge.py`, CLI `--sync-decisions` та `export-relay-tasks` |
+| **5** | **Суб-кластеризація по MPN у воронці (фікс бімодального IQR)** | ✅ Готово | `v1.6.0` | `core/funnel.py` (автовиявлення бімодальних кластерів ≥ 1.8×) |
+| **6** | **Виділення спільного stdlib-шару `omni_agent/pure/`** | ✅ Готово | `v1.6.0` | `pure/rates_loader.py`, `pure/landed_cost_pure.py` |
+| **7** | **Партійна логістика (`quantity`) і оптимізатор розбиття посилок `≤ 150 EUR`** | ✅ Готово | `v1.6.0` | `LandedCostEngine.calculate(quantity=...)`, `optimize_parcel_split()`, `COMMERCIAL_BATCH_RISK` |
+| **8** | **Декларативні JSON-профілі скорингу замість хардкоду** | ✅ Готово | `v1.6.0` | `config/scoring_profiles/` (`tools_hand_electric`, `measuring_instruments`, `auto_diagnostics`, `custom_teamwear`) |
+| **9** | **Резервні API-провайдери AliExpress + підключення `TelegramPromoScraper`** | ✅ Готово | `v1.6.0` | `connectors/aliexpress.py` (`_try_api_fallback`), `orchestrator.py` (`OMNI_TELEGRAM_PROMO_CHANNELS`) |
+| **10** | **Телеметрія каналів (`SELECTOR_DRIFT`), SQLite WAL + міграції, Gemini TTL, CI** | ✅ Готово | `v1.6.0–v1.7.1` | `sqlite_store.py` (WAL, v1..v4, `ALTER TABLE`, `get_channel_health`), `gemini_studio_opt.py` (TTL 48h), `.github/workflows/ci.yml` |
+
+### Додатково реалізовано понад первинний план (`v1.7.0–v1.8.0`)
+- **3-рівнева ієрархія сутностей:** `ShoppingTask → CanonicalProduct → NormalizedOffer` (`core/canonicalizer.py`, таблиця `canonical_products`, пріоритетне фото + `og:image`).
+- **Незалежність від ноутбука:** `TelegramRelayDaemon` (`remote/telegram_bot_daemon.py`, `START_TELEGRAM_DAEMON.bat`) — віддалений запуск харвесту з телефону без відкриття портів.
+- **Векторний шар (`v1.8.0`):** `core/vectorizer.py` (гібридний `TextEmbeddingProvider` + 12D `SpecVectorizer` + hard-conflict guard), Substitute Discovery (`similar_products`), 4-та вісь `relevance_weight` у `ParetoTopsisEngine`, векторне сховище `entity_embeddings` у SQLite та персональний `Preference Vector`.
 
 ---
 
-### Детальний розбір кожного з Топ-10 покращень
+## Частина 2. Залишкові слабкі місця та Топ-5 покращень наступної хвилі (`v1.9+`)
 
-#### 1. Єдиний контракт `Landed Cost` + живі курси валют (НБУ / Monobank)
-- **Що зробити:**
-  1. Винести курси валют і тарифи форвардерів у єдиний JSON-конфіг (`config/rates.json`), який читають і `omni_agent`, і `omni_residential_harvester.py`.
-  2. Додати легкий модуль оновлення курсів із публічного API НБУ (`https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json`) або Monobank (`https://api.monobank.ua/bank/currency`) із кешуванням на 6–12 годин і fallback на дефолтні курси офлайн.
-  3. Додати у `_estimate_landed_uah_local` брокерський збір `350 ₴`, FX-спред `1–2%`, підтримку `customs_mode == "energy_exempt"` та подвійного маршруту DE, щоб цифри в локальному HTML на 100% збігалися з `LandedCostEngine`.
-- **Ефект:** ліквідується фінансовий дрейф між звітами, а точність біля митного порогу `150 EUR` зростає до реального банківського курсу дня.
+Після закриття базових інженерних ризиків залишилися 5 точок росту наступного рівня:
 
-#### 2. Уніфікація Каталогу та Аналітичного Ядра (Unified Omni UI)
-- **Що зробити:** перебудувати `reporting/catalog_dashboard.py` (або розширити `ui/report_renderer.py`) так, щоб 5-канальний каталог (`1 товар = 1 картка`, Топ-10 по каналу, `Ціна ↑ / Продажі ↓`) рендерився **поверх результатів `StatisticalFunnelEngine` + `ParetoTopsisEngine` + `SQLiteStore`**:
-  - показувати біля кожної пропозиції бейдж стану (`ConditionGrader`), `risk_flags` (`BORDERLINE_150EUR`, `DOUBLE_VAT`), індикатор падіння ціни проти попереднього знімка (`-450 ₴ за 7 дн.`) та кнопки `APPROVE / WATCH / REJECT`;
-  - виносити відсіяний шум і карантин у згорнуту вкладку «Аудит воронки» всередині картки товару.
-- **Ефект:** користувач отримує в одному інтерфейсі і чистоту 5-канального каталогу, і всю інженерну силу ядра без втрати аналітики.
-
-#### 3. Харденінг безпеки авто-оновлення та Apps Script вебхука
-- **Що зробити:**
-  1. У `google_apps_script/Code.gs` змінити `_verifySecret()` на **fail-closed**: якщо `OMNI_SYNC_SECRET` не налаштований у Script Properties — повертати помилку `403 SECRET_NOT_CONFIGURED` замість `true`.
-  2. У `START_LOCAL_HARVEST.bat` прибрати сліпе завантаження коду з плаваючої гілки `main`: прив'язатися до версіонованого релізу/тегу з перевіркою `SHA-256` контрольної суми (або вимагати явного прапора `--update` для оновлення самого коду, залишаючи авто-оновлення тільки для JSON-даних із валідацією схеми).
-- **Ефект:** закривається критичний вектор довільного виконання коду на домашньому ПК і несанкціонованого запису в Google Sheets.
-
-#### 4. Двостороння синхронізація рішень (`Google Sheets ↔ SQLite ↔ relay_tasks.json`)
-- **Що зробити:**
-  1. Додати в `Code.gs` (`doGet?action=pull_human_decisions`) і `GoogleSheetsBridge.pull_human_decisions()` вивантаження всіх заповнених колонок `W:Y` із вкладки `2_Top_Charts_And_Jackpots` назад у `SQLiteStore.human_decisions`.
-  2. Додати генератор маніфесту `omni-agent export-relay-tasks`, який автоматично формує `local_relay/relay_tasks.json` лише з активних (`PENDING / WATCH`) задач, виключаючи позиції з вердиктом `✅ КУПЛЕНО / REJECTED`.
-- **Ефект:** усувається split-brain між 4 сховищами; зникає ручне редагування `relay_tasks.json` і зайве навантаження на ліміти AliExpress для вже куплених товарів.
-
-#### 5. Суб-кластеризація по MPN / бренду всередині задачі (фікс бімодального IQR)
-- **Що зробити:** у `StatisticalFunnelEngine` додати групування оферів за канонічним кластером `(normalized_mpn або brand_tier)` перед обчисленням `reference_median_uah` та `IQR`, якщо задача містить кілька явно різних `canonical_mpns` із розкидом медіан понад `2×` (як `LAOA` vs `Knipex` чи `UT210E` vs `UT139C`).
-- **Ефект:** кожен ціновий клас отримує власну коректну медіану й IQR; преміальні бренди більше не потрапляють у хибні викиди, а бюджетні — у хибні джекпоти.
-
-#### 6. Архітектурна консолідація: збірка `omni_residential_harvester.py` зі спільного ядра
-- **Що зробити:** замість ручного підтримання двох паралельних реалізацій (`src/omni_agent/` і 3 257-рядкового моноліту `local_relay/omni_residential_harvester.py`) виділити чистий stdlib-підпакет `omni_agent/pure/` (парсери HTML/JSON, `LandedCost`, `Normalizer`, `ConditionGrader`, `Compliance`) без сторонніх імпортів (`httpx`/`pydantic`/`bs4`) і додати простий build-скрипт (`scripts/bundle_relay.py` або `zipapp` `.pyz`), який автоматично пакує єдиний zero-dependency файл для Windows-ноутбука.
-- **Ефект:** фікси парсерів, курсів і фільтрів пишуться **один раз** і автоматично потрапляють і в ядро, і в локальний релей; обсяг дубльованого коду зменшується вдвічі.
-
-#### 7. Оптимізатор партійних закупівель і розбиття посилок (`Batch & Split-Parcel`)
-- **Що зробити:** розширити `ShoppingTask` і `LandedCostEngine.calculate()` параметром `quantity: int = 1` та додати метод `optimize_parcel_split(unit_price, quantity, route)`:
-  - автоматично розраховувати сумарну митну вартість партії та порівнювати 1 велику посилку (з розмитненням > 150 EUR + 350 ₴ брокера) проти розбиття на $K$ безмитних посилок `≤ 150 EUR` (наприклад, 2–3 замовлення для 15 джерсі `the_pashyny`), враховуючи додаткові витрати на доставку кожної посилки;
-  - додавати прапорець `COMMERCIAL_BATCH_RISK` при `quantity >= 5` однакових товарів в одному відправленні.
-- **Ефект:** реальна економія тисяч гривень на партійних замовленнях і захист від несподіваної затримки на митниці.
-
-#### 8. Декларативні профілі скорингу (Config-Driven `DomainSpecScorer`)
-- **Що зробити:** перевести `DomainSpecScorer` із хардкоду Python-методів на декларативні YAML/JSON-правила (`config/scoring_profiles/*.json`), де для кожної категорії описуються ключові маркери, regex-екстрактори, бонуси/штрафи та пороги надійності. Додати готові профілі для реальних активних категорій: `tools_hand_electric`, `measuring_instruments`, `auto_diagnostics`, `custom_teamwear` (перенісши туди `Sorona / GSM / Combed` із релею).
-- **Ефект:** додавання нової категорії покупок займає 5 хвилин редагування конфігу без втручання в код ядра.
-
-#### 9. Підключення резервних API-провайдерів і живих Telegram-купонів
-- **Що зробити:**
-  1. Портувати `OfficialAliExpressProvider` та `RapidAPIProvider` із `aliexpress-deals-finder` (та додати опціональний адаптер `ApifyProvider` по `APIFY_TOKEN`) як прозорий fallback у `AliExpressConnector`, коли прямий HTML-запит отримує `x5sec / punish`. Після переносу перевести `aliexpress-deals-finder` у статус архівного репозиторію з посиланням на `omni-shopping-agent`.
-  2. Підключити `TelegramPromoScraper` у `OmniOrchestrator` (і як опцію в `local_relay`) із кешем актуальних промокодів на 12 годин, щоб `LandedCostEngine.match_best_coupon()` реально знижував ціни AliExpress у щоденних прогонах.
-- **Ефект:** різке зростання частки успішних зборів AliExpress без ручного збереження сторінок і реальне застосування купонів у розрахунках.
-
-#### 10. Спостережуваність (Channel Health), SQLite WAL + міграції та CI
-- **Що зробити:**
-  1. Увімкнути у `SQLiteStore` `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`, додати просту таблицю `schema_migrations` і вирівняти колонки `tasks` із актуальним `ShoppingTask`; додати TTL (`24–72 год`) у `OptionalGeminiReviewer.llm_eval_cache`.
-  2. Записувати в SQLite таблицю `harvest_run_metrics(run_id, channel, status, offers_raw, offers_valid, antibot_hit, elapsed_ms)` і показувати в заголовку звіту індикатор здоров'я кожного каналу (якщо канал 3 прогони поспіль дає `0` карток при `HTTP 200` — підсвічувати попередження `SELECTOR_DRIFT`).
-  3. Додати GitHub Actions workflow (`.github/workflows/ci.yml`), що на кожен PR/push запускає `uv run pytest -v`, `python3 local_relay/omni_residential_harvester.py --self-test` і контрактний тест еквівалентності `LandedCost`.
-- **Ефект:** рання діагностика зламаних парсерів, безпечна паралельна робота порталу й збирача з SQLite та нульовий ризик регресій при рефакторингу.
-
----
-
-## Частина 3. Рекомендована послідовність впровадження (Roadmap)
-
-1. **Фаза 1 — Стабілізація і швидкі перемоги (1–2 вечори):** Покращення **#3** (безпека `Code.gs` + `.bat`), **#1** (спільний `rates.json` + курс НБУ + фікс формули в релеї) та **#4** (`pull_human_decisions` + експорт активних задач).
-2. **Фаза 2 — Архітектурне об'єднання (3–5 вечорів):** Покращення **#6** (виділення `omni_agent/pure/` і автозбірка релею), **#2** (єдиний 5-канальний каталог поверх ядра), **#5** (суб-кластеризація IQR по MPN) та **#7** (партійне розбиття посилок).
-3. **Фаза 3 — Масштабування і надійність (наступний спринт):** Покращення **#8** (конфіг-профілі скорингу), **#9** (API-резерви + Telegram-купони + архівація `aliexpress-deals-finder`) та **#10** (метрики здоров'я каналів, SQLite WAL/міграції, GitHub Actions CI).
+| # | Покращення (`v1.9+`) | Вплив | Зусилля | Суть |
+| :-: | :--- | :---: | :---: | :--- |
+| **1** | **Smart Task Compiler (`/plan_buy` у Telegram-боті через сильну LLM)** | Критичний | Середні | Користувач пише потребу своїми словами з телефону → LLM підбирає 2–3 MPN, формує `channel_queries`, `must_include_any`, `exclude_terms`, `weight_kg` і питає підтвердження перед `/harvest`. |
+| **2** | **Повна автозбірка `omni_residential_harvester.py` (або `.pyz`) зі спільного ядра** | Високий | Середні | Зараз `pure/` уже винесено, але парсери HTML у релеї та `connectors/` усе ще оновлюються окремо; `zipapp` або build-скрипт усуне залишкове дублювання парсерів. |
+| **3** | **Візуальні ембединги фото (`CLIP / SigLIP`) + локальний кеш картинок** | Високий | Середні | Завантаження `primary_image_url` у `data/product_images/<canonical_id>.webp` (захист від битих CDN) + детекція фото-пасток AliExpress (`IMAGE_OUTLIER_TRAP`) і злиття OEM-клонів з однаковими фото. |
+| **4** | **Локальний Cross-Encoder Reranker + підключення `Gemini text-embedding-004` у живому оркестраторі** | Середній–Високий | Низькі | Зараз `OmniOrchestrator` викликає `TextEmbeddingProvider(use_api=False)` (локальний n-gram); вмикання мультимовних Gemini/ONNX ембедингів із кешем у `entity_embeddings` різко покращить крос-мовне злиття `UK ↔ EN ↔ DE`. |
+| **5** | **Пост-харвест Decision Advisor у Telegram + архівація `aliexpress-deals-finder`** | Середній | Низькі | Після `/harvest` сильна LLM формує короткий інженерний вердикт по Топ-3 + чек-лист перед оплатою прямо в Telegram-чат; старий репозиторій `aliexpress-deals-finder` переводиться в read-only архів. |
