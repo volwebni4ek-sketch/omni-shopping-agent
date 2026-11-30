@@ -1633,7 +1633,11 @@ def parse_aliexpress_html(
 
             m_sold = re.search(r"(\d[\d,]*)\+?\s*sold", raw_card_text, re.IGNORECASE)
             orders_cnt = int(m_sold.group(1).replace(",", "")) if m_sold else 0
-            m_rating = re.search(r"(?:^|\s)([45](?:\.\d)?)\s+\d[\d,]*\+?\s*sold", raw_card_text, re.IGNORECASE)
+            m_rating = (
+                re.search(r"(?:^|\s)([45](?:\.\d)?)\s*[·•★*]?\s*\d[\d,]*\+?\s*sold", raw_card_text, re.IGNORECASE)
+                or re.search(r"\d[\d,]*\+?\s*sold\s*[·•|]?\s*([45]\.\d)\b", raw_card_text, re.IGNORECASE)
+                or re.search(r"(?:^|\s)([45]\.\d)\s*★", raw_card_text)
+            )
             rating_val = float(m_rating.group(1)) if m_rating else None
 
             seen_ids.add(pid)
@@ -1692,7 +1696,7 @@ def harvest_aliexpress(
     cookies = {"aep_usuc_f": "site=glo&c_tp=USD&region=UA&b_locale=en_US"}
     with _ALIEXPRESS_LOCK:
         now = time.monotonic()
-        wait_s = (_ALIEXPRESS_LAST_TS + random.uniform(2.5, 4.0)) - now
+        wait_s = (_ALIEXPRESS_LAST_TS + random.uniform(4.5, 6.5)) - now
         if wait_s > 0:
             time.sleep(wait_s)
         _ALIEXPRESS_LAST_TS = time.monotonic()
@@ -2723,7 +2727,19 @@ def _prepare_catalog_products(bundle: dict[str, Any]) -> list[list[Any]]:
         best_ch = None
         for ck, _, _ in ch_order:
             items = buckets[ck]
-            items.sort(key=lambda x: (x["landed"], -x["sold"]))
+            items.sort(key=lambda x: (x["landed"], -x["qscore"], -x["sold"]))
+            # Mark Reliable-Tier Pareto Front: cheapest offers that strictly improve quality/social-proof score
+            reliable = [
+                it for it in items
+                if it["sold"] >= 30 or ((it["rating"] or 0.0) >= 4.7 and it["sold"] >= 15)
+            ]
+            if len(reliable) < 3:
+                reliable = [it for it in items if it["sold"] >= 10 or (it["rating"] or 0.0) >= 4.6]
+            best_q_so_far = -1.0
+            for it in reliable:
+                if it["qscore"] > best_q_so_far:
+                    it["pareto"] = True
+                    best_q_so_far = it["qscore"]
             min_u = items[0]["landed"] if items else None
             if min_u is not None and (best_uah is None or min_u < best_uah):
                 best_uah = min_u
@@ -2753,8 +2769,8 @@ def _render_catalog_page(
 <html lang="uk"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html_lib.escape(page_title)}</title>
 <style>
-:root{{--bg:#0f172a;--card:#1e293b;--bd:#334155;--fg:#f1f5f9;--mut:#94a3b8;--lnk:#38bdf8;--hi:rgba(56,189,248,.12);--tag:#0ea5e9}}
-@media (prefers-color-scheme:light){{:root{{--bg:#f8fafc;--card:#ffffff;--bd:#e2e8f0;--fg:#0f172a;--mut:#64748b;--lnk:#0284c7;--hi:rgba(2,132,199,.09);--tag:#0369a1}}}}
+:root{{--bg:#0f172a;--card:#1e293b;--bd:#334155;--fg:#f1f5f9;--mut:#94a3b8;--lnk:#38bdf8;--hi:rgba(56,189,248,.12);--tag:#0ea5e9;--gold:#f59e0b}}
+@media (prefers-color-scheme:light){{:root{{--bg:#f8fafc;--card:#ffffff;--bd:#e2e8f0;--fg:#0f172a;--mut:#64748b;--lnk:#0284c7;--hi:rgba(2,132,199,.09);--tag:#0369a1;--gold:#b45309}}}}
 *{{box-sizing:border-box}}body{{margin:0;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.45}}
 .wrap{{max-width:1280px;margin:0 auto}}.hdr{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--bd);margin-bottom:16px}}
 h1{{margin:4px 0 0;font-size:21px}}.mut{{color:var(--mut);font-size:12px}}.btn,input{{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer}}
@@ -2773,6 +2789,7 @@ th{{color:var(--mut);font-weight:600;background:var(--bg)}}tr.bestrow{{backgroun
 .fb{{padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}}
 .mono{{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}}
 .qtag{{display:inline-block;padding:1px 6px;margin:2px 4px 0 0;border-radius:5px;font-size:10px;font-weight:600;background:var(--hi);color:var(--tag);border:1px solid var(--bd)}}
+.qtag.par{{color:var(--gold);border-color:var(--gold);background:rgba(245,158,11,.12)}}
 </style></head><body><div class="wrap">
 <div class="hdr"><div><div class="mut">OMNI SHOPPING RELAY · {gen_at} · 100% VERIFIED DATA</div><h1>{html_lib.escape(page_title)}</h1></div>{controls}</div>
 <div id="root"></div></div>
@@ -2797,22 +2814,25 @@ function draw(){{
       const maxM=mins.length?Math.max(...mins):1;
       const barsHtml=mins.length?`<div class="bars">${{CH.map(([k,l,c])=>{{const u=(chs[k]||[])[1];if(u==null)return"";const pct=Math.max(6,Math.round(u/maxM*100));const b=bestCh===k;return `<div class="brow"><span style="width:170px" class="mut">${{l}}</span><div class="btrack"><div class="bfill" style="width:${{pct}}%;background:${{c}};opacity:${{b?1:0.75}}"></div></div><span class="mono" style="width:105px;text-align:right;font-weight:${{b?700:400}}">${{fU(u)}}${{b?" ★":""}}</span></div>`;}}).join("")}}</div>`:"";
       const tBtns=[`<button class="btn ${{curT==="all"?"act":""}}" onclick="setT('${{tid}}','all')">Усі канали</button>`,...CH.map(([k,l])=>`<button class="btn ${{curT===k?"act":""}}" onclick="setT('${{tid}}','${{k}}')">${{l}} (${{(chs[k]||[0,null,[]])[0]}})</button>`)].join("");
-      const sBtns=`<div style="display:flex;gap:6px;align-items:center"><span class="mut">Сортування:</span><button class="btn ${{curS==="quality"?"act":""}}" onclick="setS('${{tid}}','quality')">Топ відгуки ★</button><button class="btn ${{curS==="sold"?"act":""}}" onclick="setS('${{tid}}','sold')">Продажі ↓</button><button class="btn ${{curS==="price"?"act":""}}" onclick="setS('${{tid}}','price')">Ціна ↑</button></div>`;
+      const sBtns=`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="mut">Сортування:</span><button class="btn ${{curS==="pareto"?"act":""}}" onclick="setS('${{tid}}','pareto')">Парето ★</button><button class="btn ${{curS==="quality"?"act":""}}" onclick="setS('${{tid}}','quality')">Топ відгуки</button><button class="btn ${{curS==="sold"?"act":""}}" onclick="setS('${{tid}}','sold')">Продажі ↓</button><button class="btn ${{curS==="price"?"act":""}}" onclick="setS('${{tid}}','price')">Ціна ↑</button></div>`;
       const shown=curT==="all"?CH:CH.filter(x=>x[0]===curT);
       const tbls=shown.map(([k,l,c])=>{{
         const [tot,minU,raw,fb]=chs[k]||[0,null,[],null];
         let its=[...raw];
-        if(curS==="price") its.sort((a,b)=>(a.landed-b.landed)||(b.sold-a.sold));
+        if(curS==="pareto") its.sort((a,b)=>((b.pareto?1:0)-(a.pareto?1:0))||(a.landed-b.landed)||((b.qscore||0)-(a.qscore||0)));
+        else if(curS==="price") its.sort((a,b)=>(a.landed-b.landed)||(b.sold-a.sold));
         else if(curS==="sold") its.sort((a,b)=>(b.sold-a.sold)||((b.rating||0)-(a.rating||0))||(a.landed-b.landed));
         else if(curS==="quality") its.sort((a,b)=>((b.qscore||0)-(a.qscore||0))||(b.sold-a.sold)||((b.rating||0)-(a.rating||0))||(a.landed-b.landed));
         if(!its.length) return `<div class="fb"><div><span class="dot" style="background:${{c}};margin-right:6px"></span><b>${{l}}</b> — 0 карток (${{fb?esc(fb[0]):"немає даних"}})</div>${{fb&&fb[1]?`<a href="${{esc(fb[1])}}" target="_blank">Прямий пошук ↗</a>`:""}}</div>`;
         const limKey=tid+"|"+k, curLim=st.lim[limKey]||DEF_TOP;
         const vis=its.slice(0,curLim);
         const rows=vis.map((it,i)=>{{
-          const bm=(curS==="price"&&bestCh===k&&i===0)||(curS==="quality"&&i===0&&(it.qscore||0)>=60);
+          const bm=(curS==="pareto"&&it.pareto)||(curS==="price"&&bestCh===k&&i===0)||(curS==="quality"&&i===0&&(it.qscore||0)>=60);
           const m=[];if(it.rating)m.push(it.rating+" ★");if(it.sold>0)m.push(it.sold+" продано");if(it.qscore)m.push("Score "+it.qscore);
-          const tgs=(it.tags||[]).map(t=>`<span class="qtag">${{esc(t)}}</span>`).join("");
-          return `<tr class="${{bm?"bestrow":""}}"><td class="mono mut">${{i+1}}</td><td class="mono"><b>${{fU(it.landed)}}</b>${{bm?" ★":""}}</td><td class="mono mut">${{esc(it.orig)}}</td><td class="mut">${{esc(it.tax)}}</td><td class="mut">${{m.length?esc(m.join(" · ")):"—"}}</td><td><a href="${{esc(it.url)}}" target="_blank">${{esc(it.title)}} ↗</a>${{tgs?`<div>${{tgs}}</div>`:""}}</td></tr>`;
+          const pTag=it.pareto?`<span class="qtag par">★ Pareto</span>`:"";
+          const tgs=pTag+(it.tags||[]).map(t=>`<span class="qtag">${{esc(t)}}</span>`).join("");
+          const revLnk=(k==="aliexpress"&&it.url)?` <a href="${{esc(it.url)}}#nav-review" target="_blank" style="font-size:11px;margin-left:6px;opacity:.85">📷 Фото-відгуки</a>`:"";
+          return `<tr class="${{bm?"bestrow":""}}"><td class="mono mut">${{i+1}}</td><td class="mono"><b>${{fU(it.landed)}}</b>${{bm?" ★":""}}</td><td class="mono mut">${{esc(it.orig)}}</td><td class="mut">${{esc(it.tax)}}</td><td class="mut">${{m.length?esc(m.join(" · ")):"—"}}</td><td><a href="${{esc(it.url)}}" target="_blank">${{esc(it.title)}} ↗</a>${{revLnk}}${{tgs?`<div>${{tgs}}</div>`:""}}</td></tr>`;
         }}).join("");
         const rem=its.length-vis.length;
         const ftr=rem>0?`<div class="tblftr"><button class="btn" onclick="more('${{limKey}}',20)">Підвантажити ще +20 (залишилось ${{rem}})</button><button class="btn" onclick="more('${{limKey}}',9999)">Показати всі ${{its.length}}</button></div>`:(its.length>DEF_TOP?`<div class="tblftr"><button class="btn" onclick="resetLim('${{limKey}}')">Згорнути до Топ-${{DEF_TOP}}</button></div>`:"");

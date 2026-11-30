@@ -1,134 +1,131 @@
 {
   "manifest_version": "1.0",
   "project": "the_pashyny",
-  "wave": "The Pashyny Family Team Merch — Sorona + Cotton (~600 UAH/pcs, 11 pcs, Sizes incl. UA 58 / 3XL-5XL & Youth)",
-  "description": "Dedicated multi-query harvest for The Pashyny family uniform (Sorona + Combed Cotton on AliExpress sorted by orders + UA blanks benchmark on Prom/Rozetka). Results are saved to local_relay/the_pashyny/output/.",
+  "wave": "The Pashyny Wave 2 — Ready-to-Wear Custom Team Uniforms on AliExpress (Name + Number + Logo, Pareto Reliable)",
+  "description": "100% ready-to-wear custom team jerseys, baseball jerseys, esports/polo team shirts, and front+back custom tees directly on AliExpress (sorted by orders, Pareto reliable front) + UA custom benchmark on Prom.",
   "tasks": [
     {
-      "task_id": "PASHYNY-01-SORONA-UNISEX",
-      "raw_query": "The Pashyny: Sorona + бавовна (унісекс / чоловічі, 230-260 г/м², топ-відгуки, Plus Size 3XL-5XL)",
-      "canonical_mpns": ["Sorona Cotton"],
+      "task_id": "PASHYNY-TEAM-01-SOCCER-SPORT",
+      "raw_query": "The Pashyny: Спортивна / футбольна командна джерсі з ім'ям, номером і логотипом (дорослі + дитячі + Plus Size)",
+      "canonical_mpns": ["Custom Team Jersey"],
       "queries_i18n": {
-        "en": "sorona cotton t-shirt 240gsm blank"
+        "en": "custom football jersey name number"
       },
       "search_queries": [
-        "sorona cotton t-shirt 240gsm blank",
-        "sorona cotton t-shirt heavyweight 250gsm",
-        "sorona cotton t-shirt plus size 4xl 5xl",
-        "heavyweight combed cotton t-shirt 250gsm boxy unisex"
-      ],
-      "category": "general",
-      "allowed_conditions": ["brand_new"],
-      "min_price_uah": 220.0,
-      "max_budget_uah": 750.0,
-      "target_price_uah": 600.0,
-      "estimated_weight_kg": 0.28,
-      "customs_mode": "standard_150eur",
-      "aliexpress_sort": "orders",
-      "default_sort": "quality",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": ["aliexpress"]
-    },
-    {
-      "task_id": "PASHYNY-02-SORONA-WOMEN",
-      "raw_query": "The Pashyny: Sorona + бавовна жіночі (класичні, вільні та Plus Size під 58-й / 4XL-5XL)",
-      "canonical_mpns": ["Sorona Women"],
-      "queries_i18n": {
-        "en": "sorona cotton t-shirt women"
-      },
-      "search_queries": [
-        "sorona cotton t-shirt women breathable",
-        "sorona t-shirt women plus size 4xl 5xl",
-        "heavyweight combed cotton t-shirt women plus size"
-      ],
-      "category": "general",
-      "allowed_conditions": ["brand_new"],
-      "min_price_uah": 220.0,
-      "max_budget_uah": 750.0,
-      "target_price_uah": 600.0,
-      "estimated_weight_kg": 0.25,
-      "customs_mode": "standard_150eur",
-      "aliexpress_sort": "orders",
-      "default_sort": "quality",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": ["aliexpress"]
-    },
-    {
-      "task_id": "PASHYNY-03-RAGLAN-CUSTOM",
-      "raw_query": "The Pashyny: Спортивно-мерчевий фасон (реглан / бейсбольна / кастомний друк номера на щільній бавовні)",
-      "canonical_mpns": ["Raglan Merch"],
-      "queries_i18n": {
-        "en": "raglan t-shirt heavyweight cotton unisex"
-      },
-      "search_queries": [
-        "raglan t-shirt heavyweight cotton 240gsm",
-        "baseball raglan t-shirt cotton blank unisex",
-        "custom cotton t-shirt back print name number 230gsm"
-      ],
-      "category": "general",
-      "allowed_conditions": ["brand_new"],
-      "min_price_uah": 220.0,
-      "max_budget_uah": 750.0,
-      "target_price_uah": 600.0,
-      "estimated_weight_kg": 0.28,
-      "customs_mode": "standard_150eur",
-      "aliexpress_sort": "orders",
-      "default_sort": "quality",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": ["aliexpress"]
-    },
-    {
-      "task_id": "PASHYNY-04-KIDS-YOUTH",
-      "raw_query": "The Pashyny: Sorona / щільна чесана бавовна — підліткові та дитячі (сімейний фемілі-лук)",
-      "canonical_mpns": ["Family Sorona Kids"],
-      "queries_i18n": {
-        "en": "family matching t-shirt heavy cotton blank"
-      },
-      "search_queries": [
-        "sorona cotton t-shirt kids youth blank",
-        "heavyweight combed cotton t-shirt kids blank",
-        "family matching plain cotton t-shirt heavyweight"
+        "custom football jersey name number",
+        "custom soccer jersey team uniform name number",
+        "personalized sports jersey name number breathable"
       ],
       "category": "general",
       "allowed_conditions": ["brand_new"],
       "min_price_uah": 180.0,
-      "max_budget_uah": 650.0,
-      "target_price_uah": 500.0,
-      "estimated_weight_kg": 0.2,
+      "max_budget_uah": 800.0,
+      "target_price_uah": 550.0,
+      "estimated_weight_kg": 0.25,
       "customs_mode": "standard_150eur",
       "aliexpress_sort": "orders",
-      "default_sort": "quality",
+      "default_sort": "pareto",
       "pickup_regions": [],
       "require_local_pickup": false,
       "channels": ["aliexpress"]
     },
     {
-      "task_id": "PASHYNY-05-UA-BLANKS",
-      "raw_query": "The Pashyny: Преміум-бланки в Україні (компакт-пеньє 200-240 г/м², Malfini Heavy New, B&C E190)",
-      "canonical_mpns": ["Malfini Heavy New", "B&C E190"],
+      "task_id": "PASHYNY-TEAM-02-BASEBALL",
+      "raw_query": "The Pashyny: Бейсбольна командна джерсі на ґудзиках з ім'ям і номером (сімейний хіт, Kids–6XL)",
+      "canonical_mpns": ["Custom Baseball Jersey"],
       "queries_i18n": {
-        "uk": "футболка компакт пеньє 200 г/м2 однотонна"
+        "en": "custom baseball jersey name number"
       },
       "search_queries": [
-        "футболка компакт пеньє 200 г/м2 однотонна",
-        "футболка бавовна щільна 220 г/м2 без принта",
-        "футболка Malfini Heavy New 200",
-        "футболка B&C E190 однотонна"
+        "custom baseball jersey name number",
+        "personalized baseball jersey family team",
+        "custom stitched baseball jersey plus size"
+      ],
+      "category": "general",
+      "allowed_conditions": ["brand_new"],
+      "min_price_uah": 220.0,
+      "max_budget_uah": 850.0,
+      "target_price_uah": 600.0,
+      "estimated_weight_kg": 0.28,
+      "customs_mode": "standard_150eur",
+      "aliexpress_sort": "orders",
+      "default_sort": "pareto",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": ["aliexpress"]
+    },
+    {
+      "task_id": "PASHYNY-TEAM-03-ESPORTS-POLO",
+      "raw_query": "The Pashyny: Кіберспортивна / волейбольна / командна поло-форма з повним принтом (ім'я + номер + лого)",
+      "canonical_mpns": ["Custom Esports Polo"],
+      "queries_i18n": {
+        "en": "custom esports jersey name number"
+      },
+      "search_queries": [
+        "custom esports jersey name number team",
+        "custom team polo shirt name number logo",
+        "custom volleyball jersey name number"
       ],
       "category": "general",
       "allowed_conditions": ["brand_new"],
       "min_price_uah": 200.0,
-      "max_budget_uah": 750.0,
+      "max_budget_uah": 850.0,
       "target_price_uah": 600.0,
       "estimated_weight_kg": 0.25,
       "customs_mode": "standard_150eur",
-      "default_sort": "quality",
+      "aliexpress_sort": "orders",
+      "default_sort": "pareto",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["prom", "rozetka"]
+      "channels": ["aliexpress"]
+    },
+    {
+      "task_id": "PASHYNY-TEAM-04-CUSTOM-TEE-BACK",
+      "raw_query": "The Pashyny: Готова кастомна футболка з принтом спереду і ззаду (нікнейм + номер, бавовна / реглан, до 5XL)",
+      "canonical_mpns": ["Custom Back Print Tee"],
+      "queries_i18n": {
+        "en": "custom t-shirt front back print name number"
+      },
+      "search_queries": [
+        "custom t-shirt front back print name number",
+        "personalized family t-shirt name number 5xl",
+        "custom raglan t-shirt name number"
+      ],
+      "category": "general",
+      "allowed_conditions": ["brand_new"],
+      "min_price_uah": 180.0,
+      "max_budget_uah": 750.0,
+      "target_price_uah": 550.0,
+      "estimated_weight_kg": 0.26,
+      "customs_mode": "standard_150eur",
+      "aliexpress_sort": "orders",
+      "default_sort": "pareto",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": ["aliexpress"]
+    },
+    {
+      "task_id": "PASHYNY-TEAM-05-UA-BENCHMARK",
+      "raw_query": "The Pashyny: Український бенчмарк готової командної форми з нанесенням прізвища та номера (Prom.ua)",
+      "canonical_mpns": ["UA Custom Team"],
+      "queries_i18n": {
+        "uk": "футбольна форма з нанесенням прізвища номера"
+      },
+      "search_queries": [
+        "футбольна форма з нанесенням прізвища номера",
+        "футболка з номером і прізвищем на замовлення"
+      ],
+      "category": "general",
+      "allowed_conditions": ["brand_new"],
+      "min_price_uah": 250.0,
+      "max_budget_uah": 1200.0,
+      "target_price_uah": 600.0,
+      "estimated_weight_kg": 0.25,
+      "customs_mode": "standard_150eur",
+      "default_sort": "price",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": ["prom"]
     }
   ]
 }
