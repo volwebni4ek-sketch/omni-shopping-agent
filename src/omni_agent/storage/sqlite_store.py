@@ -189,6 +189,22 @@ class SQLiteStore:
                     notes TEXT NOT NULL DEFAULT '',
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
+
+                INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (4, 'entity_embeddings_vector_store');
+
+                CREATE TABLE IF NOT EXISTS entity_embeddings (
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    space TEXT NOT NULL DEFAULT 'text',
+                    model TEXT NOT NULL,
+                    dim INTEGER NOT NULL,
+                    text_hash TEXT NOT NULL,
+                    vector_blob BLOB NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (entity_type, entity_id, space)
+                );
+                CREATE INDEX IF NOT EXISTS idx_embeddings_type_space
+                    ON entity_embeddings(entity_type, space);
                 """
             )
             cols = {
@@ -745,3 +761,120 @@ class SQLiteStore:
                 "antibot_hits": antibot_hits,
             }
         return health
+
+    def upsert_embedding(
+        self,
+        *,
+        entity_type: str,
+        entity_id: str,
+        vector: list[float],
+        space: str = "text",
+        model: str = "local-ngram-hash-256",
+        text_hash: str = "",
+    ) -> None:
+        from omni_agent.core.vectorizer import pack_vector
+
+        if not vector:
+            return
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO entity_embeddings (
+                    entity_type, entity_id, space, model, dim, text_hash, vector_blob, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(entity_type, entity_id, space) DO UPDATE SET
+                    model = excluded.model,
+                    dim = excluded.dim,
+                    text_hash = excluded.text_hash,
+                    vector_blob = excluded.vector_blob,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (entity_type, entity_id, space, model, len(vector), text_hash, pack_vector(vector)),
+            )
+
+    def get_embedding(
+        self,
+        *,
+        entity_type: str,
+        entity_id: str,
+        space: str = "text",
+    ) -> Optional[dict[str, Any]]:
+        from omni_agent.core.vectorizer import unpack_vector
+
+        row = self._conn.execute(
+            """
+            SELECT entity_type, entity_id, space, model, dim, text_hash, vector_blob, updated_at
+            FROM entity_embeddings
+            WHERE entity_type = ? AND entity_id = ? AND space = ?
+            """,
+            (entity_type, entity_id, space),
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "entity_type": row["entity_type"],
+            "entity_id": row["entity_id"],
+            "space": row["space"],
+            "model": row["model"],
+            "dim": row["dim"],
+            "text_hash": row["text_hash"],
+            "vector": unpack_vector(row["vector_blob"]),
+            "updated_at": row["updated_at"],
+        }
+
+    def find_nearest_embeddings(
+        self,
+        query_vector: list[float],
+        *,
+        entity_type: str,
+        space: str = "text",
+        top_k: int = 5,
+        exclude_entity_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        from omni_agent.core.vectorizer import cosine_similarity, unpack_vector
+
+        if not query_vector:
+            return []
+        rows = self._conn.execute(
+            """
+            SELECT entity_id, model, dim, vector_blob
+            FROM entity_embeddings
+            WHERE entity_type = ? AND space = ? AND dim = ?
+            """,
+            (entity_type, space, len(query_vector)),
+        ).fetchall()
+        scored: list[dict[str, Any]] = []
+        for r in rows:
+            eid = r["entity_id"]
+            if exclude_entity_id and eid == exclude_entity_id:
+                continue
+            vec = unpack_vector(r["vector_blob"])
+            sim = round(cosine_similarity(query_vector, vec), 4)
+            scored.append({"entity_id": eid, "similarity": sim, "model": r["model"]})
+        scored.sort(key=lambda x: x["similarity"], reverse=True)
+        return scored[:top_k]
+
+    def get_user_preference_vector(self, space: str = "text") -> list[float]:
+        from omni_agent.core.vectorizer import compute_preference_vector, unpack_vector
+
+        rows = self._conn.execute(
+            """
+            SELECT hd.decision, ee.vector_blob
+            FROM human_decisions hd
+            JOIN entity_embeddings ee
+              ON ee.entity_type = 'offer' AND ee.entity_id = hd.offer_id AND ee.space = ?
+            """,
+            (space,),
+        ).fetchall()
+        approved: list[list[float]] = []
+        rejected: list[list[float]] = []
+        for r in rows:
+            dec = str(r["decision"] or "").upper()
+            vec = unpack_vector(r["vector_blob"])
+            if not vec:
+                continue
+            if dec in ("APPROVE", "APPROVED", "WATCH", "BOUGHT", "КУПЛЕНО"):
+                approved.append(vec)
+            elif dec in ("REJECT", "REJECTED"):
+                rejected.append(vec)
+        return compute_preference_vector(approved, rejected)

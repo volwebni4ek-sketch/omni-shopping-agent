@@ -127,6 +127,7 @@ class CanonicalProduct(BaseModel):
     min_landed_uah: Optional[float] = None
     offers_count: int = 0
     channels: list[str] = Field(default_factory=list)
+    similar_products: list[dict[str, Any]] = Field(default_factory=list)
     specs: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -161,6 +162,8 @@ class NormalizedOffer(BaseModel):
     quality_score: float = 70.0
     effective_quality_score: float = 70.0
     channel_score: float = 75.0
+    relevance_score: float = 1.0
+    preference_score: float = 0.0
     topsis_score: float = 0.5
     is_pareto: bool = False
     deal_badge: DealTierBadge = DealTierBadge.STANDARD_VALID

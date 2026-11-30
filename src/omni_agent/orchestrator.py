@@ -707,11 +707,46 @@ class OmniOrchestrator:
 
         audit = StatisticalFunnelEngine.run(raw_offers, prepared_task, rescore_specs=True)
 
-        # Compute Pareto frontier & TOPSIS ranking over valid_candidates
-        ParetoTopsisEngine.compute_pareto_frontier(audit.valid_candidates)
-        ranked_offers = ParetoTopsisEngine.rank_with_topsis(audit.valid_candidates)
+        # Vectorize task & surviving offers for relevance scoring, preference matching, and vector persistence
+        from omni_agent.core.vectorizer import (
+            SpecVectorizer,
+            TextEmbeddingProvider,
+            build_task_embedding_text,
+            cosine_similarity,
+            text_sha256,
+        )
 
-        # Level-2 CanonicalProduct grouping & primary image selection
+        vec_provider = TextEmbeddingProvider(use_api=False)
+        task_embed_text = build_task_embedding_text(prepared_task)
+        task_vec = vec_provider.embed_sync(task_embed_text)
+        self.store.upsert_embedding(
+            entity_type="task",
+            entity_id=prepared_task.task_id,
+            vector=task_vec,
+            space="text",
+            model=vec_provider.model_name,
+            text_hash=text_sha256(task_embed_text),
+        )
+        pref_vec = self.store.get_user_preference_vector(space="text")
+
+        offer_text_vecs: dict[str, list[float]] = {}
+        for off in audit.valid_candidates:
+            off_text = off.normalized_title or off.title
+            off_vec = vec_provider.embed_sync(off_text)
+            offer_text_vecs[off.offer_id] = off_vec
+            rel_sim = cosine_similarity(off_vec, task_vec)
+            off.relevance_score = round(max(0.0, min(1.0, (rel_sim + 1.0) / 2.0 if rel_sim < 0 else rel_sim)), 4)
+            if pref_vec and len(pref_vec) == len(off_vec):
+                off.preference_score = round(cosine_similarity(off_vec, pref_vec), 4)
+
+        # Compute Pareto frontier & TOPSIS ranking over valid_candidates (with vector relevance axis)
+        ParetoTopsisEngine.compute_pareto_frontier(audit.valid_candidates)
+        ranked_offers = ParetoTopsisEngine.rank_with_topsis(
+            audit.valid_candidates,
+            relevance_weight=0.10,
+        )
+
+        # Level-2 CanonicalProduct grouping, Substitute Discovery & primary image selection
         from omni_agent.core.canonicalizer import enrich_missing_image_via_og, group_offers_into_canonical_products
 
         canonical_products = group_offers_into_canonical_products(
@@ -729,6 +764,36 @@ class OmniOrchestrator:
                     og_img = await enrich_missing_image_via_og(cand_offer.url, timeout=5.0)
                     if og_img:
                         cp.primary_image_url = og_img
+
+        # Persist offer & canonical product text + spec embeddings in SQLite
+        for off in ranked_offers:
+            o_vec = offer_text_vecs.get(off.offer_id) or vec_provider.embed_sync(off.normalized_title or off.title)
+            self.store.upsert_embedding(
+                entity_type="offer",
+                entity_id=off.offer_id,
+                vector=o_vec,
+                space="text",
+                model=vec_provider.model_name,
+                text_hash=text_sha256(off.normalized_title or off.title),
+            )
+            self.store.upsert_embedding(
+                entity_type="offer",
+                entity_id=off.offer_id,
+                vector=SpecVectorizer.vectorize_offer(off),
+                space="spec",
+                model="spec-vectorizer-v1",
+                text_hash=text_sha256(off.title),
+            )
+        for cp in canonical_products:
+            cp_vec = vec_provider.embed_sync(cp.display_name)
+            self.store.upsert_embedding(
+                entity_type="canonical_product",
+                entity_id=cp.canonical_id,
+                vector=cp_vec,
+                space="text",
+                model=vec_provider.model_name,
+                text_hash=text_sha256(cp.display_name),
+            )
 
         top_chart = ParetoTopsisEngine.build_top_chart_quartet(
             ranked_offers=ranked_offers,

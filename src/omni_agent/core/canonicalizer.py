@@ -143,14 +143,21 @@ def select_best_image_url(offers: list[NormalizedOffer]) -> str:
 def group_offers_into_canonical_products(
     offers: list[NormalizedOffer],
     task: Optional[ShoppingTask] = None,
+    *,
+    use_vector_grouping: bool = True,
 ) -> list[CanonicalProduct]:
     """
     Assigns `offer.canonical_id` to every offer and groups offers into Level-2 CanonicalProduct objects.
+    Uses vector-assisted merging for non-MPN offers and computes `similar_products` (Substitute Discovery)
+    using hybrid text + spec vectors with hard-conflict guards.
     """
+    from omni_agent.core.vectorizer import TextEmbeddingProvider, compare_offers_vectorized
+
     groups: dict[str, dict[str, Any]] = {}
     task_id = task.task_id if task else ""
     cat = task.category if task else "general"
     task_mpns = task.canonical_mpns if task else []
+    provider = TextEmbeddingProvider(use_api=False)
 
     for off in offers:
         cid, brand, mpn, display_name = build_canonical_product_id(
@@ -160,6 +167,18 @@ def group_offers_into_canonical_products(
             specs=off.specs,
             task_canonical_mpns=task_mpns,
         )
+
+        # For non-MPN items, check if vector comparison finds an IDENTICAL_MODEL existing group
+        if use_vector_grouping and not mpn and cid not in groups:
+            for existing_cid, existing_group in groups.items():
+                if existing_group["mpn"]:
+                    continue
+                rep_offer = existing_group["offers"][0]
+                cmp = compare_offers_vectorized(off, rep_offer, provider=provider)
+                if cmp["relation"] == "IDENTICAL_MODEL":
+                    cid = existing_cid
+                    break
+
         off.canonical_id = cid
         if cid not in groups:
             groups[cid] = {
@@ -174,8 +193,10 @@ def group_offers_into_canonical_products(
         groups[cid]["offers"].append(off)
 
     products: list[CanonicalProduct] = []
+    rep_by_cid: dict[str, NormalizedOffer] = {}
     for g in groups.values():
         g_offers: list[NormalizedOffer] = g["offers"]
+        rep_by_cid[g["canonical_id"]] = g_offers[0]
         prices = [
             o.landed_cost.realistic_landed_uah
             for o in g_offers
@@ -196,6 +217,35 @@ def group_offers_into_canonical_products(
                 channels=channels,
             )
         )
+
+    # Substitute Discovery: link SIMILAR_ANALOG canonical products by specs/text vectors
+    if use_vector_grouping and len(products) >= 2:
+        for i, p_a in enumerate(products):
+            rep_a = rep_by_cid[p_a.canonical_id]
+            similars: list[dict[str, Any]] = []
+            for j, p_b in enumerate(products):
+                if i == j:
+                    continue
+                rep_b = rep_by_cid[p_b.canonical_id]
+                cmp = compare_offers_vectorized(rep_a, rep_b, provider=provider)
+                if cmp["relation"] in ("SIMILAR_ANALOG", "IDENTICAL_MODEL"):
+                    delta_uah = None
+                    if p_a.min_landed_uah is not None and p_b.min_landed_uah is not None:
+                        delta_uah = round(p_b.min_landed_uah - p_a.min_landed_uah, 2)
+                    similars.append(
+                        {
+                            "canonical_id": p_b.canonical_id,
+                            "display_name": p_b.display_name,
+                            "relation": cmp["relation"],
+                            "text_similarity": cmp["text_similarity"],
+                            "spec_similarity": cmp["spec_similarity"],
+                            "combined_similarity": cmp["combined_similarity"],
+                            "min_landed_uah": p_b.min_landed_uah,
+                            "price_delta_uah": delta_uah,
+                        }
+                    )
+            similars.sort(key=lambda x: x["combined_similarity"], reverse=True)
+            p_a.similar_products = similars[:5]
 
     products.sort(key=lambda p: (p.min_landed_uah if p.min_landed_uah is not None else float("inf")))
     return products

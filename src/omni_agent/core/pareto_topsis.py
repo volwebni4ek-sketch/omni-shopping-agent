@@ -63,12 +63,14 @@ class ParetoTopsisEngine:
         price_weight: float = 0.35,
         quality_weight: float = 0.40,
         channel_weight: float = 0.25,
+        relevance_weight: float = 0.0,
     ) -> list[NormalizedOffer]:
         """
         Vector-normalized TOPSIS where:
           - effective_quality_score: benefit (maximize)
           - channel_score: benefit (maximize)
           - realistic_landed_uah: cost (minimize)
+          - relevance_score (optional 4th axis when relevance_weight > 0): benefit (maximize)
         Populates offer.topsis_score in [0.0, 1.0] and returns sorted descending.
         """
         if not offers:
@@ -85,49 +87,57 @@ class ParetoTopsisEngine:
                             quality_weight * (only.effective_quality_score / 100.0)
                             + channel_weight * (only.channel_score / 100.0)
                             + price_weight * 0.85
+                            + relevance_weight * max(0.0, min(1.0, float(only.relevance_score)))
                         )
-                        / max(1e-9, price_weight + quality_weight + channel_weight),
+                        / max(1e-9, price_weight + quality_weight + channel_weight + relevance_weight),
                     ),
                 ),
                 4,
             )
             return [only]
 
-        total_w = price_weight + quality_weight + channel_weight
+        total_w = price_weight + quality_weight + channel_weight + max(0.0, relevance_weight)
         if total_w <= 0:
-            w_p, w_q, w_c = 0.35, 0.40, 0.25
+            w_p, w_q, w_c, w_r = 0.35, 0.40, 0.25, 0.0
         else:
             w_p = price_weight / total_w
             w_q = quality_weight / total_w
             w_c = channel_weight / total_w
+            w_r = max(0.0, relevance_weight) / total_w
 
         prices = [max(1.0, float(o.landed_cost.realistic_landed_uah)) for o in offers]
         quals = [max(0.0, float(o.effective_quality_score)) for o in offers]
         chans = [max(0.0, float(o.channel_score)) for o in offers]
+        rels = [max(0.01, float(o.relevance_score)) for o in offers]
 
         denom_p = math.sqrt(sum(v * v for v in prices)) or 1.0
         denom_q = math.sqrt(sum(v * v for v in quals)) or 1.0
         denom_c = math.sqrt(sum(v * v for v in chans)) or 1.0
+        denom_r = math.sqrt(sum(v * v for v in rels)) or 1.0
 
         v_p = [(v / denom_p) * w_p for v in prices]
         v_q = [(v / denom_q) * w_q for v in quals]
         v_c = [(v / denom_c) * w_c for v in chans]
+        v_r = [(v / denom_r) * w_r for v in rels]
 
-        # Ideal best (A+): min cost for price, max benefit for quality & channel
+        # Ideal best (A+): min cost for price, max benefit for quality, channel & relevance
         best_p, worst_p = min(v_p), max(v_p)
         best_q, worst_q = max(v_q), min(v_q)
         best_c, worst_c = max(v_c), min(v_c)
+        best_r, worst_r = max(v_r), min(v_r)
 
         for idx, offer in enumerate(offers):
             d_best = math.sqrt(
                 (v_p[idx] - best_p) ** 2
                 + (v_q[idx] - best_q) ** 2
                 + (v_c[idx] - best_c) ** 2
+                + (v_r[idx] - best_r) ** 2
             )
             d_worst = math.sqrt(
                 (v_p[idx] - worst_p) ** 2
                 + (v_q[idx] - worst_q) ** 2
                 + (v_c[idx] - worst_c) ** 2
+                + (v_r[idx] - worst_r) ** 2
             )
             if (d_best + d_worst) == 0:
                 score = 0.5
