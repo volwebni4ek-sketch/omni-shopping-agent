@@ -353,7 +353,13 @@ class TelegramRelayDaemon:
         if task.get("target_device_id"):
             lines.append(f"📱 <b>Пристрій:</b> <code>{_esc(task['target_device_id'])}</code>")
         if task.get("max_budget_uah"):
-            lines.append(f"💰 <b>Бюджет:</b> до <b>{_fmt_uah(task['max_budget_uah'])}</b>")
+            from omni_agent.core.research_scheduler import compute_research_tier
+
+            tier_cfg = compute_research_tier(float(task["max_budget_uah"]), task.get("research_tier"))
+            lines.append(
+                f"💰 <b>Бюджет:</b> до <b>{_fmt_uah(task['max_budget_uah'])}</b> · "
+                f"<b>{_esc(tier_cfg.label_uk)}</b>"
+            )
         if mpns:
             lines.append(f"🏷 <b>Моделі:</b> {_esc(', '.join(mpns[:8]))}")
         if channels:
@@ -455,6 +461,15 @@ class TelegramRelayDaemon:
             meta_bits.append(f"{sold} прод.")
         if rating:
             meta_bits.append(f"{rating}★")
+        if specs.get("vision_prob") is not None:
+            vp = round(float(specs["vision_prob"]) * 100)
+            v_icon = "👁️✅" if vp >= 70 else "👁️⚠️"
+            meta_bits.append(f"{v_icon} {vp}%")
+        elif specs.get("jury_badge"):
+            meta_bits.append(str(specs["jury_badge"]))
+        traps = specs.get("vision_traps") or []
+        if traps:
+            meta_bits.append("пастка: " + ", ".join(str(t) for t in traps[:2]))
 
         prefix = MEDALS.get(idx, f"{idx}. ")
         link_part = f'<a href="{_esc(url)}">{_esc(title)}</a>' if url.startswith("http") else _esc(title)

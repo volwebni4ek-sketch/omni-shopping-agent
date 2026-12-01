@@ -486,6 +486,70 @@ async def ingest_relay_bundle(
         if ua_only:
             offers = [o for o in offers if o.route_country.upper() == "UA"]
 
+        # Optional Local AI Jury (5 Jurors) + Top-N Vision Judge when Ollama/Jev is enabled
+        import os as _os
+
+        local_ai_enabled = bool(
+            _os.environ.get("OMNI_LOCAL_VERIFIER_URL", "").strip()
+            or _os.environ.get("OMNI_JEV_DECIDER_URL", "").strip()
+        )
+        if local_ai_enabled and offers:
+            try:
+                from omni_agent.core.jury_verifier import EnsembleJuryVerifier, check_battery_guard
+                from omni_agent.core.research_scheduler import compute_research_tier
+                from omni_agent.core.vision_judge import MultimodalVisionJudge
+
+                tier_cfg = compute_research_tier(task.max_budget_uah)
+                task_meta = {
+                    "target_device_id": r_task.target_device_id,
+                    "exclude_keywords": list(r_task.exclude_keywords or []),
+                    "min_budget_uah": r_task.min_budget_uah,
+                    "min_budget_by_channel": dict(r_task.min_budget_by_channel or {}),
+                }
+                jury = EnsembleJuryVerifier(db_path=db_path)
+                jury_map = await jury.verify_offers(offers, task, task_meta=task_meta)
+
+                kept_after_jury: list[NormalizedOffer] = []
+                for o in offers:
+                    dec = jury_map.get(o.offer_id)
+                    if dec is None:
+                        kept_after_jury.append(o)
+                        continue
+                    if dec.verdict == "REJECT":
+                        continue
+                    o.specs["jury_verdict"] = dec.verdict
+                    o.specs["jury_p_match"] = round(dec.p_match, 3)
+                    o.specs["jury_badge"] = dec.badge_uk
+                    o.specs["jury_rule"] = dec.rule_triggered
+                    o.specs["jury_soft_penalty"] = dec.soft_penalty
+                    kept_after_jury.append(o)
+                if kept_after_jury:
+                    offers = kept_after_jury
+
+                batt_ok, _batt_msg = check_battery_guard(min_battery_pct=tier_cfg.min_battery_pct)
+                if batt_ok and tier_cfg.vision_top_n > 0 and offers:
+                    price_leaders = sorted(
+                        offers,
+                        key=lambda x: float(x.landed_cost.realistic_landed_uah or 1e9),
+                    )
+                    v_judge = MultimodalVisionJudge(db_path=db_path)
+                    v_list = await v_judge.judge_top_offers(
+                        task_dict=task,
+                        offers=price_leaders,
+                        top_n=tier_cfg.vision_top_n,
+                    )
+                    v_by_id = {v.offer_id: v for v in v_list}
+                    for o in offers:
+                        vv = v_by_id.get(o.offer_id)
+                        if vv is not None and vv.verdict_uk:
+                            o.specs["vision_prob"] = round(vv.final_prob, 3)
+                            o.specs["vision_verdict_uk"] = vv.verdict_uk
+                            o.specs["vision_traps"] = list(vv.hidden_traps or [])
+                            o.specs["vision_used_image"] = vv.used_image
+            except Exception:
+                # Strict fail-open: never block harvest ingestion if local AI runtime errors
+                pass
+
         ua_new_prices = [
             o.landed_cost.realistic_landed_uah
             for o in offers

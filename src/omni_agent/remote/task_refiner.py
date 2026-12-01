@@ -185,33 +185,39 @@ async def refine_task_from_instructions(
     use_llm: bool = True,
 ) -> tuple[dict[str, Any], str]:
     """
-    Refines a shopping task using Gemini (when GEMINI_API_KEY is available and use_llm=True),
-    with automatic deterministic fallback. Returns (updated_task, mode_used).
+    Refines a shopping task using local Ollama (Gemma 4 E4B when OMNI_LOCAL_VERIFIER_URL is set),
+    then Gemini API (when GEMINI_API_KEY is set), with automatic deterministic fallback.
     """
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if use_llm and api_key:
-        try:
-            llm_task = await _refine_with_gemini(task, instructions, api_key)
-            if llm_task is not None:
-                return llm_task, "gemini"
-        except Exception:
-            pass
+    if use_llm:
+        ollama_url = os.environ.get("OMNI_LOCAL_VERIFIER_URL", "").strip()
+        if ollama_url:
+            try:
+                ollama_task = await _refine_with_ollama(task, instructions, ollama_url)
+                if ollama_task is not None:
+                    return ollama_task, "ollama"
+            except Exception:
+                pass
+
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if api_key:
+            try:
+                llm_task = await _refine_with_gemini(task, instructions, api_key)
+                if llm_task is not None:
+                    return llm_task, "gemini"
+            except Exception:
+                pass
     return refine_task_deterministic(task, instructions), "deterministic"
 
 
-async def _refine_with_gemini(
-    task: dict[str, Any],
-    instructions: str,
-    api_key: str,
-) -> dict[str, Any] | None:
-    prompt = (
+def _build_refinement_prompt(task: dict[str, Any], instructions: str) -> str:
+    return (
         "Ти — експерт із підбору техніки та формування пошукових запитів для маркетплейсів "
         "(AliExpress, Prom.ua, Rozetka, Hotline, OLX, Amazon.de).\n"
-        "Користувач хоче ПЕРЕФОРМУВАТИ існуючу задачу пошуку товару за новими вимогами.\n\n"
+        "Користувач хоче СФОРМУВАТИ або ПЕРЕФОРМУВАТИ задачу пошуку товару за вимогами.\n\n"
         f"Поточна задача (JSON):\n{json.dumps(task, ensure_ascii=False)}\n\n"
-        f"Нові вимоги користувача:\n{instructions}\n\n"
+        f"Вимоги користувача:\n{instructions}\n\n"
         "Поверни ТІЛЬКИ валідний JSON-об'єкт з такими ключами:\n"
-        "- raw_query: зрозуміла коротка українська назва задачі з новими вимогами і моделями\n"
+        "- raw_query: зрозуміла коротка українська назва задачі з вимогами і моделями\n"
         "- canonical_mpns: масив конкретних реальних кодів моделей (MPN), які точно відповідають вимогам (прибери непідходящі старі моделі!)\n"
         "- queries_i18n: об'єкт {\"uk\": \"...\", \"en\": \"...\"}\n"
         "- search_queries: масив 3-6 точних пошукових запитів (англійською для міжнародних моделей)\n"
@@ -222,28 +228,11 @@ async def _refine_with_gemini(
         "- target_price_uah: число (цільова хороша ціна у грн)\n"
         "- next_tier_benefit_uk: 1-2 коротких речення українською: який реальний практичний бенефіт дає наступна сходинка бюджету вище (що кращого можна отримати, якщо додати трохи грошей)\n"
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
-    }
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(url, json=payload)
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-    text = (
-        ((data.get("candidates") or [{}])[0].get("content") or {})
-        .get("parts", [{}])[0]
-        .get("text", "")
-        .strip()
-    )
-    if not text:
-        return None
-    parsed = json.loads(text)
+
+
+def _apply_parsed_llm_task(task: dict[str, Any], parsed: Any) -> dict[str, Any] | None:
     if not isinstance(parsed, dict) or not parsed.get("raw_query"):
         return None
-
     updated = copy.deepcopy(task)
     updated["raw_query"] = str(parsed["raw_query"]).strip()[:200]
     if isinstance(parsed.get("canonical_mpns"), list):
@@ -279,6 +268,63 @@ async def _refine_with_gemini(
     if parsed.get("next_tier_benefit_uk"):
         updated["next_tier_benefit_uk"] = str(parsed["next_tier_benefit_uk"]).strip()[:320]
     return updated
+
+
+async def _refine_with_ollama(
+    task: dict[str, Any],
+    instructions: str,
+    base_url: str,
+) -> dict[str, Any] | None:
+    model = os.environ.get("OMNI_VISION_MODEL", "gemma4:e4b").strip() or "gemma4:e4b"
+    try:
+        threads = max(1, int(os.environ.get("OMNI_OLLAMA_THREADS", "6")))
+    except ValueError:
+        threads = 6
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": _build_refinement_prompt(task, instructions)}],
+        "stream": False,
+        "format": "json",
+        "keep_alive": "2m",
+        "options": {"num_thread": threads, "temperature": 0.2},
+    }
+    endpoint = f"{base_url.rstrip('/')}/api/chat"
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        resp = await client.post(endpoint, json=payload)
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+    text = str(((data.get("message") or {}).get("content")) or "").strip()
+    if not text:
+        return None
+    return _apply_parsed_llm_task(task, json.loads(text))
+
+
+async def _refine_with_gemini(
+    task: dict[str, Any],
+    instructions: str,
+    api_key: str,
+) -> dict[str, Any] | None:
+    prompt = _build_refinement_prompt(task, instructions)
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
+    }
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.post(url, json=payload)
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+    text = (
+        ((data.get("candidates") or [{}])[0].get("content") or {})
+        .get("parts", [{}])[0]
+        .get("text", "")
+        .strip()
+    )
+    if not text:
+        return None
+    return _apply_parsed_llm_task(task, json.loads(text))
 
 
 _ACCESSORY_KEYWORDS = (
@@ -427,19 +473,33 @@ async def compile_new_task_from_prompt(
     if target_uah is not None:
         base_task["target_price_uah"] = target_uah
 
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if use_llm and api_key:
-        try:
-            llm_task = await _refine_with_gemini(base_task, clean_text, api_key)
-            if llm_task is not None:
-                # Preserve hard device/accessory excludes even after LLM compilation
-                merged_ex = list(dict.fromkeys((llm_task.get("exclude_keywords") or []) + excludes))
-                llm_task["exclude_keywords"] = merged_ex[:22]
-                if target_device_id and not llm_task.get("target_device_id"):
-                    llm_task["target_device_id"] = target_device_id
-                return llm_task, "gemini"
-        except Exception:
-            pass
+    if use_llm:
+        ollama_url = os.environ.get("OMNI_LOCAL_VERIFIER_URL", "").strip()
+        if ollama_url:
+            try:
+                ollama_task = await _refine_with_ollama(base_task, clean_text, ollama_url)
+                if ollama_task is not None:
+                    merged_ex = list(dict.fromkeys((ollama_task.get("exclude_keywords") or []) + excludes))
+                    ollama_task["exclude_keywords"] = merged_ex[:22]
+                    if target_device_id and not ollama_task.get("target_device_id"):
+                        ollama_task["target_device_id"] = target_device_id
+                    return ollama_task, "ollama"
+            except Exception:
+                pass
+
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if api_key:
+            try:
+                llm_task = await _refine_with_gemini(base_task, clean_text, api_key)
+                if llm_task is not None:
+                    # Preserve hard device/accessory excludes even after LLM compilation
+                    merged_ex = list(dict.fromkeys((llm_task.get("exclude_keywords") or []) + excludes))
+                    llm_task["exclude_keywords"] = merged_ex[:22]
+                    if target_device_id and not llm_task.get("target_device_id"):
+                        llm_task["target_device_id"] = target_device_id
+                    return llm_task, "gemini"
+            except Exception:
+                pass
 
     return base_task, "deterministic"
 
