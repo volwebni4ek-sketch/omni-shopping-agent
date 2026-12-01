@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "description": "Реєстр особистих пристроїв та техніки користувача для точної фільтрації сумісності (аксесуари, запчастини, витратники).",
+  "devices": [
+    {
+      "device_id": "DEV-PHONE-PIXEL10PRO",
+      "category": "smartphone",
+      "brand": "Google",
+      "model": "Pixel 10 Pro",
+      "exact_variant": "Pixel 10 Pro (6.3\", NON-XL)",
+      "compatible_aliases": ["Pixel 10 Pro", "Pixel 10", "Pixel 9 Pro", "Pixel 9"],
+      "must_exclude": ["XL", "Pro XL", "10 Pro XL", "9 Pro XL", "6.8", "6.8\"", "10a", "9a"],
+      "key_specs": {
+        "screen_inches": 6.3,
+        "fingerprint_sensor": "ultrasonic",
+        "notes": "Для ультразвукового сканера потрібне тонке повноклейове скло (Made for Google з QR або перевірені тонкі моделі)."
+      }
+    },
+    {
+      "device_id": "DEV-CAR-BMWF30",
+      "category": "car",
+      "brand": "BMW",
+      "model": "F30 328i",
+      "exact_variant": "BMW 3 Series F30 328i",
+      "compatible_aliases": ["BMW F30", "BMW F-series", "F30 328i"],
+      "must_exclude": ["E90", "E46", "G20"],
+      "key_specs": {
+        "obd_protocol": "ENET / BimmerCode"
+      }
+    },
+    {
+      "device_id": "DEV-EUC-V8S",
+      "category": "euc",
+      "brand": "InMotion",
+      "model": "V8S",
+      "exact_variant": "InMotion V8S (84V 728Wh)",
+      "compatible_aliases": ["InMotion V8S", "InMotion V8F"],
+      "must_exclude": ["V10", "V11", "V12", "V14"],
+      "key_specs": {
+        "battery_config": "20S4P 18650",
+        "voltage_max_v": 84,
+        "capacity_wh": 728,
+        "motor_w": 1000
+      }
+    },
+    {
+      "device_id": "DEV-TOOL-UF20B",
+      "category": "tool",
+      "brand": "AWithZ",
+      "model": "UF20B",
+      "exact_variant": "AWithZ UF20B 10.5kW Farad Capacitor Spot Welder (220V EU)",
+      "compatible_aliases": ["AWithZ UF20B", "UF20B"],
+      "must_exclude": [],
+      "key_specs": {
+        "power_kw": 10.5,
+        "type": "supercapacitor_220v",
+        "acquired_date": "2026-12-01"
+      }
+    }
+  ]
+}

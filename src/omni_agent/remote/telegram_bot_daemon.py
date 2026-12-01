@@ -680,7 +680,7 @@ class TelegramRelayDaemon:
                 rows.append(
                     [
                         {"text": "✅ Купив (#1)", "callback_data": f"dec:APPROVE:{top_oid}"},
-                        {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
+                        {"text": "🛒 Інший (#2–#10)", "callback_data": f"pickbuy:{tid[:30]}:{model_idx}:{active_channel[:10]}"},
                     ]
                 )
         rows.append(
@@ -1177,6 +1177,41 @@ class TelegramRelayDaemon:
                 await self.answer_callback(callback_id, "Вже видалено")
             return
 
+        if data.startswith("pickbuy:"):
+            parts = data.split(":", 3)
+            await self.answer_callback(callback_id)
+            if len(parts) == 4 and parts[2].isdigit():
+                _, tid, idx_str, ch = parts
+                idx = int(idx_str)
+                bundle = self._get_bundle_from_db(tid)
+                if bundle is not None:
+                    groups = self._group_offers_by_model(bundle)
+                    if 0 <= idx < len(groups):
+                        offs = groups[idx].get("offers") or []
+                        ch_clean = (ch or "all").strip().lower()
+                        filtered = offs if ch_clean == "all" else [o for o in offs if str(o.get("channel") or "").lower() == ch_clean]
+                        btn_rows: list[list[dict[str, str]]] = []
+                        buf: list[dict[str, str]] = []
+                        for r_idx, off in enumerate(filtered[:10], start=1):
+                            oid = str(off.get("offer_id") or "")
+                            if oid and len(oid) <= 48:
+                                buf.append({"text": f"#{r_idx}", "callback_data": f"dec:APPROVE:{oid}"})
+                                if len(buf) == 5:
+                                    btn_rows.append(buf)
+                                    buf = []
+                        if buf:
+                            btn_rows.append(buf)
+                        btn_rows.append([{"text": "⬅️ Назад до чарту", "callback_data": f"mchart:{tid[:36]}:{idx}:{ch_clean[:10]}"}])
+                        await self.send_message(
+                            chat_id,
+                            "🛒 <b>Який номер із чарту ви купили?</b>\nНатисніть номер — я збережу покупку в історію та статистику назавжди 👇",
+                            parse_mode="HTML",
+                            reply_markup={"inline_keyboard": btn_rows},
+                        )
+                        return
+            await self.send_message(chat_id, "😕 Чарт не знайдено.", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
         if data.startswith("dec:"):
             parts = data.split(":", 2)
             if len(parts) == 3:
@@ -1184,20 +1219,72 @@ class TelegramRelayDaemon:
                 from omni_agent.storage.sqlite_store import SQLiteStore
 
                 store = SQLiteStore(self.db_path)
+                offer_row: Optional[dict[str, Any]] = None
                 try:
                     store.update_human_decision(offer_id=offer_id, decision=decision, notes="Via Telegram")
+                    row = store._conn.execute(
+                        "SELECT offer_json FROM offers_current WHERE offer_id = ?", (offer_id,)
+                    ).fetchone()
+                    if row and row["offer_json"]:
+                        offer_row = json.loads(row["offer_json"])
                 finally:
                     store.close()
-                nice_label = "✅ Позначено як куплене" if decision == "APPROVE" else "👀 Додано у відстеження"
-                await self.answer_callback(callback_id, nice_label)
-                await self.send_message(
-                    chat_id,
-                    f"{nice_label}! Я врахую ваш вибір у майбутніх рекомендаціях.",
-                    reply_markup=MAIN_MENU_KEYBOARD,
-                )
+                if decision == "APPROVE":
+                    self._record_purchase_log(offer_id, offer_row)
+                    await self.answer_callback(callback_id, "🎉 Покупку збережено!")
+                    title_s = _esc((offer_row or {}).get("title") or offer_id)[:80]
+                    await self.send_message(
+                        chat_id,
+                        f"🎉 <b>Покупку зафіксовано в статистиці!</b>\n"
+                        f"📦 {title_s}\n\n"
+                        "Запис збережено в <code>purchase_log.json</code> та враховано в рекомендаціях. "
+                        "Тепер можете спокійно видалити товар зі списку пошуку — історія не зникне.",
+                        parse_mode="HTML",
+                        reply_markup=MAIN_MENU_KEYBOARD,
+                    )
+                else:
+                    await self.answer_callback(callback_id, "👀 Додано у відстеження")
+                    await self.send_message(
+                        chat_id,
+                        "👀 Додано у відстеження! Я врахую ваш інтерес у майбутніх рекомендаціях.",
+                        reply_markup=MAIN_MENU_KEYBOARD,
+                    )
                 return
 
         await self.answer_callback(callback_id)
+
+    def _record_purchase_log(self, offer_id: str, offer_data: Optional[dict[str, Any]] = None) -> None:
+        log_path = self.tasks_path.parent / "purchase_log.json"
+        try:
+            if log_path.exists():
+                payload = json.loads(log_path.read_text(encoding="utf-8"))
+            else:
+                payload = {"schema_version": "1.0", "purchases": []}
+            purchases = payload.setdefault("purchases", [])
+            if any(str(p.get("offer_id") or "") == offer_id for p in purchases):
+                return
+            off = offer_data or {}
+            lc = off.get("landed_cost") or {}
+            purchases.append(
+                {
+                    "purchase_id": f"PUR-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}-{offer_id[:10]}",
+                    "purchased_at": datetime.now(timezone.utc).isoformat(),
+                    "offer_id": offer_id,
+                    "task_id": str(off.get("task_id") or ""),
+                    "canonical_id": str(off.get("canonical_id") or ""),
+                    "title": str(off.get("title") or offer_id),
+                    "channel": str(off.get("channel") or ""),
+                    "url": str(off.get("url") or ""),
+                    "price_raw": float(off.get("price_raw") or 0.0),
+                    "currency": str(off.get("currency") or "UAH"),
+                    "landed_uah": round(float(lc.get("realistic_landed_uah") or 0.0), 2),
+                    "decision": "BOUGHT",
+                }
+            )
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
 
     async def handle_command(self, chat_id: int, text: str) -> str:
         clean = (text or "").strip()

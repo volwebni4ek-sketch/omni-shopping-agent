@@ -4,6 +4,92 @@
   "description": "Comprehensive multi-channel queue covering all active purchases across AliExpress, Prom, Rozetka, Hotline, OLX, Amazon.de, Idealo.de",
   "tasks": [
     {
+      "task_id": "TASK-GLASS-PIXEL10PRO",
+      "target_device_id": "DEV-PHONE-PIXEL10PRO",
+      "raw_query": "Захисне скло Google Pixel 10 Pro (НЕ XL, 6.3\", ультразвуковий відбиток): Spigen EZ Fit AGL08442 / Ringke / Nillkin / SmartDevil / amFilm",
+      "canonical_mpns": [
+        "AGL08442",
+        "Glas.tR EZ Fit",
+        "Easy Slide",
+        "Amazing H+ Pro",
+        "CP+ Pro",
+        "SmartDevil",
+        "OneTouch"
+      ],
+      "queries_i18n": {
+        "uk": "захисне скло Spigen Pixel 10 Pro",
+        "en": "Spigen Glas.tR EZ Fit Google Pixel 10 Pro screen protector",
+        "de": "Spigen Glas.tR EZ Fit Google Pixel 10 Pro Panzerglas"
+      },
+      "search_queries": [
+        "Spigen Glas.tR EZ Fit Pixel 10 Pro",
+        "Spigen AGL08442 Pixel 10 Pro",
+        "Ringke Easy Slide Pixel 10 Pro",
+        "Nillkin Pixel 10 Pro tempered glass",
+        "SmartDevil Pixel 10 Pro tempered glass ultrasonic",
+        "amFilm OneTouch Pixel 10 Pro"
+      ],
+      "channel_queries": {
+        "rozetka": [
+          "захисне скло Spigen Pixel 10 Pro",
+          "захисне скло AGL08442",
+          "захисне скло Nillkin Pixel 10 Pro",
+          "захисне скло Ringke Pixel 10 Pro"
+        ],
+        "prom": [
+          "захисне скло Spigen Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 10 Pro",
+          "захисне скло Ringke Pixel 10 Pro",
+          "захисне скло Google Pixel 10 Pro відбиток"
+        ],
+        "aliexpress": [
+          "Nillkin Pixel 10 Pro tempered glass",
+          "SmartDevil Pixel 10 Pro tempered glass",
+          "Ringke Pixel 10 Pro screen protector",
+          "Spigen EZ Fit Pixel 10 Pro glass",
+          "Pixel 10 Pro ultrasonic fingerprint tempered glass"
+        ],
+        "amazon_de": [
+          "Spigen Glas.tR EZ Fit Pixel 10 Pro",
+          "amFilm OneTouch Pixel 10 Pro",
+          "Ringke Easy Slide Pixel 10 Pro"
+        ]
+      },
+      "exclude_keywords": [
+        "XL",
+        "Pro XL",
+        "10 Pro XL",
+        "9 Pro XL",
+        "6.8",
+        "10a",
+        "9a",
+        "Optik",
+        "на камеру",
+        "для камери",
+        "camera lens",
+        "чохол",
+        "чехол",
+        "case",
+        "смартфон",
+        "телефон",
+        "128GB",
+        "256GB",
+        "512GB",
+        "Privacy",
+        "Антишпіон",
+        "Антишпион"
+      ],
+      "category": "general",
+      "allowed_conditions": ["brand_new"],
+      "max_budget_uah": 1800.0,
+      "target_price_uah": 750.0,
+      "estimated_weight_kg": 0.15,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": ["rozetka", "prom", "aliexpress", "amazon_de"]
+    },
+    {
       "task_id": "TASK-JERSEY-016",
       "raw_query": "Спортивні / футбольні футболки з індивідуальним принтом прізвища та номера (партія 10-15 шт, високий рейтинг та багато замовлень)",
       "canonical_mpns": ["Custom Jersey"],

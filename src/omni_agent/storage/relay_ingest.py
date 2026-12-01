@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -94,6 +95,8 @@ class RelayTaskBundle(BaseModel):
     require_local_pickup: bool = False
     min_ram_gb: Optional[int] = None
     channels: list[str] = Field(default_factory=list)
+    exclude_keywords: list[str] = Field(default_factory=list)
+    target_device_id: Optional[str] = None
     offers: list[RelayOfferInput] = Field(default_factory=list)
     manual_links: list[RelayManualLinkInput] = Field(default_factory=list)
     channel_summary: dict[str, Any] = Field(default_factory=dict)
@@ -359,6 +362,38 @@ def relay_manual_link_to_model(
     return built
 
 
+def _load_device_excludes(device_id: str, registry_path: str | Path = "local_relay/my_devices.json") -> list[str]:
+    p = Path(registry_path)
+    if not p.exists():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        for dev in data.get("devices") or []:
+            if str(dev.get("device_id") or "") == device_id:
+                return [str(x).strip() for x in (dev.get("must_exclude") or []) if str(x).strip()]
+    except Exception:
+        pass
+    return []
+
+
+def _matches_exclude_keywords(title: str, excludes: list[str]) -> bool:
+    if not title or not excludes:
+        return False
+    low_title = title.lower()
+    for kw in excludes:
+        k = str(kw or "").strip().lower()
+        if not k:
+            continue
+        if len(k) <= 3 and k.isascii():
+            # Word-boundary match for short tokens like "xl", "9a", "10a"
+            if re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", low_title):
+                return True
+        else:
+            if k in low_title:
+                return True
+    return False
+
+
 async def ingest_relay_bundle(
     bundle_data: RelayBundle | dict[str, Any],
     *,
@@ -391,9 +426,21 @@ async def ingest_relay_bundle(
             relay_offer_to_normalized_offer(ro, task, landed_engine=engine)
             for ro in r_task.offers
         ]
+        excludes = list(r_task.exclude_keywords or [])
+        if r_task.target_device_id:
+            excludes.extend(_load_device_excludes(r_task.target_device_id))
+
         deduped: dict[str, NormalizedOffer] = {}
         for o in raw_offers:
             if o.offer_id in deduped:
+                continue
+            if excludes and _matches_exclude_keywords(o.title, excludes):
+                continue
+            if (
+                task.max_budget_uah
+                and task.max_budget_uah > 0
+                and o.landed_cost.realistic_landed_uah > task.max_budget_uah * 2.5
+            ):
                 continue
             if o.offer_id in seen_global_offer_ids:
                 o = o.model_copy(update={"offer_id": f"{task.task_id}__{o.offer_id}"})
