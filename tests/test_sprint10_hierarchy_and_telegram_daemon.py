@@ -437,3 +437,56 @@ async def test_telegram_daemon_interactive_task_refinement(tmp_path: Path) -> No
     assert bundle_after["ranked_offers"] == []
 
 
+def test_inbox_sync_isolated_git_branch_push(tmp_path: Path) -> None:
+    import subprocess
+    from omni_agent.remote.inbox_sync import (
+        append_inbox_report,
+        build_task_diagnostic_snapshot,
+        push_inbox_to_git_branch,
+    )
+
+    remote_repo = tmp_path / "remote.git"
+    local_repo = tmp_path / "local"
+    subprocess.run(["git", "init", "--bare", str(remote_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-b", "main", str(local_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(local_repo), "config", "user.email", "test@omni.local"], check=True)
+    subprocess.run(["git", "-C", str(local_repo), "config", "user.name", "Omni Test"], check=True)
+    subprocess.run(["git", "-C", str(local_repo), "remote", "add", "origin", str(remote_repo)], check=True)
+
+    (local_repo / "README.md").write_text("hello", encoding="utf-8")
+    subprocess.run(["git", "-C", str(local_repo), "add", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(local_repo), "commit", "-m", "init"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(local_repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+
+    inbox_file = local_repo / "local_relay" / "agent_inbox.json"
+    rep = build_task_diagnostic_snapshot(
+        task_id="TASK-GLASS-PIXEL10PRO",
+        user_note="Prom повернув 0, перевір парсер",
+        task_config={"task_id": "TASK-GLASS-PIXEL10PRO"},
+        bundle={"ranked_offers": [], "canonical_products": [], "manual_links": [{"channel": "prom", "reason_status": "EMPTY_DOM_OR_WAF"}]},
+    )
+    append_inbox_report(inbox_file, rep)
+
+    ok, info = push_inbox_to_git_branch(local_repo, [inbox_file], branch="inbox/laptop")
+    assert ok is True, info
+    assert "inbox/laptop" in info
+
+    # Verify remote has inbox/laptop with our JSON and main is untouched
+    show_proc = subprocess.run(
+        ["git", "--git-dir", str(remote_repo), "show", "refs/heads/inbox/laptop:local_relay/agent_inbox.json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pushed_data = json.loads(show_proc.stdout)
+    assert pushed_data["reports"][0]["user_note"] == "Prom повернув 0, перевір парсер"
+    head_branch = subprocess.run(
+        ["git", "-C", str(local_repo), "rev-parse", "--abbrev-ref", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert head_branch == "main"
+
+
+

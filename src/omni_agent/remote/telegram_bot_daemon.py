@@ -14,6 +14,11 @@ from typing import Any, Optional
 
 import httpx
 
+from omni_agent.remote.inbox_sync import (
+    append_inbox_report,
+    build_task_diagnostic_snapshot,
+    push_inbox_to_git_branch,
+)
 from omni_agent.remote.task_refiner import compile_new_task_from_prompt, refine_task_from_instructions
 
 RESTART_EXIT_CODE = 42
@@ -151,6 +156,7 @@ class TelegramRelayDaemon:
         self._restart_requested: bool = False
         self._awaiting_add_chats: set[int] = set()
         self._awaiting_refine_chats: dict[int, str] = {}
+        self._awaiting_report_chats: dict[int, str] = {}
         self._pending_quick_add: dict[int, str] = {}
 
     def _load_offset(self) -> int:
@@ -691,10 +697,11 @@ class TelegramRelayDaemon:
                 )
         rows.append(
             [
+                {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
                 {"text": "⬅️ До всіх моделей", "callback_data": f"show:{tid[:52]}"},
-                {"text": "🛍 Мої товари", "callback_data": "tasks"},
             ]
         )
+        rows.append([{"text": "🛍 Мої товари", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
 
     @classmethod
@@ -727,10 +734,11 @@ class TelegramRelayDaemon:
         )
         rows.append(
             [
-                {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
+                {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
             ]
         )
+        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
 
     async def send_model_profile(
@@ -1148,9 +1156,10 @@ class TelegramRelayDaemon:
                                 {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
                             ],
                             [
-                                {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
+                                {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
                                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
                             ],
+                            [{"text": "⬅️ До списку товарів", "callback_data": "tasks"}],
                         ]
                     },
                 )
@@ -1163,6 +1172,7 @@ class TelegramRelayDaemon:
                 await self.answer_callback(callback_id, "Товар не знайдено")
                 return
             self._awaiting_add_chats.discard(chat_id)
+            self._awaiting_report_chats.pop(chat_id, None)
             self._awaiting_refine_chats[chat_id] = tid
             await self.answer_callback(callback_id)
             await self.send_message(
@@ -1178,6 +1188,43 @@ class TelegramRelayDaemon:
 
         if data == "cancel_refine":
             self._awaiting_refine_chats.pop(chat_id, None)
+            await self.answer_callback(callback_id, "Скасовано")
+            await self.send_tasks_menu(chat_id)
+            return
+
+        if data.startswith("report:"):
+            tid = data.split(":", 1)[1]
+            self._awaiting_add_chats.discard(chat_id)
+            self._awaiting_refine_chats.pop(chat_id, None)
+            self._awaiting_report_chats[chat_id] = tid
+            label = self._find_task_label(tid)
+            await self.answer_callback(callback_id)
+            await self.send_message(
+                chat_id,
+                f"🐛 <b>Репорт / Ревʼю для агента</b>\n"
+                f"📦 {_esc(label[:90])}\n\n"
+                "✍️ Напишіть коротко, що не так або що покращити "
+                "(наприклад: <i>«Prom повернув 0, лізуть стекла XL, додай кращі моделі»</i>).\n\n"
+                "Я прикріплю знімок результатів, помилок каналів і налаштувань та відправлю в GitHub (<code>inbox/laptop</code>) 👇",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [{"text": "📤 Надіслати знімок без коментаря", "callback_data": f"report_send:{tid[:48]}"}],
+                        [{"text": "❌ Скасувати", "callback_data": "cancel_report"}],
+                    ]
+                },
+            )
+            return
+
+        if data.startswith("report_send:"):
+            tid = data.split(":", 1)[1]
+            self._awaiting_report_chats.pop(chat_id, None)
+            await self.answer_callback(callback_id, "📤 Відправляю знімок…")
+            await self._submit_inbox_report(chat_id, tid, user_note="(без коментаря)")
+            return
+
+        if data == "cancel_report":
+            self._awaiting_report_chats.pop(chat_id, None)
             await self.answer_callback(callback_id, "Скасовано")
             await self.send_tasks_menu(chat_id)
             return
@@ -1315,6 +1362,54 @@ class TelegramRelayDaemon:
         except Exception:
             pass
 
+    async def _submit_inbox_report(self, chat_id: int, task_id: str, user_note: str) -> None:
+        task_cfg = self._get_task_from_manifest(task_id)
+        bundle = self._get_bundle_from_db(task_id)
+        purchase_log_path = self.tasks_path.parent / "purchase_log.json"
+        inbox_path = self.tasks_path.parent / "agent_inbox.json"
+
+        report = build_task_diagnostic_snapshot(
+            task_id=task_id,
+            user_note=user_note,
+            task_config=task_cfg,
+            bundle=bundle,
+            last_run_summary=self._last_run_summary,
+            purchase_log_path=purchase_log_path,
+        )
+        append_inbox_report(inbox_path, report)
+
+        repo_root = self.tasks_path.resolve().parent.parent
+        files_to_push = [inbox_path]
+        if purchase_log_path.exists():
+            files_to_push.append(purchase_log_path)
+
+        ok, info = await asyncio.to_thread(
+            push_inbox_to_git_branch,
+            repo_root,
+            files_to_push,
+            branch="inbox/laptop",
+            commit_message=f"inbox: report {task_id}",
+        )
+        if ok:
+            await self.send_message(
+                chat_id,
+                f"✅ <b>Репорт відправлено на GitHub!</b> (<code>{_esc(info)}</code>)\n\n"
+                f"📊 Прикріплено: {report['total_offers']} пропозицій, канали: <code>{_esc(json.dumps(report['channel_counts'], ensure_ascii=False))}</code>\n"
+                f"💬 Коментар: <i>{_esc(user_note[:160])}</i>\n\n"
+                "Тепер просто напишіть хмарному агенту в чат слово <b>«ревʼю»</b> — я одразу все побачу й пофікшу!",
+                parse_mode="HTML",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
+        else:
+            await self.send_message(
+                chat_id,
+                f"💾 <b>Знімок збережено локально</b> у <code>{_esc(inbox_path)}</code>, "
+                f"але не вдалося запушити в GitHub:\n<i>{_esc(info[:300])}</i>\n\n"
+                "Попросіть локального Windows-агента один раз налаштувати <code>git push</code> (<code>gh auth login</code>) у папці <code>C:\\omni-shopping-agent</code>.",
+                parse_mode="HTML",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
+
     async def handle_command(self, chat_id: int, text: str) -> str:
         clean = (text or "").strip()
         if not self.is_authorized(chat_id):
@@ -1330,6 +1425,13 @@ class TelegramRelayDaemon:
         if mapped:
             clean = mapped
             self._awaiting_refine_chats.pop(chat_id, None)
+            self._awaiting_report_chats.pop(chat_id, None)
+
+        # If user tapped "🐛 Репорт / Ревʼю" and sent problem description
+        if chat_id in self._awaiting_report_chats and not clean.startswith("/"):
+            tid = self._awaiting_report_chats.pop(chat_id)
+            await self._submit_inbox_report(chat_id, tid, user_note=clean)
+            return ""
 
         # If user tapped "✏️ Переформувати" and sent new requirements in plain language
         if chat_id in self._awaiting_refine_chats and not clean.startswith("/"):

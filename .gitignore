@@ -37,6 +37,7 @@ htmlcov/
 .env
 .env.local
 data/
+local_relay/agent_inbox.json
 *.db
 *.sqlite
 *.sqlite3
