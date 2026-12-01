@@ -255,6 +255,16 @@ def relay_offer_to_normalized_offer(
         )
     else:
         shipping_raw = ro.shipping_raw
+        if (
+            is_aliexpress_cn
+            and shipping_raw <= 0.0
+            and not bool(specs.get("free_shipping"))
+            and not bool(specs.get("is_choice"))
+        ):
+            wt = max(0.1, float(task.estimated_weight_kg or 1.0))
+            shipping_raw = round(max(8.0, wt * 9.5), 2) if wt >= 1.0 else round(max(2.5, wt * 6.0), 2)
+            specs["shipping_estimated"] = True
+            specs["estimated_shipping_raw"] = shipping_raw
         landed = engine.calculate(
             item_price_raw=ro.price_raw,
             currency=currency,

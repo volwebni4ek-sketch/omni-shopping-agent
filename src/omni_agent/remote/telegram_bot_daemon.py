@@ -382,72 +382,213 @@ class TelegramRelayDaemon:
         return "", ""
 
     @staticmethod
-    def format_task_results_html(bundle: dict[str, Any], max_offers: int = 8) -> str:
+    def _calc_median(values: list[float]) -> float:
+        vals = sorted(v for v in values if v > 0)
+        if not vals:
+            return 0.0
+        n = len(vals)
+        mid = n // 2
+        return vals[mid] if n % 2 == 1 else (vals[mid - 1] + vals[mid]) / 2.0
+
+    @staticmethod
+    def _format_offer_line_html(idx: int, off: dict[str, Any], median_uah: float = 0.0) -> str:
+        lc = off.get("landed_cost") or {}
+        cond = off.get("condition") or {}
+        specs = off.get("specs") or {}
+        landed = round(float(lc.get("realistic_landed_uah") or 0.0))
+        ch_raw = str(off.get("channel") or "").lower()
+        ch_label = CHANNEL_LABELS.get(ch_raw, ch_raw.upper() or "Магазин")
+        title = str(off.get("title") or "Товар")[:66]
+        url = str(off.get("url") or "")
+        raw_p = float(off.get("price_raw") or 0.0)
+        cur = str(off.get("currency") or "UAH").upper()
+
+        ship_uah = round(
+            float(lc.get("origin_shipping_uah") or 0.0)
+            + float(lc.get("forwarder_fee_uah") or 0.0)
+            + float(lc.get("local_escrow_shipping_uah") or 0.0)
+        )
+        customs_uah = round(float(lc.get("customs_duty_vat_uah") or 0.0))
+
+        cost_notes: list[str] = []
+        if ship_uah > 0:
+            if specs.get("shipping_estimated"):
+                cost_notes.append(f"дост. ~{_fmt_uah(ship_uah)}")
+            else:
+                cost_notes.append(f"дост. +{_fmt_uah(ship_uah)}")
+        elif specs.get("free_shipping") or specs.get("is_choice"):
+            cost_notes.append("безкошт. дост.")
+        if customs_uah > 0:
+            cost_notes.append(f"мито +{_fmt_uah(customs_uah)}")
+
+        disc_badge = ""
+        if median_uah > 0 and landed > 0:
+            pct = round((landed - median_uah) / median_uah * 100)
+            if pct <= -8:
+                disc_badge = f" 🔥<b>{pct}%</b>"
+
+        meta_bits: list[str] = [ch_label]
+        if cur != "UAH" and raw_p > 0:
+            meta_bits.append(f"{raw_p:.2f} {cur}")
+        if cost_notes:
+            meta_bits.append(", ".join(cost_notes))
+        cond_code = str(cond.get("code") or "")
+        cond_label = CONDITION_LABELS.get(cond_code, "")
+        if cond_label:
+            meta_bits.append(cond_label)
+        sold = int(off.get("orders_or_reviews") or 0)
+        rating = off.get("seller_rating")
+        if sold > 0:
+            meta_bits.append(f"{sold} прод.")
+        if rating:
+            meta_bits.append(f"{rating}★")
+
+        prefix = MEDALS.get(idx, f"{idx}. ")
+        link_part = f'<a href="{_esc(url)}">{_esc(title)}</a>' if url.startswith("http") else _esc(title)
+        return (
+            f"{prefix}<b>{_fmt_uah(landed)}</b>{disc_badge} — {link_part}\n"
+            f"   {_esc(' · '.join(meta_bits))}"
+        )
+
+    @classmethod
+    def _group_offers_by_model(cls, bundle: dict[str, Any]) -> list[dict[str, Any]]:
+        """Group offers into separate per-model buckets sorted by landed price WITH shipping."""
+        ranked = bundle.get("ranked_offers") or []
+        cps = bundle.get("canonical_products") or []
+        cp_by_id = {str(cp.get("canonical_id") or ""): cp for cp in cps if cp.get("canonical_id")}
+
+        buckets: dict[str, list[dict[str, Any]]] = {}
+        for off in ranked:
+            cid = str(off.get("canonical_id") or "").strip() or "_other"
+            buckets.setdefault(cid, []).append(off)
+
+        groups: list[dict[str, Any]] = []
+        for cid, offs in buckets.items():
+            # Sort strictly by total landed price WITH shipping + customs ascending
+            sorted_offs = sorted(
+                offs,
+                key=lambda o: (
+                    float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 1e9),
+                    -float(o.get("topsis_score") or 0.0),
+                ),
+            )
+            cp = cp_by_id.get(cid) or {}
+            name = str(cp.get("display_name") or "").strip()
+            if not name:
+                name = str(sorted_offs[0].get("title") or "Модель")[:42] if cid != "_other" else "Інші пропозиції"
+            photo = str(cp.get("primary_image_url") or "").strip()
+            if not photo.startswith("http"):
+                for o in sorted_offs:
+                    img = str(o.get("image_url") or "").strip()
+                    if img.startswith("http"):
+                        photo = img
+                        break
+            prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in sorted_offs]
+            groups.append(
+                {
+                    "canonical_id": cid,
+                    "display_name": name,
+                    "photo_url": photo,
+                    "offers": sorted_offs,
+                    "min_uah": min((p for p in prices if p > 0), default=0.0),
+                    "median_uah": cls._calc_median(prices),
+                }
+            )
+
+        # Sort model charts: most offers first, then cheapest min landed price
+        groups.sort(key=lambda g: (-len(g["offers"]), g["min_uah"] or 1e9))
+        return groups
+
+    @classmethod
+    def format_model_chart_html(
+        cls,
+        model_group: dict[str, Any],
+        *,
+        max_offers: int = 10,
+        chart_index: int = 0,
+        total_charts: int = 0,
+    ) -> str:
+        name = str(model_group.get("display_name") or "Модель")
+        offs = model_group.get("offers") or []
+        med = float(model_group.get("median_uah") or 0.0)
+        counter = f" ({chart_index}/{total_charts})" if total_charts > 1 and chart_index > 0 else ""
+
+        lines = [f"📊 <b>{_esc(name)}</b>{counter} — Топ-{min(max_offers, len(offs))} з доставкою"]
+        if med > 0:
+            lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(offs)}")
+        lines.append("")
+
+        for idx, off in enumerate(offs[:max_offers], start=1):
+            lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
+
+        return "\n".join(lines)
+
+    @classmethod
+    def format_task_results_html(cls, bundle: dict[str, Any], max_offers: int = 10) -> str:
         task = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task.get("task_id") or "")
         query = str(task.get("raw_query") or tid)
         ranked = bundle.get("ranked_offers") or []
-        cps = bundle.get("canonical_products") or []
+        groups = cls._group_offers_by_model(bundle)
 
         lines = [f"🛍 <b>{_esc(query)}</b>"]
-
-        if cps:
-            cp_names = [
-                f"{_esc(cp.get('display_name'))} (від {_fmt_uah(cp['min_landed_uah'])})"
-                if cp.get("min_landed_uah")
-                else _esc(cp.get("display_name"))
-                for cp in cps[:4]
-            ]
-            lines.append("🏷 <b>Моделі:</b> " + " · ".join(cp_names))
 
         if not ranked:
             lines.append("\nПоки немає знайдених пропозицій. Натисніть «🔄 Оновити ціни» нижче.")
             return "\n".join(lines)
 
-        lines.append("")
-        for idx, off in enumerate(ranked[:max_offers], start=1):
-            lc = off.get("landed_cost") or {}
-            cond = off.get("condition") or {}
-            landed = round(float(lc.get("realistic_landed_uah") or 0.0))
-            ch_raw = str(off.get("channel") or "").lower()
-            ch_label = CHANNEL_LABELS.get(ch_raw, ch_raw.upper() or "Магазин")
-            title = str(off.get("title") or "Товар")[:72]
-            url = str(off.get("url") or "")
-            raw_p = float(off.get("price_raw") or 0.0)
-            cur = str(off.get("currency") or "UAH").upper()
+        if len(groups) == 1:
+            g = groups[0]
+            med = float(g.get("median_uah") or 0.0)
+            if med > 0:
+                lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(g['offers'])}")
+            lines.append("")
+            for idx, off in enumerate(g["offers"][:max_offers], start=1):
+                lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
+            return "\n".join(lines)
 
-            meta_bits: list[str] = [ch_label]
-            if cur != "UAH" and raw_p > 0:
-                meta_bits.append(f"{raw_p:.2f} {cur}")
-            cond_code = str(cond.get("code") or "")
-            cond_label = CONDITION_LABELS.get(cond_code, "")
-            if cond_label:
-                meta_bits.append(cond_label)
-            sold = int(off.get("orders_or_reviews") or 0)
-            rating = off.get("seller_rating")
-            if sold > 0:
-                meta_bits.append(f"{sold} прод.")
-            if rating:
-                meta_bits.append(f"{rating}★")
-
-            prefix = MEDALS.get(idx, f"{idx}. ")
-            link_part = f'<a href="{_esc(url)}">{_esc(title)}</a>' if url.startswith("http") else _esc(title)
-            desc = str(off.get("tradeoff_summary_uk") or lc.get("notes_uk") or "").strip()
-            desc_line = f"\n   <i>{_esc(desc[:120])}</i>" if desc else ""
-            lines.append(
-                f"{prefix}<b>{_fmt_uah(landed)}</b> — {link_part}\n"
-                f"   {_esc(' · '.join(meta_bits))}{desc_line}"
-            )
-
+        lines.append(f"📊 Знайдено <b>{len(groups)}</b> різних моделей (кожна — в окремому чарті нижче):\n")
+        for idx, g in enumerate(groups[:10], start=1):
+            min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
+            med_s = f" (медіана {_fmt_uah(g['median_uah'])})" if g["median_uah"] > 0 else ""
+            lines.append(f"{idx}. <b>{_esc(g['display_name'])}</b> — від <b>{min_s}</b>{med_s} · {len(g['offers'])} шт.")
         return "\n".join(lines)
 
     @staticmethod
-    def _build_task_card_buttons(bundle: dict[str, Any]) -> dict[str, Any]:
+    def _build_model_chart_buttons(tid: str, model_group: dict[str, Any]) -> dict[str, Any]:
+        rows: list[list[dict[str, str]]] = []
+        offs = model_group.get("offers") or []
+        if offs:
+            top_oid = str(offs[0].get("offer_id") or "")
+            if top_oid and len(top_oid) <= 48:
+                rows.append(
+                    [
+                        {"text": "✅ Купив (#1)", "callback_data": f"dec:APPROVE:{top_oid}"},
+                        {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
+                    ]
+                )
+        rows.append(
+            [
+                {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
+                {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
+            ]
+        )
+        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
+        return {"inline_keyboard": rows}
+
+    @classmethod
+    def _build_task_card_buttons(cls, bundle: dict[str, Any]) -> dict[str, Any]:
         tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
         rows: list[list[dict[str, str]]] = []
-        ranked = bundle.get("ranked_offers") or []
-        if ranked:
-            top_oid = str(ranked[0].get("offer_id") or "")
+        groups = cls._group_offers_by_model(bundle)
+        if len(groups) > 1:
+            for g in groups[:8]:
+                cid = str(g.get("canonical_id") or "")
+                if cid and cid != "_other" and len(f"model:{tid}:{cid}") <= 64:
+                    label = f"📊 {g['display_name'][:28]} · від {_fmt_uah(g['min_uah'])}"
+                    rows.append([{"text": label[:60], "callback_data": f"model:{tid}:{cid}"}])
+        elif groups:
+            top_oid = str(groups[0]["offers"][0].get("offer_id") or "")
             if top_oid and len(top_oid) <= 48:
                 rows.append(
                     [
@@ -469,13 +610,24 @@ class TelegramRelayDaemon:
         )
         return {"inline_keyboard": rows}
 
-    async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 8) -> None:
-        photo_url, model_label = self._pick_bundle_hero_photo(bundle)
-        task = bundle.get("task") or {}
-        query = str(task.get("raw_query") or model_label or "Товар")
-        body_html = self.format_task_results_html(bundle, max_offers=max_offers)
-        inline_kb = self._build_task_card_buttons(bundle)
-
+    async def send_model_chart(
+        self,
+        chat_id: int,
+        tid: str,
+        model_group: dict[str, Any],
+        *,
+        max_offers: int = 10,
+        chart_index: int = 0,
+        total_charts: int = 0,
+    ) -> None:
+        photo_url = str(model_group.get("photo_url") or "")
+        body_html = self.format_model_chart_html(
+            model_group,
+            max_offers=max_offers,
+            chart_index=chart_index,
+            total_charts=total_charts,
+        )
+        inline_kb = self._build_model_chart_buttons(tid, model_group)
         if photo_url:
             if len(body_html) <= 950:
                 ok = await self.send_photo(
@@ -484,10 +636,48 @@ class TelegramRelayDaemon:
                 if ok:
                     return
             else:
-                cap = f"🖼 <b>{_esc(model_label or query)}</b>"
+                cap = f"🖼 <b>{_esc(model_group.get('display_name') or 'Модель')}</b>"
                 await self.send_photo(chat_id, photo_url, caption=cap, parse_mode="HTML")
-
         await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
+
+    async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 10) -> None:
+        tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
+        groups = self._group_offers_by_model(bundle)
+
+        if len(groups) <= 1:
+            photo_url, model_label = self._pick_bundle_hero_photo(bundle)
+            task = bundle.get("task") or {}
+            query = str(task.get("raw_query") or model_label or "Товар")
+            body_html = self.format_task_results_html(bundle, max_offers=max_offers)
+            inline_kb = self._build_task_card_buttons(bundle)
+            if photo_url:
+                if len(body_html) <= 950:
+                    ok = await self.send_photo(
+                        chat_id, photo_url, caption=body_html, parse_mode="HTML", reply_markup=inline_kb
+                    )
+                    if ok:
+                        return
+                else:
+                    cap = f"🖼 <b>{_esc(model_label or query)}</b>"
+                    await self.send_photo(chat_id, photo_url, caption=cap, parse_mode="HTML")
+            await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
+            return
+
+        # Multiple distinct models -> send summary + separate Top-10 chart per model (with its own photo!)
+        summary_html = self.format_task_results_html(bundle, max_offers=max_offers)
+        summary_kb = self._build_task_card_buttons(bundle)
+        await self.send_message(chat_id, summary_html, parse_mode="HTML", reply_markup=summary_kb)
+
+        charts_to_send = groups[:6]
+        for idx, g in enumerate(charts_to_send, start=1):
+            await self.send_model_chart(
+                chat_id,
+                tid,
+                g,
+                max_offers=max_offers,
+                chart_index=idx,
+                total_charts=len(charts_to_send),
+            )
 
     async def send_tasks_menu(self, chat_id: int) -> None:
         manifest = self._load_tasks_manifest()
@@ -644,7 +834,7 @@ class TelegramRelayDaemon:
                 bundles = await ingest_relay_file(latest_json, db_path=self.db_path)
                 self._last_run_summary = f"✅ Оновлено ціни для {len(bundles)} товар(ів) о {now_str}"
                 for b in bundles[:6]:
-                    await self.send_task_card(chat_id, b, max_offers=6)
+                    await self.send_task_card(chat_id, b, max_offers=10)
             else:
                 self._last_run_summary = f"✅ Пошук цін завершено о {now_str}"
                 await self.send_message(chat_id, self._last_run_summary, reply_markup=MAIN_MENU_KEYBOARD)
@@ -701,12 +891,27 @@ class TelegramRelayDaemon:
                 await self.send_message(chat_id, reply, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
+        if data.startswith("model:"):
+            parts = data.split(":", 2)
+            await self.answer_callback(callback_id)
+            if len(parts) == 3:
+                _, tid, cid = parts
+                bundle = self._get_bundle_from_db(tid)
+                if bundle is not None:
+                    groups = self._group_offers_by_model(bundle)
+                    matched = [g for g in groups if str(g.get("canonical_id") or "") == cid]
+                    if matched:
+                        await self.send_model_chart(chat_id, tid, matched[0], max_offers=10)
+                        return
+            await self.send_message(chat_id, "😕 Цю модель не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
         if data.startswith("show:"):
             tid = data.split(":", 1)[1]
             await self.answer_callback(callback_id)
             bundle = self._get_bundle_from_db(tid)
             if bundle is not None:
-                await self.send_task_card(chat_id, bundle, max_offers=8)
+                await self.send_task_card(chat_id, bundle, max_offers=10)
             else:
                 task_obj = self._get_task_from_manifest(tid)
                 header = self._format_task_settings_html(task_obj) if task_obj else f"🛍 <b>{_esc(self._find_task_label(tid))}</b>"

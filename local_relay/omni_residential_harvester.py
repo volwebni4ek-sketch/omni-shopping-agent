@@ -1533,13 +1533,42 @@ def parse_aliexpress_html(
             selling_points = item.get("sellingPoints") or []
             is_choice = False
             free_shipping = False
+            shipping_val = 0.0
             for sp in selling_points:
                 if isinstance(sp, dict):
-                    tt = str(sp.get("tagContent", {}).get("tagText") or sp.get("text") or "").lower()
+                    raw_tt = str(sp.get("tagContent", {}).get("tagText") or sp.get("text") or "")
+                    tt = raw_tt.lower()
                     if "choice" in tt:
                         is_choice = True
-                    if "free shipping" in tt or "free delivery" in tt:
+                    if "free shipping" in tt or "free delivery" in tt or "безкоштовн" in tt:
                         free_shipping = True
+                    elif any(k in tt for k in ("shipping", "delivery", "доставк", "економ", "freight")):
+                        m_sh = re.search(r"(?:us\s*\$|\$|€|eur|usd)?\s*(\d+(?:[.,]\d{1,2})?)", raw_tt, re.IGNORECASE)
+                        if m_sh:
+                            try:
+                                shipping_val = max(shipping_val, float(m_sh.group(1).replace(",", ".")))
+                            except ValueError:
+                                pass
+
+            if shipping_val <= 0.0 and not free_shipping:
+                for k_ship in ("logistics", "shipping", "freight"):
+                    sh_obj = item.get(k_ship)
+                    if isinstance(sh_obj, dict):
+                        sh_txt = str(sh_obj.get("formattedPrice") or sh_obj.get("shippingFee") or sh_obj.get("text") or "")
+                    elif isinstance(sh_obj, (str, int, float)):
+                        sh_txt = str(sh_obj)
+                    else:
+                        sh_txt = ""
+                    if sh_txt:
+                        if "free" in sh_txt.lower() or "безкоштовн" in sh_txt.lower():
+                            free_shipping = True
+                        else:
+                            m_sh = re.search(r"(\d+(?:[.,]\d{1,2})?)", sh_txt)
+                            if m_sh:
+                                try:
+                                    shipping_val = max(shipping_val, float(m_sh.group(1).replace(",", ".")))
+                                except ValueError:
+                                    pass
 
             if is_choice and "choice" not in store_name.lower():
                 store_name = f"{store_name} (Choice)"
@@ -1573,7 +1602,7 @@ def parse_aliexpress_html(
                     "image_url": img_url,
                     "price_raw": price_val,
                     "currency": item_cur,
-                    "shipping_raw": 0.0,
+                    "shipping_raw": round(shipping_val, 2),
                     "raw_price_snippet": snippet,
                     "raw_condition": "New",
                     "in_stock": True,
@@ -1614,7 +1643,21 @@ def parse_aliexpress_html(
             if shown_price is None or shown_price <= 0:
                 continue
 
-            specs: dict[str, Any] = {"free_shipping": "free shipping" in raw_card_text.lower()}
+            low_card = raw_card_text.lower()
+            is_free_ship = any(k in low_card for k in ("free shipping", "free delivery", "безкоштовна доставка"))
+            shipping_val = 0.0
+            if not is_free_ship:
+                m_ship = re.search(
+                    r"(?:\+\s*)?(?:shipping|delivery|доставка|економ)\s*:?\s*(?:us\s*\$|\$|€|eur|usd)\s*(\d+(?:[.,]\d{1,2})?)",
+                    raw_card_text,
+                    re.IGNORECASE,
+                )
+                if m_ship:
+                    try:
+                        shipping_val = float(m_ship.group(1).replace(",", "."))
+                    except ValueError:
+                        shipping_val = 0.0
+            specs: dict[str, Any] = {"free_shipping": is_free_ship}
             m_welcome = re.search(
                 r"New\s+shoppers\s*(?:save|-)\s*(?:US\s*\$|\$)\s*(\d+(?:[.,]\d{1,2})?)",
                 raw_card_text,
@@ -1677,7 +1720,7 @@ def parse_aliexpress_html(
                     "image_url": img_url,
                     "price_raw": price_val,
                     "currency": currency,
-                    "shipping_raw": 0.0,
+                    "shipping_raw": round(shipping_val, 2),
                     "raw_price_snippet": raw_price_snippet,
                     "raw_condition": "New",
                     "in_stock": True,
