@@ -76,12 +76,43 @@ class TelegramRelayDaemon:
         self.run_ingest = run_ingest
         self.transport = transport
 
-        self._offset: int = 0
+        self._offset_file = self.db_path.parent / "tg_offset.txt"
+        self._offset: int = self._load_offset()
         self._active_proc: Optional[subprocess.Popen[str]] = None
         self._harvest_task: Optional[asyncio.Task[None]] = None
         self._last_run_summary: str = "Ще не запускався"
         self._restart_requested: bool = False
         self._awaiting_add_chats: set[int] = set()
+
+    def _load_offset(self) -> int:
+        try:
+            if self._offset_file.exists():
+                val = int(self._offset_file.read_text(encoding="utf-8").strip())
+                return max(0, val)
+        except Exception:
+            pass
+        return 0
+
+    def _save_offset(self) -> None:
+        try:
+            self._offset_file.parent.mkdir(parents=True, exist_ok=True)
+            self._offset_file.write_text(str(self._offset), encoding="utf-8")
+        except Exception:
+            pass
+
+    async def _ack_offset(self) -> None:
+        """Confirm current offset to Telegram servers so updates are never replayed after restart."""
+        if not self.bot_token or self._offset <= 0:
+            return
+        self._save_offset()
+        try:
+            async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
+                await client.get(
+                    f"{self.api_base}/getUpdates",
+                    params={"offset": self._offset, "timeout": 0},
+                )
+        except Exception:
+            pass
 
     @property
     def api_base(self) -> str:
@@ -653,10 +684,12 @@ class TelegramRelayDaemon:
 
         updates = data.get("result") or []
         processed = 0
-        for upd in updates:
-            uid = int(upd.get("update_id") or 0)
-            self._offset = max(self._offset, uid + 1)
+        if updates:
+            max_uid = max(int(u.get("update_id") or 0) for u in updates)
+            self._offset = max(self._offset, max_uid + 1)
+            self._save_offset()
 
+        for upd in updates:
             cb = upd.get("callback_query")
             if isinstance(cb, dict):
                 cb_id = str(cb.get("id") or "")
@@ -675,6 +708,8 @@ class TelegramRelayDaemon:
                 if reply:
                     await self.send_message(int(chat_id), reply, reply_markup=MAIN_MENU_KEYBOARD)
                 processed += 1
+                if self._restart_requested:
+                    break
         return processed
 
     async def run_forever(self) -> int:
@@ -682,6 +717,7 @@ class TelegramRelayDaemon:
             try:
                 await self.poll_once()
                 if self._restart_requested:
+                    await self._ack_offset()
                     return RESTART_EXIT_CODE
             except asyncio.CancelledError:
                 return 0
