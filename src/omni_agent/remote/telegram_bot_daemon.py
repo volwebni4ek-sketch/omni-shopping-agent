@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 import httpx
 
-from omni_agent.remote.task_refiner import refine_task_from_instructions
+from omni_agent.remote.task_refiner import compile_new_task_from_prompt, refine_task_from_instructions
 
 RESTART_EXIT_CODE = 42
 
@@ -343,6 +343,10 @@ class TelegramRelayDaemon:
         excludes = [str(e) for e in (task.get("exclude_keywords") or []) if str(e).strip()]
 
         lines = [f"🛍 <b>{_esc(raw_q)}</b>"]
+        if task.get("target_device_id"):
+            lines.append(f"📱 <b>Пристрій:</b> <code>{_esc(task['target_device_id'])}</code>")
+        if task.get("max_budget_uah"):
+            lines.append(f"💰 <b>Бюджет:</b> до <b>{_fmt_uah(task['max_budget_uah'])}</b>")
         if mpns:
             lines.append(f"🏷 <b>Моделі:</b> {_esc(', '.join(mpns[:8]))}")
         if channels:
@@ -350,7 +354,9 @@ class TelegramRelayDaemon:
         if sq:
             lines.append("🔎 <b>Запити:</b> " + _esc(" · ".join(sq[:5])))
         if excludes:
-            lines.append(f"🚫 <b>Виключити:</b> {_esc(', '.join(excludes[:6]))}")
+            lines.append(f"🚫 <b>Виключити:</b> {_esc(', '.join(excludes[:8]))}")
+        if task.get("next_tier_benefit_uk"):
+            lines.append(f"\n💡 <b>Наступна сходинка бюджету:</b> <i>{_esc(task['next_tier_benefit_uk'])}</i>")
         return "\n".join(lines)
 
     def _get_bundle_from_db(self, task_id: str) -> Optional[dict[str, Any]]:
@@ -918,6 +924,22 @@ class TelegramRelayDaemon:
         self._save_tasks_manifest(manifest)
         return new_task
 
+    async def _add_task_smart(self, raw_query: str) -> dict[str, Any]:
+        manifest = self._load_tasks_manifest()
+        slug = re.sub(r"[^a-zA-Z0-9]+", "_", raw_query.lower()).strip("_")[:24] or "item"
+        short_h = hashlib.sha1(raw_query.encode("utf-8")).hexdigest()[:6]
+        task_id = f"TG-{slug.upper()}-{short_h.upper()}"
+        devices_path = str(self.tasks_path.parent / "my_devices.json")
+        compiled, _mode = await compile_new_task_from_prompt(
+            raw_query,
+            task_id=task_id,
+            devices_path=devices_path,
+        )
+        tasks = manifest.setdefault("tasks", [])
+        tasks.append(compiled)
+        self._save_tasks_manifest(manifest)
+        return compiled
+
     async def _run_harvest_background(self, chat_id: int, filter_task_id: Optional[str] = None) -> None:
         self._stop_requested = False
         try:
@@ -1032,7 +1054,8 @@ class TelegramRelayDaemon:
             await self.answer_callback(callback_id)
             await self.send_message(
                 chat_id,
-                "✍️ Напишіть назву товару, який шукаємо (наприклад: <b>UNI-T UT210E</b> або <b>Монітор LG 43 4K</b>):",
+                "✍️ Напишіть товар, вимоги, заборони та бюджет в одному повідомленні:\n\n"
+                "<i>Приклад: «Захисне скло Google Pixel 10 Pro, до 1500 грн, без XL, без камери, без чохлів»</i>",
                 parse_mode="HTML",
                 reply_markup=MAIN_MENU_KEYBOARD,
             )
@@ -1043,8 +1066,14 @@ class TelegramRelayDaemon:
             if not pending:
                 await self.answer_callback(callback_id, "Напишіть назву товару ще раз")
                 return
-            added = self._add_task(pending)
+            added = await self._add_task_smart(pending)
             await self.answer_callback(callback_id, "✅ Додано! Шукаю ціни…")
+            await self.send_message(
+                chat_id,
+                f"✅ <b>Скомпільовано задачу:</b>\n\n{self._format_task_settings_html(added)}",
+                parse_mode="HTML",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
             reply = await self.handle_command(chat_id, f"/harvest {added['task_id']}")
             if reply:
                 await self.send_message(chat_id, reply, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)
@@ -1331,20 +1360,21 @@ class TelegramRelayDaemon:
             )
             return ""
 
-        # If user tapped "➕ Додати товар" and now sent plain product name
+        # If user tapped "➕ Додати товар" and now sent product + requirements/exclusions/budget
         if chat_id in self._awaiting_add_chats and not clean.startswith("/"):
             self._awaiting_add_chats.discard(chat_id)
-            added = self._add_task(clean)
+            added = await self._add_task_smart(clean)
             await self.send_message(
                 chat_id,
-                f"✅ Додано до списку:\n<b>{_esc(added['raw_query'])}</b>\n\nЗнайти найкращі ціни просто зараз?",
+                f"✅ <b>Додано до списку:</b>\n\n{self._format_task_settings_html(added)}\n\nЗнайти найкращі ціни просто зараз?",
                 parse_mode="HTML",
                 reply_markup={
                     "inline_keyboard": [
                         [
                             {"text": "🔍 Знайти ціни зараз", "callback_data": f"harvest:{added['task_id'][:50]}"},
-                            {"text": "🛍 Мої товари", "callback_data": "tasks"},
-                        ]
+                            {"text": "✏️ Підправити", "callback_data": f"refine:{added['task_id'][:50]}"},
+                        ],
+                        [{"text": "🛍 Мої товари", "callback_data": "tasks"}],
                     ]
                 },
             )
@@ -1361,7 +1391,7 @@ class TelegramRelayDaemon:
                 "Ось що я вмію (просто тисніть кнопки нижче 👇):\n"
                 "• <b>🛍 Мої товари</b> — список ваших товарів, фото та найкращі ціни\n"
                 "• <b>🔍 Оновити всі ціни</b> — перевірити свіжі ціни по всіх магазинах\n"
-                "• <b>➕ Додати товар</b> — додати новий товар (або просто напишіть його назву в чат)\n"
+                "• <b>➕ Додати товар</b> — додати товар із вимогами, заборонами й бюджетом\n"
                 "• <b>📊 Стан</b> — перевірити, чи все працює на домашньому ПК\n"
                 "• <b>⚙️ Оновити бота</b> — завантажити найсвіжішу версію",
                 parse_mode="HTML",
@@ -1373,7 +1403,8 @@ class TelegramRelayDaemon:
             self._awaiting_add_chats.add(chat_id)
             await self.send_message(
                 chat_id,
-                "✍️ Напишіть назву товару, який шукаємо (наприклад: <b>UNI-T UT210E</b> або <b>Монітор LG 43 4K</b>):",
+                "✍️ Напишіть товар, вимоги, заборони та бюджет в одному повідомленні:\n\n"
+                "<i>Приклад: «Захисне скло Google Pixel 10 Pro, до 1500 грн, без XL, без камери, без чохлів»</i>",
                 parse_mode="HTML",
                 reply_markup=MAIN_MENU_KEYBOARD,
             )
@@ -1405,18 +1436,19 @@ class TelegramRelayDaemon:
         if cmd == "/add":
             if not arg:
                 self._awaiting_add_chats.add(chat_id)
-                return "✍️ Напишіть назву товару, який шукаємо (наприклад: UNI-T UT210E):"
-            added = self._add_task(arg)
+                return "✍️ Напишіть товар, вимоги, заборони та бюджет (наприклад: Захисне скло Pixel 10 Pro, до 1500 грн, без XL):"
+            added = await self._add_task_smart(arg)
             await self.send_message(
                 chat_id,
-                f"✅ Додано до списку:\n<b>{_esc(added['raw_query'])}</b>\n\nЗнайти найкращі ціни просто зараз?",
+                f"✅ <b>Додано до списку:</b>\n\n{self._format_task_settings_html(added)}\n\nЗнайти найкращі ціни просто зараз?",
                 parse_mode="HTML",
                 reply_markup={
                     "inline_keyboard": [
                         [
                             {"text": "🔍 Знайти ціни зараз", "callback_data": f"harvest:{added['task_id'][:50]}"},
-                            {"text": "🛍 Мої товари", "callback_data": "tasks"},
-                        ]
+                            {"text": "✏️ Підправити", "callback_data": f"refine:{added['task_id'][:50]}"},
+                        ],
+                        [{"text": "🛍 Мої товари", "callback_data": "tasks"}],
                     ]
                 },
             )
@@ -1554,10 +1586,32 @@ class TelegramRelayDaemon:
         return processed
 
     async def run_forever(self) -> int:
+        update_flag = self.db_path.parent / "tg_just_updated.flag"
+        if update_flag.exists():
+            try:
+                update_flag.unlink()
+            except Exception:
+                pass
+            for cid in sorted(self.allowed_chat_ids):
+                try:
+                    await self.send_message(
+                        cid,
+                        "✅ <b>Бот оновлено і готовий до роботи!</b> Меню оновлено автоматично 👇",
+                        parse_mode="HTML",
+                        reply_markup=MAIN_MENU_KEYBOARD,
+                    )
+                except Exception:
+                    pass
+
         while True:
             try:
                 await self.poll_once()
                 if self._restart_requested:
+                    try:
+                        update_flag.parent.mkdir(parents=True, exist_ok=True)
+                        update_flag.write_text("1", encoding="utf-8")
+                    except Exception:
+                        pass
                     await self._ack_offset()
                     return RESTART_EXIT_CODE
             except asyncio.CancelledError:

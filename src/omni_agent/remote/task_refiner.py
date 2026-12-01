@@ -217,7 +217,10 @@ async def _refine_with_gemini(
         "- search_queries: масив 3-6 точних пошукових запитів (англійською для міжнародних моделей)\n"
         "- channel_queries: об'єкт, напр. {\"aliexpress\": [...], \"prom\": [...]} з оптимальними запитами під кожен канал\n"
         "- channels: масив каналів зі списку [\"aliexpress\", \"prom\", \"rozetka\", \"hotline\", \"olx\", \"amazon_de\", \"idealo_de\", \"ceneo_pl\"]\n"
-        "- exclude_keywords: масив слів/моделей, які треба виключити\n"
+        "- exclude_keywords: масив слів/моделей, які треба виключити (для аксесуарів обов'язково виключи самі смартфони/пристрої та чужі варіанти як XL!)\n"
+        "- max_budget_uah: число (максимальний бюджет у грн, якщо вказано або логічно для категорії)\n"
+        "- target_price_uah: число (цільова хороша ціна у грн)\n"
+        "- next_tier_benefit_uk: 1-2 коротких речення українською: який реальний практичний бенефіт дає наступна сходинка бюджету вище (що кращого можна отримати, якщо додати трохи грошей)\n"
     )
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
     payload = {
@@ -268,5 +271,175 @@ async def _refine_with_gemini(
         if clean_cq:
             updated["channel_queries"] = clean_cq
     if isinstance(parsed.get("exclude_keywords"), list):
-        updated["exclude_keywords"] = [str(x).strip() for x in parsed["exclude_keywords"] if str(x).strip()][:15]
+        updated["exclude_keywords"] = [str(x).strip() for x in parsed["exclude_keywords"] if str(x).strip()][:20]
+    for k_num in ("max_budget_uah", "target_price_uah"):
+        val = parsed.get(k_num)
+        if isinstance(val, (int, float)) and val > 0:
+            updated[k_num] = round(float(val), 2)
+    if parsed.get("next_tier_benefit_uk"):
+        updated["next_tier_benefit_uk"] = str(parsed["next_tier_benefit_uk"]).strip()[:320]
     return updated
+
+
+_ACCESSORY_KEYWORDS = (
+    "скло",
+    "стекло",
+    "плівк",
+    "пленк",
+    "чохол",
+    "чехол",
+    "кабель",
+    "ремінець",
+    "ремешок",
+    "накладка",
+    "бампер",
+    "screen protector",
+    "tempered glass",
+)
+
+
+def _extract_budget_uah(text: str) -> tuple[float | None, float | None]:
+    """Extract (target_uah, max_uah) from Ukrainian/English budget hints like 'до 1500 грн' or '70-150$'."""
+    low = text.lower()
+    # Range in USD/EUR: e.g. 70-150$ or 70-150 баксів
+    m_usd_rng = re.search(r"(\d{2,5})\s*[-–]\s*(\d{2,5})\s*(?:\$|usd|бакс\w*|дол\w*)", low)
+    if m_usd_rng:
+        lo, hi = float(m_usd_rng.group(1)), float(m_usd_rng.group(2))
+        return round(((lo + hi) / 2.0) * 42.5, 0), round(hi * 43.0, 0)
+    # Single max in USD: e.g. до 100$ / бюджет 120 баксів
+    m_usd = re.search(r"(?:до|бюджет|max|<=?)\s*\$?\s*(\d{2,5})\s*(?:\$|usd|бакс\w*|дол\w*)", low)
+    if m_usd:
+        hi = float(m_usd.group(1))
+        return round(hi * 0.75 * 42.5, 0), round(hi * 43.0, 0)
+    # Range in UAH: e.g. 500-1500 грн
+    m_uah_rng = re.search(r"(\d{2,6})\s*[-–]\s*(\d{2,6})\s*(?:грн|₴|uah)", low)
+    if m_uah_rng:
+        lo, hi = float(m_uah_rng.group(1)), float(m_uah_rng.group(2))
+        return round((lo + hi) / 2.0, 0), round(hi, 0)
+    # Single max in UAH: e.g. до 1500 грн / бюджет 2000 ₴
+    m_uah = re.search(r"(?:до|бюджет|max|<=?)\s*(\d{2,6})\s*(?:грн|₴|uah)", low)
+    if m_uah:
+        hi = float(m_uah.group(1))
+        return round(hi * 0.7, 0), round(hi, 0)
+    return None, None
+
+
+def _match_owned_device(text: str, devices_path: str = "local_relay/my_devices.json") -> dict[str, Any] | None:
+    from pathlib import Path
+
+    p = Path(devices_path)
+    if not p.exists():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        low = text.lower()
+        for dev in data.get("devices") or []:
+            candidates = [str(dev.get("model") or ""), f"{dev.get('brand', '')} {dev.get('model', '')}".strip()]
+            candidates.extend(str(a) for a in (dev.get("compatible_aliases") or []))
+            for alias in candidates:
+                a_clean = alias.strip().lower()
+                if len(a_clean) >= 4 and a_clean in low:
+                    return dev
+    except Exception:
+        pass
+    return None
+
+
+def _clean_marketplace_query(raw_text: str) -> str:
+    """Strip conversational requirement/budget/exclusion tails so marketplaces get crisp 3-7 word queries."""
+    cleaned = re.split(
+        r",?\s+(?:щоб\b|чтобы\b|бюджет\b|до\s+\d+|без\b|крім\b|виключити\b|не\s+треба\b)",
+        raw_text.strip(),
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.;:-")
+    return cleaned[:90] or raw_text.strip()[:90]
+
+
+async def compile_new_task_from_prompt(
+    raw_text: str,
+    *,
+    task_id: str,
+    devices_path: str = "local_relay/my_devices.json",
+    use_llm: bool = True,
+) -> tuple[dict[str, Any], str]:
+    """
+    Compiles a user's free-text product request (with requirements, exclusions, and budget)
+    into a clean, guarded marketplace task with device auto-linking, accessory trap protection,
+    and optional Gemini next-tier budget benefit advice.
+    """
+    clean_text = (raw_text or "").strip()
+    short_q = _clean_marketplace_query(clean_text)
+    explicit_channels = _extract_channels(clean_text)
+    brand_models, mpns = _extract_models_and_mpns(clean_text)
+    excludes = _extract_excludes(clean_text)
+    target_uah, max_uah = _extract_budget_uah(clean_text)
+
+    # Auto-link personal device from my_devices.json
+    matched_dev = _match_owned_device(clean_text, devices_path=devices_path)
+    target_device_id: str | None = None
+    if matched_dev:
+        target_device_id = str(matched_dev.get("device_id") or "")
+        for ex in matched_dev.get("must_exclude") or []:
+            if str(ex).strip() and str(ex).strip().lower() not in {e.lower() for e in excludes}:
+                excludes.append(str(ex).strip())
+
+    # Accessory-vs-main-device trap guard (prevents screen glass / case queries from returning smartphones!)
+    low_all = clean_text.lower()
+    is_accessory = any(k in low_all for k in _ACCESSORY_KEYWORDS)
+    if is_accessory:
+        for trap in ("смартфон", "телефон", "128GB", "256GB", "512GB"):
+            if trap.lower() not in {e.lower() for e in excludes}:
+                excludes.append(trap)
+        if any(k in low_all for k in ("скло", "стекло", "screen protector", "tempered glass")):
+            for cam_trap in ("на камеру", "для камери", "camera lens", "Optik", "чохол", "case"):
+                if cam_trap.lower() not in {e.lower() for e in excludes}:
+                    excludes.append(cam_trap)
+        if max_uah is None:
+            max_uah = 2200.0
+            target_uah = 800.0
+
+    channels = explicit_channels or ["aliexpress", "prom", "rozetka", "amazon_de"]
+    search_queries = [short_q]
+    if brand_models:
+        for bm in brand_models[:4]:
+            if bm.lower() not in short_q.lower():
+                search_queries.append(bm)
+
+    base_task: dict[str, Any] = {
+        "task_id": task_id,
+        "raw_query": clean_text[:180],
+        "canonical_mpns": mpns[:8],
+        "queries_i18n": {"uk": short_q, "en": short_q},
+        "search_queries": search_queries,
+        "exclude_keywords": excludes[:20],
+        "category": "general",
+        "allowed_conditions": ["brand_new", "open_box"],
+        "estimated_weight_kg": 0.2 if is_accessory else 1.0,
+        "customs_mode": "standard_150eur",
+        "channels": channels,
+    }
+    if target_device_id:
+        base_task["target_device_id"] = target_device_id
+    if max_uah is not None:
+        base_task["max_budget_uah"] = max_uah
+    if target_uah is not None:
+        base_task["target_price_uah"] = target_uah
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if use_llm and api_key:
+        try:
+            llm_task = await _refine_with_gemini(base_task, clean_text, api_key)
+            if llm_task is not None:
+                # Preserve hard device/accessory excludes even after LLM compilation
+                merged_ex = list(dict.fromkeys((llm_task.get("exclude_keywords") or []) + excludes))
+                llm_task["exclude_keywords"] = merged_ex[:22]
+                if target_device_id and not llm_task.get("target_device_id"):
+                    llm_task["target_device_id"] = target_device_id
+                return llm_task, "gemini"
+        except Exception:
+            pass
+
+    return base_task, "deterministic"
+
