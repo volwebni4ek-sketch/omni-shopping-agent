@@ -2446,9 +2446,23 @@ def run_task_harvest(
         for ch in channels
     }
 
+    import threading
+
+    _ch_locks = {"aliexpress": threading.Lock(), "amazon_de": threading.Lock()}
+    _ch_last_ts: dict[str, float] = {}
+
     def _run_job(job: tuple[str, str]) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
         ch, q = job
         fn = CHANNEL_HARVESTERS[ch]
+        lock = _ch_locks.get(ch)
+        if lock is not None:
+            with lock:
+                elapsed = time.time() - _ch_last_ts.get(ch, 0.0)
+                if _ch_last_ts.get(ch, 0.0) > 0.0 and elapsed < 2.5:
+                    time.sleep(2.5 - elapsed)
+                offs, mls = fn(task, q, use_chrome, chrome_path, timeout)
+                _ch_last_ts[ch] = time.time()
+                return ch, offs, mls
         offs, mls = fn(task, q, use_chrome, chrome_path, timeout)
         return ch, offs, mls
 

@@ -157,6 +157,7 @@ class TelegramRelayDaemon:
         self._awaiting_add_chats: set[int] = set()
         self._awaiting_refine_chats: dict[int, str] = {}
         self._awaiting_report_chats: dict[int, str] = {}
+        self._awaiting_manual_buy_chats: dict[int, str] = {}
         self._pending_quick_add: dict[int, str] = {}
 
     def _load_offset(self) -> int:
@@ -571,6 +572,21 @@ class TelegramRelayDaemon:
             min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
             med_s = f" · медіана {_fmt_uah(g['median_uah'])}" if g["median_uah"] > 0 else ""
             lines.append(f"{idx}. <b>{_esc(g['display_name'])}</b> — від <b>{min_s}</b>{med_s} ({len(g['offers'])} шт.)")
+
+        # Show clickable direct links for channels that returned 0 offers (e.g., AliExpress rate-limit)
+        present_chs = {ch for ch, _ in ch_counts}
+        manual_links = bundle.get("manual_links") or []
+        seen_ml_ch: set[str] = set()
+        ml_bits: list[str] = []
+        for ml in manual_links:
+            mch = str(ml.get("channel") or "").lower()
+            murl = str(ml.get("direct_search_url") or "")
+            if mch and mch not in present_chs and mch not in seen_ml_ch and murl.startswith("http"):
+                seen_ml_ch.add(mch)
+                ml_label = CHANNEL_LABELS.get(mch, mch.upper())
+                ml_bits.append(f'<a href="{_esc(murl)}">{_esc(ml_label)}</a>')
+        if ml_bits:
+            lines.append("\n🔗 <b>Відкрити напряму (антибот/ліміт):</b> " + " · ".join(ml_bits))
         return "\n".join(lines)
 
     @staticmethod
@@ -728,17 +744,22 @@ class TelegramRelayDaemon:
                 )
         rows.append(
             [
-                {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
+                {"text": "🛒 Відмітити покупку", "callback_data": f"pickbuy_all:{tid[:34]}:all"},
                 {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
             ]
         )
         rows.append(
             [
+                {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
                 {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
+            ]
+        )
+        rows.append(
+            [
+                {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
             ]
         )
-        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
 
     async def send_model_profile(
@@ -828,12 +849,22 @@ class TelegramRelayDaemon:
                 lines.append(self._format_offer_line_html(idx, off, median_uah=med))
 
         rows = self._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}", active_channel=ch_clean)
+        if sorted_offs:
+            top_oid = str(sorted_offs[0].get("offer_id") or "")
+            if top_oid and len(top_oid) <= 48:
+                rows.append(
+                    [
+                        {"text": "✅ Купив (#1)", "callback_data": f"dec:APPROVE:{top_oid}"},
+                        {"text": "🛒 Інший (#2–#10)", "callback_data": f"pickbuy_all:{tid[:34]}:{ch_clean[:10]}"},
+                    ]
+                )
         rows.append(
             [
+                {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
                 {"text": "⬅️ До всіх моделей", "callback_data": f"show:{tid[:52]}"},
-                {"text": "🛍 Мої товари", "callback_data": "tasks"},
             ]
         )
+        rows.append([{"text": "🛍 Мої товари", "callback_data": "tasks"}])
         await self.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
 
     async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 10) -> None:
@@ -1253,6 +1284,59 @@ class TelegramRelayDaemon:
                 await self.answer_callback(callback_id, "Вже видалено")
             return
 
+        if data.startswith("pickbuy_all:"):
+            parts = data.split(":", 2)
+            await self.answer_callback(callback_id)
+            if len(parts) == 3:
+                _, tid, ch = parts
+                bundle = self._get_bundle_from_db(tid)
+                ranked = (bundle or {}).get("ranked_offers") or []
+                ch_clean = (ch or "all").strip().lower()
+                filtered = ranked if ch_clean == "all" else [o for o in ranked if str(o.get("channel") or "").lower() == ch_clean]
+                sorted_offs = sorted(
+                    filtered,
+                    key=lambda o: float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 1e9),
+                )
+                btn_rows: list[list[dict[str, str]]] = []
+                buf: list[dict[str, str]] = []
+                for r_idx, off in enumerate(sorted_offs[:10], start=1):
+                    oid = str(off.get("offer_id") or "")
+                    if oid and len(oid) <= 48:
+                        buf.append({"text": f"#{r_idx}", "callback_data": f"dec:APPROVE:{oid}"})
+                        if len(buf) == 5:
+                            btn_rows.append(buf)
+                            buf = []
+                if buf:
+                    btn_rows.append(buf)
+                btn_rows.append([{"text": "✍️ Вписати покупку вручну", "callback_data": f"manualbuy:{tid[:46]}"}])
+                btn_rows.append([{"text": "⬅️ Назад", "callback_data": f"show:{tid[:52]}"}])
+                await self.send_message(
+                    chat_id,
+                    "🛒 <b>Який лот ви купили?</b>\nОберіть номер із чарту або впишіть покупку вручну (якщо брали напряму в додатку AliExpress / магазині) 👇",
+                    parse_mode="HTML",
+                    reply_markup={"inline_keyboard": btn_rows},
+                )
+                return
+            await self.send_message(chat_id, "😕 Товар не знайдено.", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("manualbuy:"):
+            tid = data.split(":", 1)[1]
+            self._awaiting_add_chats.discard(chat_id)
+            self._awaiting_refine_chats.pop(chat_id, None)
+            self._awaiting_report_chats.pop(chat_id, None)
+            self._awaiting_manual_buy_chats[chat_id] = tid
+            label = self._find_task_label(tid)
+            await self.answer_callback(callback_id)
+            await self.send_message(
+                chat_id,
+                f"✍️ <b>Записати покупку вручну</b>\n📦 {_esc(label[:90])}\n\n"
+                "Напишіть модель, магазин і ціну (наприклад: <i>«Vgate vLinker BM+, AliExpress, $22»</i>):",
+                parse_mode="HTML",
+                reply_markup={"inline_keyboard": [[{"text": "❌ Скасувати", "callback_data": "tasks"}]]},
+            )
+            return
+
         if data.startswith("pickbuy:"):
             parts = data.split(":", 3)
             await self.answer_callback(callback_id)
@@ -1277,10 +1361,11 @@ class TelegramRelayDaemon:
                                     buf = []
                         if buf:
                             btn_rows.append(buf)
+                        btn_rows.append([{"text": "✍️ Вписати покупку вручну", "callback_data": f"manualbuy:{tid[:46]}"}])
                         btn_rows.append([{"text": "⬅️ Назад до чарту", "callback_data": f"mchart:{tid[:36]}:{idx}:{ch_clean[:10]}"}])
                         await self.send_message(
                             chat_id,
-                            "🛒 <b>Який номер із чарту ви купили?</b>\nНатисніть номер — я збережу покупку в історію та статистику назавжди 👇",
+                            "🛒 <b>Який номер із чарту ви купили?</b>\nНатисніть номер або впишіть вручну — я збережу в статистику назавжди 👇",
                             parse_mode="HTML",
                             reply_markup={"inline_keyboard": btn_rows},
                         )
@@ -1426,6 +1511,36 @@ class TelegramRelayDaemon:
             clean = mapped
             self._awaiting_refine_chats.pop(chat_id, None)
             self._awaiting_report_chats.pop(chat_id, None)
+            self._awaiting_manual_buy_chats.pop(chat_id, None)
+
+        # If user tapped "✍️ Вписати покупку вручну" and sent purchase details
+        if chat_id in self._awaiting_manual_buy_chats and not clean.startswith("/"):
+            tid = self._awaiting_manual_buy_chats.pop(chat_id)
+            manual_oid = f"manual_{hashlib.sha1(f'{tid}|{clean}'.encode('utf-8')).hexdigest()[:10]}"
+            self._record_purchase_log(
+                manual_oid,
+                {
+                    "task_id": tid,
+                    "title": clean,
+                    "channel": "manual",
+                },
+            )
+            await self.send_message(
+                chat_id,
+                f"🎉 <b>Покупку записано в статистику!</b>\n"
+                f"📦 {_esc(clean[:140])}\n\n"
+                "Збережено в <code>purchase_log.json</code>. Можете сміливо видалити товар зі списку пошуку.",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {"text": "🗑 Видалити задачу зі списку", "callback_data": f"delete:{tid[:50]}"},
+                            {"text": "🛍 Мої товари", "callback_data": "tasks"},
+                        ]
+                    ]
+                },
+            )
+            return ""
 
         # If user tapped "🐛 Репорт / Ревʼю" and sent problem description
         if chat_id in self._awaiting_report_chats and not clean.startswith("/"):
