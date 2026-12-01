@@ -241,7 +241,8 @@ async def test_telegram_daemon_button_navigation_photo_and_decision_callback(tmp
 
     store = SQLiteStore(db_path)
     cps = bundle["canonical_products"]
-    cps[0]["primary_image_url"] = "https://content.rozetka.com.ua/goods/images/big/lg43.jpg"
+    for cp in cps:
+        cp["primary_image_url"] = "https://content.rozetka.com.ua/goods/images/big/lg43.jpg"
     store.upsert_canonical_products(task.task_id, cps)
     store.close()
 
@@ -278,15 +279,26 @@ async def test_telegram_daemon_button_navigation_photo_and_decision_callback(tmp
     kb = sent_messages[0]["reply_markup"]["inline_keyboard"]
     assert kb[0][0]["callback_data"] == f"show:{task.task_id[:52]}"
 
-    # 2. Tap inline task button -> receives model hero photo + clickable links + decision buttons
+    # 2. Tap inline task button -> receives ONE overview message (no multi-card spam)
     await daemon.handle_callback(12345, "cb1", f"show:{task.task_id}")
+    assert len(sent_messages) == 2
+    overview_kb = sent_messages[1]["reply_markup"]["inline_keyboard"]
+    flat_cbs = [btn["callback_data"] for row in overview_kb for btn in row]
+    mview_cb = next(cb for cb in flat_cbs if cb.startswith("mview:"))
+    assert any(cb.startswith("chart_all:") for cb in flat_cbs)
+
+    # 2b. Tap model button -> receives model hero photo + specs card
+    await daemon.handle_callback(12345, "cb1b", mview_cb)
     assert len(sent_photos) == 1
     assert sent_photos[0]["photo"] == "https://content.rozetka.com.ua/goods/images/big/lg43.jpg"
-    combined_html = sent_photos[0].get("caption", "") + "\n" + "\n".join(m.get("text", "") for m in sent_messages[1:])
-    assert "<a href=" in combined_html
-    assert "₴" in combined_html
 
-    # 3. Tap "✅ Куплено (#1)" decision button -> persists APPROVE in SQLite
+    # 2c. Tap combined Top-10 chart -> receives clickable links & landed UAH prices
+    await daemon.handle_callback(12345, "cb1c", f"chart_all:{task.task_id}:all")
+    chart_html = sent_messages[-1]["text"]
+    assert "<a href=" in chart_html
+    assert "₴" in chart_html
+
+    # 3. Tap "✅ Купив (#1)" decision button -> persists APPROVE in SQLite
     top_oid = bundle["ranked_offers"][0]["offer_id"]
     await daemon.handle_callback(12345, "cb2", f"dec:APPROVE:{top_oid}")
     store = SQLiteStore(db_path)

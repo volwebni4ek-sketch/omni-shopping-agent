@@ -537,6 +537,13 @@ class TelegramRelayDaemon:
             lines.append("\nПоки немає знайдених пропозицій. Натисніть «🔄 Оновити ціни» нижче.")
             return "\n".join(lines)
 
+        ch_counts = cls._channel_counts(ranked)
+        if ch_counts:
+            ch_str = " · ".join(
+                f"{CHANNEL_LABELS.get(ch, ch.upper())} ({cnt})" for ch, cnt in ch_counts
+            )
+            lines.append(f"🏪 <b>Канали:</b> {_esc(ch_str)}")
+
         if len(groups) == 1:
             g = groups[0]
             med = float(g.get("median_uah") or 0.0)
@@ -547,17 +554,97 @@ class TelegramRelayDaemon:
                 lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
             return "\n".join(lines)
 
-        lines.append(f"📊 Знайдено <b>{len(groups)}</b> різних моделей (кожна — в окремому чарті нижче):\n")
-        for idx, g in enumerate(groups[:10], start=1):
+        lines.append(f"📊 Знайдено <b>{len(groups)}</b> моделей ({len(ranked)} пропозицій).\nОберіть модель або чарт кнопками нижче 👇\n")
+        for idx, g in enumerate(groups[:12], start=1):
             min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
-            med_s = f" (медіана {_fmt_uah(g['median_uah'])})" if g["median_uah"] > 0 else ""
-            lines.append(f"{idx}. <b>{_esc(g['display_name'])}</b> — від <b>{min_s}</b>{med_s} · {len(g['offers'])} шт.")
+            med_s = f" · медіана {_fmt_uah(g['median_uah'])}" if g["median_uah"] > 0 else ""
+            lines.append(f"{idx}. <b>{_esc(g['display_name'])}</b> — від <b>{min_s}</b>{med_s} ({len(g['offers'])} шт.)")
         return "\n".join(lines)
 
     @staticmethod
-    def _build_model_chart_buttons(tid: str, model_group: dict[str, Any]) -> dict[str, Any]:
+    def _channel_counts(offers: list[dict[str, Any]]) -> list[tuple[str, int]]:
+        counts: dict[str, int] = {}
+        for off in offers:
+            ch = str(off.get("channel") or "").strip().lower()
+            if ch:
+                counts[ch] = counts.get(ch, 0) + 1
+        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+
+    @classmethod
+    def _build_channel_filter_rows(
+        cls,
+        offers: list[dict[str, Any]],
+        cb_prefix: str,
+        active_channel: str = "",
+    ) -> list[list[dict[str, str]]]:
+        ch_counts = cls._channel_counts(offers)
         rows: list[list[dict[str, str]]] = []
+        if not ch_counts:
+            return rows
+        all_label = f"{'✓ ' if active_channel == 'all' else ''}🏆 Топ-10 (усі канали · {len(offers)})"
+        rows.append([{"text": all_label[:60], "callback_data": f"{cb_prefix}:all"}])
+        if len(ch_counts) > 1 or active_channel != "all":
+            buf: list[dict[str, str]] = []
+            for ch, cnt in ch_counts[:6]:
+                ch_name = CHANNEL_LABELS.get(ch, ch.upper())
+                mark = "✓ " if active_channel == ch else ""
+                buf.append({"text": f"{mark}{ch_name} ({cnt})"[:30], "callback_data": f"{cb_prefix}:{ch}"})
+                if len(buf) == 2:
+                    rows.append(buf)
+                    buf = []
+            if buf:
+                rows.append(buf)
+        return rows
+
+    @classmethod
+    def format_model_profile_html(cls, model_group: dict[str, Any]) -> str:
+        name = str(model_group.get("display_name") or "Модель")
         offs = model_group.get("offers") or []
+        min_p = float(model_group.get("min_uah") or 0.0)
+        med_p = float(model_group.get("median_uah") or 0.0)
+        prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in offs]
+        max_p = max((p for p in prices if p > 0), default=0.0)
+
+        lines = [f"🏷 <b>{_esc(name)}</b>"]
+        if min_p > 0:
+            price_line = f"💰 <b>Ціни з доставкою:</b> від <b>{_fmt_uah(min_p)}</b>"
+            if med_p > 0:
+                price_line += f" · медіана <b>{_fmt_uah(med_p)}</b>"
+            if max_p > min_p:
+                price_line += f" · до {_fmt_uah(max_p)}"
+            lines.append(price_line)
+
+        ch_counts = cls._channel_counts(offs)
+        if ch_counts:
+            ch_str = " · ".join(f"{CHANNEL_LABELS.get(ch, ch.upper())} ({cnt})" for ch, cnt in ch_counts)
+            lines.append(f"🏪 <b>Де знайдено ({len(offs)} проп.):</b> {_esc(ch_str)}")
+
+        # Aggregate human-readable specs / description from best offers
+        top = offs[0] if offs else {}
+        specs = top.get("specs") or {}
+        spec_bits: list[str] = []
+        skip_keys = {"free_shipping", "is_choice", "shipping_estimated", "estimated_shipping_raw", "dual_route_comparison", "welcome_price_usd", "welcome_discount_usd", "est_existing_price_usd", "is_welcome_deal_detected"}
+        for k, v in specs.items():
+            if k in skip_keys or v in (None, "", False):
+                continue
+            if isinstance(v, (str, int, float)):
+                spec_bits.append(f"{k}: {v}")
+        if spec_bits:
+            lines.append(f"⚙️ <b>Характеристики:</b> {_esc(' · '.join(spec_bits[:6]))}")
+
+        summary = str(top.get("tradeoff_summary_uk") or (top.get("landed_cost") or {}).get("notes_uk") or "").strip()
+        if summary:
+            lines.append(f"📝 <b>Опис:</b> <i>{_esc(summary[:220])}</i>")
+        elif top.get("title"):
+            lines.append(f"📝 <b>Топ-лот:</b> {_esc(str(top['title'])[:140])}")
+
+        lines.append("\nОберіть чарт цін нижче 👇")
+        return "\n".join(lines)
+
+    @classmethod
+    def _build_model_profile_buttons(cls, tid: str, model_idx: int, model_group: dict[str, Any]) -> dict[str, Any]:
+        offs = model_group.get("offers") or []
+        rows = cls._build_channel_filter_rows(offs, f"mchart:{tid[:36]}:{model_idx}")
         if offs:
             top_oid = str(offs[0].get("offer_id") or "")
             if top_oid and len(top_oid) <= 48:
@@ -569,25 +656,55 @@ class TelegramRelayDaemon:
                 )
         rows.append(
             [
-                {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
-                {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
+                {"text": "⬅️ До всіх моделей", "callback_data": f"show:{tid[:52]}"},
+                {"text": "🛍 Мої товари", "callback_data": "tasks"},
             ]
         )
-        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
+        return {"inline_keyboard": rows}
+
+    @classmethod
+    def _build_model_chart_buttons(
+        cls,
+        tid: str,
+        model_idx: int,
+        model_group: dict[str, Any],
+        active_channel: str = "all",
+    ) -> dict[str, Any]:
+        offs = model_group.get("offers") or []
+        rows = cls._build_channel_filter_rows(offs, f"mchart:{tid[:36]}:{model_idx}", active_channel=active_channel)
+        rows.append([{"text": "🖼 Фото і характеристики", "callback_data": f"mview:{tid[:42]}:{model_idx}"}])
+        filtered = offs if active_channel == "all" else [o for o in offs if str(o.get("channel") or "").lower() == active_channel]
+        if filtered:
+            top_oid = str(filtered[0].get("offer_id") or "")
+            if top_oid and len(top_oid) <= 48:
+                rows.append(
+                    [
+                        {"text": "✅ Купив (#1)", "callback_data": f"dec:APPROVE:{top_oid}"},
+                        {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
+                    ]
+                )
+        rows.append(
+            [
+                {"text": "⬅️ До всіх моделей", "callback_data": f"show:{tid[:52]}"},
+                {"text": "🛍 Мої товари", "callback_data": "tasks"},
+            ]
+        )
         return {"inline_keyboard": rows}
 
     @classmethod
     def _build_task_card_buttons(cls, bundle: dict[str, Any]) -> dict[str, Any]:
         tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
-        rows: list[list[dict[str, str]]] = []
+        ranked = bundle.get("ranked_offers") or []
         groups = cls._group_offers_by_model(bundle)
+        rows: list[list[dict[str, str]]] = []
+
         if len(groups) > 1:
-            for g in groups[:8]:
-                cid = str(g.get("canonical_id") or "")
-                if cid and cid != "_other" and len(f"model:{tid}:{cid}") <= 64:
-                    label = f"📊 {g['display_name'][:28]} · від {_fmt_uah(g['min_uah'])}"
-                    rows.append([{"text": label[:60], "callback_data": f"model:{tid}:{cid}"}])
+            for idx, g in enumerate(groups[:10]):
+                label = f"🏷 {g['display_name'][:26]} · від {_fmt_uah(g['min_uah'])} ({len(g['offers'])})"
+                rows.append([{"text": label[:60], "callback_data": f"mview:{tid[:42]}:{idx}"}])
+            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}"))
         elif groups:
+            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}"))
             top_oid = str(groups[0]["offers"][0].get("offer_id") or "")
             if top_oid and len(top_oid) <= 48:
                 rows.append(
@@ -610,46 +727,111 @@ class TelegramRelayDaemon:
         )
         return {"inline_keyboard": rows}
 
+    async def send_model_profile(
+        self,
+        chat_id: int,
+        tid: str,
+        model_idx: int,
+        model_group: dict[str, Any],
+    ) -> None:
+        photo_url = str(model_group.get("photo_url") or "")
+        body_html = self.format_model_profile_html(model_group)
+        inline_kb = self._build_model_profile_buttons(tid, model_idx, model_group)
+        if photo_url and len(body_html) <= 950:
+            ok = await self.send_photo(
+                chat_id, photo_url, caption=body_html, parse_mode="HTML", reply_markup=inline_kb
+            )
+            if ok:
+                return
+        elif photo_url:
+            await self.send_photo(chat_id, photo_url, caption=f"🖼 <b>{_esc(model_group.get('display_name') or 'Модель')}</b>", parse_mode="HTML")
+        await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
+
     async def send_model_chart(
         self,
         chat_id: int,
         tid: str,
+        model_idx: int,
         model_group: dict[str, Any],
         *,
+        channel: str = "all",
         max_offers: int = 10,
-        chart_index: int = 0,
-        total_charts: int = 0,
     ) -> None:
-        photo_url = str(model_group.get("photo_url") or "")
-        body_html = self.format_model_chart_html(
-            model_group,
-            max_offers=max_offers,
-            chart_index=chart_index,
-            total_charts=total_charts,
+        all_offs = model_group.get("offers") or []
+        ch_clean = (channel or "all").strip().lower()
+        offs = all_offs if ch_clean == "all" else [o for o in all_offs if str(o.get("channel") or "").lower() == ch_clean]
+        prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in offs]
+        med = self._calc_median(prices)
+        ch_title = "усі канали" if ch_clean == "all" else CHANNEL_LABELS.get(ch_clean, ch_clean.upper())
+        name = str(model_group.get("display_name") or "Модель")
+
+        lines = [f"📊 <b>{_esc(name)}</b> ({_esc(ch_title)}) — Топ-{min(max_offers, len(offs))}"]
+        if med > 0:
+            lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(offs)}")
+        lines.append("")
+        if not offs:
+            lines.append("ℹ️ У цьому каналі немає пропозицій для даної моделі.")
+        else:
+            for idx, off in enumerate(offs[:max_offers], start=1):
+                lines.append(self._format_offer_line_html(idx, off, median_uah=med))
+
+        inline_kb = self._build_model_chart_buttons(tid, model_idx, model_group, active_channel=ch_clean)
+        await self.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup=inline_kb)
+
+    async def send_all_models_chart(
+        self,
+        chat_id: int,
+        bundle: dict[str, Any],
+        *,
+        channel: str = "all",
+        max_offers: int = 10,
+    ) -> None:
+        tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
+        task = bundle.get("task") or {}
+        query = str(task.get("raw_query") or tid)
+        ranked = bundle.get("ranked_offers") or []
+        ch_clean = (channel or "all").strip().lower()
+        filtered = ranked if ch_clean == "all" else [o for o in ranked if str(o.get("channel") or "").lower() == ch_clean]
+        sorted_offs = sorted(
+            filtered,
+            key=lambda o: (
+                float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 1e9),
+                -float(o.get("topsis_score") or 0.0),
+            ),
         )
-        inline_kb = self._build_model_chart_buttons(tid, model_group)
-        if photo_url:
-            if len(body_html) <= 950:
-                ok = await self.send_photo(
-                    chat_id, photo_url, caption=body_html, parse_mode="HTML", reply_markup=inline_kb
-                )
-                if ok:
-                    return
-            else:
-                cap = f"🖼 <b>{_esc(model_group.get('display_name') or 'Модель')}</b>"
-                await self.send_photo(chat_id, photo_url, caption=cap, parse_mode="HTML")
-        await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
+        prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in sorted_offs]
+        med = self._calc_median(prices)
+        ch_title = "усі канали" if ch_clean == "all" else CHANNEL_LABELS.get(ch_clean, ch_clean.upper())
+
+        lines = [f"🏆 <b>{_esc(query[:65])}</b>\n📊 Топ-{min(max_offers, len(sorted_offs))} ({_esc(ch_title)}) з доставкою"]
+        if med > 0:
+            lines.append(f"📈 Загальна медіана: <b>{_fmt_uah(med)}</b> · Усього: {len(sorted_offs)} проп.")
+        lines.append("")
+        if not sorted_offs:
+            lines.append("ℹ️ У цьому каналі поки немає пропозицій.")
+        else:
+            for idx, off in enumerate(sorted_offs[:max_offers], start=1):
+                lines.append(self._format_offer_line_html(idx, off, median_uah=med))
+
+        rows = self._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}", active_channel=ch_clean)
+        rows.append(
+            [
+                {"text": "⬅️ До всіх моделей", "callback_data": f"show:{tid[:52]}"},
+                {"text": "🛍 Мої товари", "callback_data": "tasks"},
+            ]
+        )
+        await self.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
 
     async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 10) -> None:
-        tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
+        """Send ONE clean overview message (no multi-message spam); user drills down on demand via buttons."""
         groups = self._group_offers_by_model(bundle)
+        body_html = self.format_task_results_html(bundle, max_offers=max_offers)
+        inline_kb = self._build_task_card_buttons(bundle)
 
         if len(groups) <= 1:
             photo_url, model_label = self._pick_bundle_hero_photo(bundle)
             task = bundle.get("task") or {}
             query = str(task.get("raw_query") or model_label or "Товар")
-            body_html = self.format_task_results_html(bundle, max_offers=max_offers)
-            inline_kb = self._build_task_card_buttons(bundle)
             if photo_url:
                 if len(body_html) <= 950:
                     ok = await self.send_photo(
@@ -660,24 +842,8 @@ class TelegramRelayDaemon:
                 else:
                     cap = f"🖼 <b>{_esc(model_label or query)}</b>"
                     await self.send_photo(chat_id, photo_url, caption=cap, parse_mode="HTML")
-            await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
-            return
 
-        # Multiple distinct models -> send summary + separate Top-10 chart per model (with its own photo!)
-        summary_html = self.format_task_results_html(bundle, max_offers=max_offers)
-        summary_kb = self._build_task_card_buttons(bundle)
-        await self.send_message(chat_id, summary_html, parse_mode="HTML", reply_markup=summary_kb)
-
-        charts_to_send = groups[:6]
-        for idx, g in enumerate(charts_to_send, start=1):
-            await self.send_model_chart(
-                chat_id,
-                tid,
-                g,
-                max_offers=max_offers,
-                chart_index=idx,
-                total_charts=len(charts_to_send),
-            )
+        await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
 
     async def send_tasks_menu(self, chat_id: int) -> None:
         manifest = self._load_tasks_manifest()
@@ -891,19 +1057,46 @@ class TelegramRelayDaemon:
                 await self.send_message(chat_id, reply, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
-        if data.startswith("model:"):
+        if data.startswith("mview:"):
             parts = data.split(":", 2)
             await self.answer_callback(callback_id)
-            if len(parts) == 3:
-                _, tid, cid = parts
+            if len(parts) == 3 and parts[2].isdigit():
+                _, tid, idx_str = parts
+                idx = int(idx_str)
                 bundle = self._get_bundle_from_db(tid)
                 if bundle is not None:
                     groups = self._group_offers_by_model(bundle)
-                    matched = [g for g in groups if str(g.get("canonical_id") or "") == cid]
-                    if matched:
-                        await self.send_model_chart(chat_id, tid, matched[0], max_offers=10)
+                    if 0 <= idx < len(groups):
+                        await self.send_model_profile(chat_id, tid, idx, groups[idx])
                         return
             await self.send_message(chat_id, "😕 Цю модель не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("mchart:"):
+            parts = data.split(":", 3)
+            await self.answer_callback(callback_id)
+            if len(parts) == 4 and parts[2].isdigit():
+                _, tid, idx_str, ch = parts
+                idx = int(idx_str)
+                bundle = self._get_bundle_from_db(tid)
+                if bundle is not None:
+                    groups = self._group_offers_by_model(bundle)
+                    if 0 <= idx < len(groups):
+                        await self.send_model_chart(chat_id, tid, idx, groups[idx], channel=ch, max_offers=10)
+                        return
+            await self.send_message(chat_id, "😕 Чарт не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("chart_all:"):
+            parts = data.split(":", 2)
+            await self.answer_callback(callback_id)
+            if len(parts) == 3:
+                _, tid, ch = parts
+                bundle = self._get_bundle_from_db(tid)
+                if bundle is not None:
+                    await self.send_all_models_chart(chat_id, bundle, channel=ch, max_offers=10)
+                    return
+            await self.send_message(chat_id, "😕 Дані не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
         if data.startswith("show:"):
