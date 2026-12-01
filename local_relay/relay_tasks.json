@@ -143,42 +143,80 @@
     },
     {
       "task_id": "TASK-SPOTW-009",
-      "raw_query": "Точкова зварка від мережі 220В (без акумулятора): SUNKKO 737G / 737G+ / 709AD / 788H, GLITTER 801D / 801H",
-      "canonical_mpns": ["737G", "737G+", "709AD", "709AD+", "788H", "801D", "801H"],
+      "raw_query": "Точкова зварка 220В без АКБ ($70-$150): Glitter 801A/801B/801D, AWithZ UF20B, SUNKKO 737G/737G+/788H/787A+/737DH/709A",
+      "canonical_mpns": [
+        "801A",
+        "801A+",
+        "801B",
+        "801D",
+        "UF20B",
+        "737G",
+        "737G+",
+        "788H",
+        "787A+",
+        "737DH",
+        "709A"
+      ],
       "queries_i18n": {
-        "uk": "Точкова зварка 220V SUNKKO 737G GLITTER 801D",
-        "en": "SUNKKO 737G 220V spot welder GLITTER 801D"
+        "uk": "Точкова зварка 220V SUNKKO 737G GLITTER 801A 801B 801D UF20B",
+        "en": "220V spot welder SUNKKO 737G GLITTER 801A 801B 801D AWithZ UF20B"
       },
       "search_queries": [
+        "Glitter 801A spot welder",
+        "Glitter 801B spot welder",
+        "Glitter 801D spot welder",
+        "AWithZ UF20B capacitor spot welder",
         "SUNKKO 737G 220V spot welder",
         "SUNKKO 737G+ 220V spot welder",
-        "SUNKKO 709AD 220V spot welder",
-        "GLITTER 801D spot welder 220V",
-        "GLITTER 801H spot welder 220V",
-        "SUNKKO 788H 220V spot welder"
+        "SUNKKO 788H 220V spot welder",
+        "SUNKKO 787A+ 220V spot welder",
+        "SUNKKO 737DH 220V spot welder",
+        "SUNKKO 709A 220V spot welder"
       ],
       "channel_queries": {
         "aliexpress": [
+          "Glitter 801A spot welder 220V",
+          "Glitter 801B spot welder 220V",
+          "Glitter 801D spot welder 220V",
+          "AWithZ UF20B farad capacitor spot welder",
           "SUNKKO 737G 220V spot welder",
           "SUNKKO 737G+ 220V spot welder",
-          "SUNKKO 709AD 220V spot welder",
-          "GLITTER 801D spot welder",
-          "GLITTER 801H spot welder"
+          "SUNKKO 788H 220V spot welder",
+          "SUNKKO 787A+ 220V spot welder",
+          "SUNKKO 737DH 220V spot welder",
+          "SUNKKO 709A 220V spot welder"
         ],
         "prom": [
-          "точкова зварка SUNKKO 737G 220V",
-          "точкова зварка SUNKKO 709AD 220V",
-          "точкова зварка GLITTER 801D",
-          "точкова зварка GLITTER 801H",
-          "точкова зварка від мережі 220V 18650"
+          "точкова зварка Glitter 801A",
+          "точкова зварка Glitter 801B",
+          "точкова зварка Glitter 801D",
+          "точкова зварка AWithZ UF20B",
+          "точкова зварка SUNKKO 737G",
+          "точкова зварка SUNKKO 737G+",
+          "точкова зварка SUNKKO 788H",
+          "точкова зварка SUNKKO 787A",
+          "точкова зварка SUNKKO 709A",
+          "конденсаторна точкова зварка 220V 18650"
         ]
       },
-      "exclude_keywords": ["FNIRSI", "SWM-10", "AWithZ", "P20B", "акумуляторна", "портативна міні"],
+      "exclude_keywords": [
+        "FNIRSI",
+        "SWM-10",
+        "портативна міні",
+        "акумуляторна",
+        "ручка для зварювання",
+        "електроди",
+        "нікелева стрічка",
+        "плата керування",
+        "circuit board",
+        "welding pen only",
+        "welding pins"
+      ],
       "category": "general",
       "allowed_conditions": ["brand_new", "open_box"],
-      "max_budget_uah": 16000.0,
-      "target_price_uah": 7500.0,
-      "estimated_weight_kg": 4.5,
+      "max_budget_uah": 6800.0,
+      "target_price_uah": 4500.0,
+      "estimated_weight_kg": 3.2,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
