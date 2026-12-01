@@ -167,10 +167,10 @@ async def test_telegram_daemon_auth_tasks_add_and_polling(tmp_path: Path) -> Non
     assert "заборонено" in unauth.lower()
 
     await daemon.handle_command(12345, "/add UNI-T UT210E")
-    assert any("Додано задачу" in m.get("text", "") for m in sent_messages)
+    assert any("Додано до списку" in m.get("text", "") for m in sent_messages)
 
     status_reply = await daemon.handle_command(12345, "/status")
-    assert "Задач у маніфесті: 2" in status_reply
+    assert "Товарів у списку: 2" in status_reply
 
     # Polling test
     sent_messages.clear()
@@ -180,7 +180,7 @@ async def test_telegram_daemon_auth_tasks_add_and_polling(tmp_path: Path) -> Non
     assert sent_messages[0]["chat_id"] == 99999
     assert "заборонено" in sent_messages[0]["text"].lower()
     assert sent_messages[1]["chat_id"] == 12345
-    assert "T1" in sent_messages[1]["text"]
+    assert "Test 1" in sent_messages[1]["text"]
     assert "inline_keyboard" in (sent_messages[1].get("reply_markup") or {})
 
 
@@ -293,3 +293,57 @@ async def test_telegram_daemon_button_navigation_photo_and_decision_callback(tmp
     decs = store.get_human_decisions([top_oid])
     store.close()
     assert decs[top_oid]["decision"] == "APPROVE"
+
+
+@pytest.mark.asyncio
+async def test_telegram_daemon_friendly_errors_quick_add_and_delete(tmp_path: Path) -> None:
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(
+        json.dumps({"manifest_version": "1.0", "tasks": [{"task_id": "T-DEL", "raw_query": "Bosch GSR 12V-30"}]}),
+        encoding="utf-8",
+    )
+    bad_script = tmp_path / "fail_harvester.py"
+    bad_script.write_text(
+        "import sys\nprint('[relay] ERROR: No tasks found in manifest.', file=sys.stderr)\nsys.exit(1)\n",
+        encoding="utf-8",
+    )
+
+    sent_messages: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/sendMessage"):
+            sent_messages.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"ok": True})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        harvester_script=bad_script,
+        output_dir=tmp_path / "out",
+        db_path=tmp_path / "hub.db",
+        use_chrome=False,
+        run_ingest=False,
+        transport=httpx.MockTransport(handler),
+    )
+
+    # 1. Failing harvester (exit code 1) -> friendly Ukrainian message + retry button
+    await daemon._run_harvest_background(12345)
+    assert len(sent_messages) == 1
+    assert "немає товарів" in sent_messages[0]["text"].lower()
+    assert "inline_keyboard" in (sent_messages[0].get("reply_markup") or {})
+
+    # 2. Plain text message -> offers one-tap quick add
+    sent_messages.clear()
+    await daemon.handle_command(12345, "DeWalt DCD791")
+    assert len(sent_messages) == 1
+    assert "DeWalt DCD791" in sent_messages[0]["text"]
+    assert sent_messages[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "quick_add"
+
+    # 3. Delete item callback removes from manifest
+    sent_messages.clear()
+    await daemon.handle_callback(12345, "cb-del", "delete:T-DEL")
+    assert any("Видалено" in m.get("text", "") for m in sent_messages)
+    remaining = json.loads(tasks_file.read_text(encoding="utf-8"))["tasks"]
+    assert remaining == []
+
