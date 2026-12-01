@@ -198,6 +198,9 @@ def extract_model_codes(title: str) -> list[str]:
         # Reject pure unit/spec tokens (both raw and stripped)
         if UNIT_OR_SPEC_TOKEN_RE.match(cleaned) or UNIT_OR_SPEC_TOKEN_RE.match(alnum):
             return
+        # Reject pack-count tokens (2-PACK, 3PACK, 2PCS) and slash-joined phone fragments (PRO/18, MAX/18)
+        if re.match(r"^\d+[\-]?(?:PACK|PCS|PC|SET|ШТ)$", cleaned) or "/" in cleaned:
+            return
         # Reject tokens that look like measurements with slash/dash e.g. 100-240V or 2048Wh/2400W
         parts = re.split(r"[\-/]", cleaned)
         if all(p.isdigit() or UNIT_OR_SPEC_TOKEN_RE.match(p) for p in parts if p):

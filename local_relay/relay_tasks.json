@@ -51,11 +51,14 @@
           "захисне скло UAG Pixel 10 Pro"
         ],
         "aliexpress": [
-          "Spigen Glas.tR EZ Fit Pixel 10 Pro",
-          "Ringke Easy Slide Pixel 10 Pro",
-          "UltraGlass Pixel 10 Pro tempered glass",
-          "amFilm Pixel 10 Pro tempered glass",
-          "Whitestone Dome Pixel 10 Pro"
+          "Nillkin Pixel 10 Pro tempered glass",
+          "SmartDevil Pixel 10 Pro tempered glass",
+          "Ibywind Pixel 10 Pro tempered glass",
+          "WSKEN Pixel 10 Pro tempered glass",
+          "IMBZBK Pixel 10 Pro tempered glass",
+          "Nillkin Pixel 9 Pro tempered glass",
+          "SmartDevil Pixel 9 Pro tempered glass",
+          "Spigen Pixel 10 Pro tempered glass"
         ],
         "amazon_de": [
           "Spigen Glas.tR EZ Fit Pixel 10 Pro",
@@ -70,6 +73,8 @@
         "Pro XL",
         "10 Pro XL",
         "9 Pro XL",
+        "Fold",
+        "Pro Fold",
         "6.8",
         "10a",
         "9a",
@@ -77,6 +82,7 @@
         "на камеру",
         "для камери",
         "camera lens",
+        "camera protector",
         "чохол",
         "чехол",
         "case",
@@ -86,6 +92,7 @@
         "256GB",
         "512GB",
         "Privacy",
+        "Sichtschutz",
         "Антишпіон",
         "Антишпион",
         "гідрогел",
@@ -97,6 +104,9 @@
       "category": "general",
       "allowed_conditions": ["brand_new"],
       "min_budget_uah": 500.0,
+      "min_budget_by_channel": {
+        "aliexpress": 220.0
+      },
       "max_budget_uah": 2400.0,
       "target_price_uah": 950.0,
       "estimated_weight_kg": 0.15,

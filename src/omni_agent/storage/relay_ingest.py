@@ -86,6 +86,7 @@ class RelayTaskBundle(BaseModel):
         default_factory=lambda: ["brand_new", "open_box"]
     )
     min_budget_uah: Optional[float] = None
+    min_budget_by_channel: dict[str, float] = Field(default_factory=dict)
     max_budget_uah: Optional[float] = None
     target_price_uah: Optional[float] = None
     urgency_days: int = 14
@@ -363,18 +364,37 @@ def relay_manual_link_to_model(
     return built
 
 
-def _load_device_excludes(device_id: str, registry_path: str | Path = "local_relay/my_devices.json") -> list[str]:
+def _load_device_rules(
+    device_id: str,
+    registry_path: str | Path = "local_relay/my_devices.json",
+) -> tuple[list[str], list[str]]:
+    """Return (compatible_aliases, must_exclude) for a device from my_devices.json."""
     p = Path(registry_path)
     if not p.exists():
-        return []
+        return [], []
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
         for dev in data.get("devices") or []:
             if str(dev.get("device_id") or "") == device_id:
-                return [str(x).strip() for x in (dev.get("must_exclude") or []) if str(x).strip()]
+                aliases = [str(x).strip() for x in (dev.get("compatible_aliases") or []) if str(x).strip()]
+                excludes = [str(x).strip() for x in (dev.get("must_exclude") or []) if str(x).strip()]
+                return aliases, excludes
     except Exception:
         pass
-    return []
+    return [], []
+
+
+def _matches_device_aliases(title: str, aliases: list[str]) -> bool:
+    if not aliases:
+        return True
+    if not title:
+        return False
+    low_title = title.lower()
+    for alias in aliases:
+        a = str(alias or "").strip().lower()
+        if a and a in low_title:
+            return True
+    return False
 
 
 def _matches_exclude_keywords(title: str, excludes: list[str]) -> bool:
@@ -428,19 +448,28 @@ async def ingest_relay_bundle(
             for ro in r_task.offers
         ]
         excludes = list(r_task.exclude_keywords or [])
+        device_aliases: list[str] = []
         if r_task.target_device_id:
-            excludes.extend(_load_device_excludes(r_task.target_device_id))
+            dev_aliases, dev_excludes = _load_device_rules(r_task.target_device_id)
+            device_aliases.extend(dev_aliases)
+            excludes.extend(dev_excludes)
+
+        min_by_ch = {str(k).lower(): float(v) for k, v in (r_task.min_budget_by_channel or {}).items() if v}
 
         deduped: dict[str, NormalizedOffer] = {}
         for o in raw_offers:
             if o.offer_id in deduped:
                 continue
+            if device_aliases and not _matches_device_aliases(o.title, device_aliases):
+                continue
             if excludes and _matches_exclude_keywords(o.title, excludes):
                 continue
+            ch_key = str(o.channel or "").lower()
+            min_floor = min_by_ch.get(ch_key, r_task.min_budget_uah)
             if (
-                r_task.min_budget_uah
-                and r_task.min_budget_uah > 0
-                and o.landed_cost.realistic_landed_uah < r_task.min_budget_uah
+                min_floor
+                and min_floor > 0
+                and o.landed_cost.realistic_landed_uah < min_floor
             ):
                 continue
             if (

@@ -2483,6 +2483,7 @@ def run_task_harvest(
         "queries_i18n": task.get("queries_i18n") or {},
         "allowed_conditions": task.get("allowed_conditions") or ["brand_new", "open_box", "used_good", "refurbished"],
         "min_budget_uah": task.get("min_budget_uah") or task.get("min_price_uah"),
+        "min_budget_by_channel": task.get("min_budget_by_channel") or {},
         "max_budget_uah": task.get("max_budget_uah"),
         "min_price_uah": task.get("min_price_uah"),
         "target_price_uah": task.get("target_price_uah"),
