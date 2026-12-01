@@ -85,6 +85,7 @@ class RelayTaskBundle(BaseModel):
     allowed_conditions: list[str] = Field(
         default_factory=lambda: ["brand_new", "open_box"]
     )
+    min_budget_uah: Optional[float] = None
     max_budget_uah: Optional[float] = None
     target_price_uah: Optional[float] = None
     urgency_days: int = 14
@@ -435,6 +436,12 @@ async def ingest_relay_bundle(
             if o.offer_id in deduped:
                 continue
             if excludes and _matches_exclude_keywords(o.title, excludes):
+                continue
+            if (
+                r_task.min_budget_uah
+                and r_task.min_budget_uah > 0
+                and o.landed_cost.realistic_landed_uah < r_task.min_budget_uah
+            ):
                 continue
             if (
                 task.max_budget_uah
