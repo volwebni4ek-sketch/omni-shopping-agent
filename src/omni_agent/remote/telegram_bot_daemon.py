@@ -956,9 +956,42 @@ class TelegramRelayDaemon:
                     text=True,
                     timeout=30,
                 )
-                out = (proc.stdout or proc.stderr or "").strip()
+                out = "\n".join(x for x in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if x)
+                if proc.returncode != 0 and any(
+                    k in out.lower() for k in ("would be overwritten", "local changes", "stash them")
+                ):
+                    # Preserve any custom TG-* tasks added via Telegram before stashing
+                    custom_tg_tasks = [
+                        t
+                        for t in (self._load_tasks_manifest().get("tasks") or [])
+                        if str(t.get("task_id") or "").startswith("TG-")
+                    ]
+                    subprocess.run(
+                        ["git", "stash", "push", "-m", "omni-tg-autoupdate"],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                    )
+                    proc = subprocess.run(
+                        ["git", "pull", "--ff-only", "origin", "main"],
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    out = "\n".join(x for x in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if x)
+                    if proc.returncode == 0 and custom_tg_tasks:
+                        manifest = self._load_tasks_manifest()
+                        existing_ids = {str(t.get("task_id") or "") for t in (manifest.get("tasks") or [])}
+                        added_back = [t for t in custom_tg_tasks if str(t.get("task_id") or "") not in existing_ids]
+                        if added_back:
+                            manifest.setdefault("tasks", []).extend(added_back)
+                            self._save_tasks_manifest(manifest)
+                    if proc.returncode == 0:
+                        self._restart_requested = True
+                        return "✅ Завантажив оновлення (локальні правки збережено в резерв)! Перезапускаю бота на кілька секунд…"
+
                 if proc.returncode != 0:
-                    return f"⚠️ Не вдалося оновити автоматично:\n{out[:400]}"
+                    return f"⚠️ Не вдалося оновити автоматично:\n{out[:500]}"
                 self._restart_requested = True
                 if "already up to date" in out.lower():
                     return "✅ У вас уже найсвіжіша версія. Перезапускаю бота про всяк випадок…"
