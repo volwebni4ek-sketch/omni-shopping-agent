@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "description": "Постійний журнал підтверджених покупок користувача (не залежить від видалення активних задач із relay_tasks.json).",
+  "purchases": [
+    {
+      "purchase_id": "PUR-20261201-UF20B",
+      "purchased_at": "2026-12-01T17:00:00Z",
+      "task_id": "TASK-SPOTW-009",
+      "canonical_id": "prod_awithz_uf20b",
+      "model": "AWithZ UF20B (EU Standard, 220V)",
+      "title": "Апарат для точкового зварювання на суперконденсаторах TZT AWithZ UF20B (стандарт ЄС)",
+      "channel": "aliexpress",
+      "price_raw": 92.59,
+      "promo_price_raw": 77.59,
+      "currency": "USD",
+      "estimated_landed_usd": 105.0,
+      "rank_in_chart": 1,
+      "decision": "BOUGHT",
+      "notes": "Обрано #1 із чарту. Найкращий Парето (~$10/кВт) для павербанків, велосипедів та InMotion V8S, без мита."
+    }
+  ]
+}
