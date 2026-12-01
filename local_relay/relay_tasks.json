@@ -143,26 +143,46 @@
     },
     {
       "task_id": "TASK-SPOTW-009",
-      "raw_query": "Контактна точкова зварка для акумуляторів 18650/21700 (Glitter 801D / AWithZ / FNIRSI SWM-10)",
-      "canonical_mpns": ["801D", "SWM-10", "P20B"],
+      "raw_query": "Точкова зварка від мережі 220В (без акумулятора): SUNKKO 737G / 737G+ / 709AD / 788H, GLITTER 801D / 801H",
+      "canonical_mpns": ["737G", "737G+", "709AD", "709AD+", "788H", "801D", "801H"],
       "queries_i18n": {
-        "uk": "Точкова зварка для акумуляторів 18650",
-        "en": "Glitter 801D spot welder 18650"
+        "uk": "Точкова зварка 220V SUNKKO 737G GLITTER 801D",
+        "en": "SUNKKO 737G 220V spot welder GLITTER 801D"
       },
       "search_queries": [
-        "Glitter 801D spot welder",
-        "AWithZ spot welder 18650",
-        "FNIRSI SWM-10 spot welder"
+        "SUNKKO 737G 220V spot welder",
+        "SUNKKO 737G+ 220V spot welder",
+        "SUNKKO 709AD 220V spot welder",
+        "GLITTER 801D spot welder 220V",
+        "GLITTER 801H spot welder 220V",
+        "SUNKKO 788H 220V spot welder"
       ],
+      "channel_queries": {
+        "aliexpress": [
+          "SUNKKO 737G 220V spot welder",
+          "SUNKKO 737G+ 220V spot welder",
+          "SUNKKO 709AD 220V spot welder",
+          "GLITTER 801D spot welder",
+          "GLITTER 801H spot welder"
+        ],
+        "prom": [
+          "точкова зварка SUNKKO 737G 220V",
+          "точкова зварка SUNKKO 709AD 220V",
+          "точкова зварка GLITTER 801D",
+          "точкова зварка GLITTER 801H",
+          "точкова зварка від мережі 220V 18650"
+        ]
+      },
+      "exclude_keywords": ["FNIRSI", "SWM-10", "AWithZ", "P20B", "акумуляторна", "портативна міні"],
       "category": "general",
       "allowed_conditions": ["brand_new", "open_box"],
-      "max_budget_uah": 6500.0,
-      "target_price_uah": 4000.0,
-      "estimated_weight_kg": 2.2,
+      "max_budget_uah": 16000.0,
+      "target_price_uah": 7500.0,
+      "estimated_weight_kg": 4.5,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom", "rozetka"]
+      "channels": ["aliexpress", "prom"]
     },
     {
       "task_id": "TASK-CRIMP-006",

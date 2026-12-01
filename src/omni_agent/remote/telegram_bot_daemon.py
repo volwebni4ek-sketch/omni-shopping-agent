@@ -14,6 +14,8 @@ from typing import Any, Optional
 
 import httpx
 
+from omni_agent.remote.task_refiner import refine_task_from_instructions
+
 RESTART_EXIT_CODE = 42
 
 MAIN_MENU_KEYBOARD: dict[str, Any] = {
@@ -148,6 +150,7 @@ class TelegramRelayDaemon:
         self._last_run_summary: str = "Ще не запускався"
         self._restart_requested: bool = False
         self._awaiting_add_chats: set[int] = set()
+        self._awaiting_refine_chats: dict[int, str] = {}
         self._pending_quick_add: dict[int, str] = {}
 
     def _load_offset(self) -> int:
@@ -292,6 +295,64 @@ class TelegramRelayDaemon:
             self._save_tasks_manifest(manifest)
         return removed_label
 
+    def _get_task_from_manifest(self, task_id: str) -> Optional[dict[str, Any]]:
+        manifest = self._load_tasks_manifest()
+        for t in manifest.get("tasks") or []:
+            if str(t.get("task_id") or "") == task_id:
+                return dict(t)
+        return None
+
+    def _update_task_in_manifest(self, task_id: str, updated_task: dict[str, Any]) -> bool:
+        manifest = self._load_tasks_manifest()
+        tasks = manifest.get("tasks") or []
+        for idx, t in enumerate(tasks):
+            if str(t.get("task_id") or "") == task_id:
+                updated_task["task_id"] = task_id
+                tasks[idx] = updated_task
+                manifest["tasks"] = tasks
+                self._save_tasks_manifest(manifest)
+                return True
+        return False
+
+    def _clear_stale_task_results_in_db(self, task_id: str) -> None:
+        if not self.db_path.exists():
+            return
+        from omni_agent.storage.sqlite_store import SQLiteStore
+
+        store = SQLiteStore(self.db_path)
+        try:
+            with store._conn:
+                store._conn.execute("DELETE FROM offers_current WHERE task_id = ?", (task_id,))
+                store._conn.execute("DELETE FROM canonical_products WHERE task_id = ?", (task_id,))
+                store._conn.execute("DELETE FROM manual_check_links WHERE task_id = ?", (task_id,))
+        except Exception:
+            pass
+        finally:
+            store.close()
+
+    @staticmethod
+    def _format_task_settings_html(task: dict[str, Any]) -> str:
+        raw_q = str(task.get("raw_query") or task.get("task_id") or "Товар")
+        mpns = [str(m) for m in (task.get("canonical_mpns") or []) if str(m).strip()]
+        channels = [
+            CHANNEL_LABELS.get(str(c).lower(), str(c))
+            for c in (task.get("channels") or [])
+            if str(c).strip()
+        ]
+        sq = [str(q) for q in (task.get("search_queries") or []) if str(q).strip()]
+        excludes = [str(e) for e in (task.get("exclude_keywords") or []) if str(e).strip()]
+
+        lines = [f"🛍 <b>{_esc(raw_q)}</b>"]
+        if mpns:
+            lines.append(f"🏷 <b>Моделі:</b> {_esc(', '.join(mpns[:8]))}")
+        if channels:
+            lines.append(f"🏪 <b>Магазини:</b> {_esc(', '.join(channels))}")
+        if sq:
+            lines.append("🔎 <b>Запити:</b> " + _esc(" · ".join(sq[:5])))
+        if excludes:
+            lines.append(f"🚫 <b>Виключити:</b> {_esc(', '.join(excludes[:6]))}")
+        return "\n".join(lines)
+
     def _get_bundle_from_db(self, task_id: str) -> Optional[dict[str, Any]]:
         if not self.db_path.exists():
             return None
@@ -397,10 +458,15 @@ class TelegramRelayDaemon:
         rows.append(
             [
                 {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
+                {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
+            ]
+        )
+        rows.append(
+            [
+                {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
             ]
         )
-        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
 
     async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 8) -> None:
@@ -642,21 +708,51 @@ class TelegramRelayDaemon:
             if bundle is not None:
                 await self.send_task_card(chat_id, bundle, max_offers=8)
             else:
-                label = self._find_task_label(tid)
+                task_obj = self._get_task_from_manifest(tid)
+                header = self._format_task_settings_html(task_obj) if task_obj else f"🛍 <b>{_esc(self._find_task_label(tid))}</b>"
                 await self.send_message(
                     chat_id,
-                    f"🔎 Для <b>{_esc(label)}</b> ще не перевіряли ціни.\nНатисніть кнопку нижче, щоб знайти найкращі пропозиції 👇",
+                    f"{header}\n\n🔎 Ще не перевіряли ціни. Можете одразу запустити пошук або змінити вимоги 👇",
                     parse_mode="HTML",
                     reply_markup={
                         "inline_keyboard": [
                             [
                                 {"text": "🔍 Знайти ціни", "callback_data": f"harvest:{tid[:50]}"},
+                                {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
+                            ],
+                            [
+                                {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
                                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
                             ],
-                            [{"text": "⬅️ До списку товарів", "callback_data": "tasks"}],
                         ]
                     },
                 )
+            return
+
+        if data.startswith("refine:"):
+            tid = data.split(":", 1)[1]
+            task_obj = self._get_task_from_manifest(tid)
+            if not task_obj:
+                await self.answer_callback(callback_id, "Товар не знайдено")
+                return
+            self._awaiting_add_chats.discard(chat_id)
+            self._awaiting_refine_chats[chat_id] = tid
+            await self.answer_callback(callback_id)
+            await self.send_message(
+                chat_id,
+                f"✏️ <b>Переформувати пошук</b>\n\n"
+                f"{self._format_task_settings_html(task_obj)}\n\n"
+                "✍️ Напишіть нові вимоги простими словами — які моделі додати, що виключити і де шукати:\n"
+                "<i>Наприклад: «тільки від мережі 220В, моделі SUNKKO 737G, GLITTER 801D, без акумулятора, шукати на AliExpress і Prom»</i>",
+                parse_mode="HTML",
+                reply_markup={"inline_keyboard": [[{"text": "❌ Скасувати", "callback_data": "cancel_refine"}]]},
+            )
+            return
+
+        if data == "cancel_refine":
+            self._awaiting_refine_chats.pop(chat_id, None)
+            await self.answer_callback(callback_id, "Скасовано")
+            await self.send_tasks_menu(chat_id)
             return
 
         if data.startswith("harvest:"):
@@ -719,6 +815,36 @@ class TelegramRelayDaemon:
         mapped = BUTTON_TO_CMD.get(clean.lower())
         if mapped:
             clean = mapped
+            self._awaiting_refine_chats.pop(chat_id, None)
+
+        # If user tapped "✏️ Переформувати" and sent new requirements in plain language
+        if chat_id in self._awaiting_refine_chats and not clean.startswith("/"):
+            tid = self._awaiting_refine_chats.pop(chat_id)
+            current_task = self._get_task_from_manifest(tid)
+            if not current_task:
+                return "😕 Цей товар не знайдено у списку."
+            updated_task, _mode = await refine_task_from_instructions(current_task, clean)
+            self._update_task_in_manifest(tid, updated_task)
+            self._clear_stale_task_results_in_db(tid)
+            await self.send_message(
+                chat_id,
+                f"✅ <b>Пошук оновлено за новими вимогами!</b>\n\n"
+                f"{self._format_task_settings_html(updated_task)}\n\n"
+                "Старі непідходящі результати очищено. Запустити новий пошук зараз?",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {"text": "🔍 Шукати з новими вимогами", "callback_data": f"harvest:{tid[:50]}"},
+                        ],
+                        [
+                            {"text": "✏️ Ще підправити", "callback_data": f"refine:{tid[:50]}"},
+                            {"text": "🛍 Мої товари", "callback_data": "tasks"},
+                        ],
+                    ]
+                },
+            )
+            return ""
 
         # If user tapped "➕ Додати товар" and now sent plain product name
         if chat_id in self._awaiting_add_chats and not clean.startswith("/"):

@@ -347,3 +347,81 @@ async def test_telegram_daemon_friendly_errors_quick_add_and_delete(tmp_path: Pa
     remaining = json.loads(tasks_file.read_text(encoding="utf-8"))["tasks"]
     assert remaining == []
 
+
+@pytest.mark.asyncio
+async def test_telegram_daemon_interactive_task_refinement(tmp_path: Path) -> None:
+    db_path = tmp_path / "hub.db"
+    orch = OmniOrchestrator(db_path=db_path, reports_dir=tmp_path / "reports", demo_mode=True)
+    task = orch.build_task_from_query("Точкова зварка 18650 (FNIRSI SWM-10)", include_used=False)
+    await orch.run_task(task, ua_only=True, include_used=False, demo_mode=True)
+
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(
+        json.dumps(
+            {
+                "manifest_version": "1.0",
+                "tasks": [
+                    {
+                        "task_id": task.task_id,
+                        "raw_query": "Точкова зварка 18650 (FNIRSI SWM-10)",
+                        "canonical_mpns": ["SWM-10"],
+                        "channels": ["rozetka", "prom"],
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    sent_messages: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/sendMessage"):
+            sent_messages.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"ok": True})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        output_dir=tmp_path / "out",
+        db_path=db_path,
+        transport=httpx.MockTransport(handler),
+    )
+
+    # 1. User taps "✏️ Переформувати"
+    await daemon.handle_callback(12345, "cb-ref", f"refine:{task.task_id}")
+    assert len(sent_messages) == 1
+    assert "Переформувати пошук" in sent_messages[0]["text"]
+    assert daemon._awaiting_refine_chats[12345] == task.task_id
+
+    # 2. User sends new requirements in Ukrainian
+    sent_messages.clear()
+    await daemon.handle_command(
+        12345,
+        "Тільки від мережі 220В, без акумулятора, моделі SUNKKO 737G+, GLITTER 801D. Особливо шукаємо на AliExpress і Prom.",
+    )
+    assert len(sent_messages) == 1
+    assert "Пошук оновлено" in sent_messages[0]["text"]
+    assert "SUNKKO 737G+" in sent_messages[0]["text"]
+
+    # 3. Verify manifest was rewritten with new models, channels, and exclusions
+    updated_manifest = json.loads(tasks_file.read_text(encoding="utf-8"))
+    t0 = updated_manifest["tasks"][0]
+    assert set(t0["channels"]) == {"aliexpress", "prom"}
+    assert "737G+" in t0["canonical_mpns"]
+    assert "801D" in t0["canonical_mpns"]
+    assert any("акумулятора" in ex.lower() for ex in t0.get("exclude_keywords", []))
+    assert "aliexpress" in (t0.get("channel_queries") or {})
+    assert "prom" in (t0.get("channel_queries") or {})
+
+    # 4. Verify stale offers in SQLite were cleared
+    from omni_agent.storage.sqlite_store import SQLiteStore
+
+    store = SQLiteStore(db_path)
+    bundle_after = store.get_task_bundle(task.task_id)
+    store.close()
+    assert bundle_after["ranked_offers"] == []
+
+
