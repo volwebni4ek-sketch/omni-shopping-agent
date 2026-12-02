@@ -480,6 +480,8 @@ class TelegramRelayDaemon:
             meta_bits.append(f"{v_icon} {vp}%")
         elif specs.get("jury_badge"):
             meta_bits.append(str(specs["jury_badge"]))
+        if specs.get("multi_sku_select_model"):
+            meta_bits.append("⚙️ обери модель")
         traps = specs.get("vision_traps") or []
         if traps:
             meta_bits.append("пастка: " + ", ".join(str(t) for t in traps[:2]))

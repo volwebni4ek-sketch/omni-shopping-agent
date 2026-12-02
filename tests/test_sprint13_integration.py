@@ -307,3 +307,81 @@ async def test_purchase_approval_auto_archives_task_and_clears_active_menu(tmp_p
     # /archive displays the purchased item
     arch_reply = await daemon.handle_command(777, "/archive")
     assert "Vgate vLinker BM+" in arch_reply
+
+
+@pytest.mark.asyncio
+async def test_aliexpress_multi_sku_glass_listings_survive_while_single_xl_and_privacy_rejected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OMNI_LOCAL_VERIFIER_URL", raising=False)
+    monkeypatch.delenv("OMNI_JEV_DECIDER_URL", raising=False)
+    monkeypatch.delenv("OMNI_RISK_JEV_URL", raising=False)
+
+    bundle = {
+        "schema_version": "1.0",
+        "tasks": [
+            {
+                "task_id": "TASK-GLASS-PIXEL10PRO",
+                "target_device_id": "DEV-PHONE-PIXEL10PRO",
+                "raw_query": "Захисне скло Google Pixel 10 Pro",
+                "category": "screen_protector",
+                "canonical_mpns": ["Nillkin", "SmartDevil", "Ibywind"],
+                "min_budget_uah": 250.0,
+                "min_budget_by_channel": {"aliexpress": 130.0},
+                "max_budget_uah": 2200.0,
+                "exclude_keywords": ["XL", "Pro XL", "Privacy", "camera lens", "case"],
+                "channels": ["aliexpress"],
+                "offers": [
+                    {
+                        "offer_id": "ali_nillkin_multi",
+                        "channel": "aliexpress",
+                        "route_country": "UA",
+                        "store_name": "Nillkin Official Store",
+                        "trust_tier": 2,
+                        "title": "Nillkin Amazing H+Pro Tempered Glass For Google Pixel 10 Pro / 10 Pro XL / 9 Pro",
+                        "url": "https://www.aliexpress.com/item/100500111111.html",
+                        "price_raw": 6.50,
+                        "currency": "USD",
+                        "seller_rating": 4.9,
+                        "orders_or_reviews": 320,
+                    },
+                    {
+                        "offer_id": "ali_xl_only",
+                        "channel": "aliexpress",
+                        "route_country": "UA",
+                        "store_name": "Nillkin Official Store",
+                        "trust_tier": 2,
+                        "title": "Nillkin Tempered Glass For Google Pixel 10 Pro XL Only",
+                        "url": "https://www.aliexpress.com/item/100500222222.html",
+                        "price_raw": 6.50,
+                        "currency": "USD",
+                        "seller_rating": 4.9,
+                        "orders_or_reviews": 120,
+                    },
+                    {
+                        "offer_id": "ali_privacy_trap",
+                        "channel": "aliexpress",
+                        "route_country": "UA",
+                        "store_name": "SmartDevil Official",
+                        "trust_tier": 2,
+                        "title": "SmartDevil Privacy Anti-Spy Glass For Google Pixel 10 Pro / 10 Pro XL",
+                        "url": "https://www.aliexpress.com/item/100500333333.html",
+                        "price_raw": 7.00,
+                        "currency": "USD",
+                        "seller_rating": 4.9,
+                        "orders_or_reviews": 500,
+                    },
+                ],
+            }
+        ],
+    }
+
+    res = await ingest_relay_bundle(bundle, db_path=tmp_path / "hub.db", reports_dir=tmp_path / "rep")
+    ranked = res[0]["ranked_offers"]
+    ids = [o["offer_id"] for o in ranked]
+
+    assert "ali_nillkin_multi" in ids
+    assert "ali_xl_only" not in ids
+    assert "ali_privacy_trap" not in ids
+    assert ranked[0]["specs"].get("multi_sku_select_model") is True

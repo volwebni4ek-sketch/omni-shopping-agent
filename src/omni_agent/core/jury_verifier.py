@@ -689,17 +689,26 @@ class DeviceConflictJuror:
         reasons: list[str] = []
 
         dev_alias_matched = False
+        is_ali_multi_sku = False
         dev_entry = _load_device_entry(task_ctx.get("target_device_id"), self.devices_path)
         if dev_entry is not None:
             aliases = [str(x).strip() for x in (dev_entry.get("compatible_aliases") or []) if str(x).strip()]
             must_exclude = [str(x).strip() for x in (dev_entry.get("must_exclude") or []) if str(x).strip()]
 
+            if str(offer.channel or "").lower() == "aliexpress" and aliases:
+                from omni_agent.storage.relay_ingest import _has_standalone_device_alias
+
+                if _has_standalone_device_alias(offer.title, aliases):
+                    is_ali_multi_sku = True
+
             excluded_hits = _matches_exclude_keywords(offer.title, must_exclude)
-            if excluded_hits:
+            if excluded_hits and not is_ali_multi_sku:
                 p_junk = max(p_junk, 0.99)
                 confidence = max(confidence, 0.99)
                 flags.extend([f"DEVICE_MUST_EXCLUDE:{h}" for h in excluded_hits])
                 reasons.append(f"заборонена модель/варіант пристрою: {', '.join(excluded_hits)}")
+            elif excluded_hits and is_ali_multi_sku:
+                flags.append("ALIEXPRESS_MULTI_SKU_SELECT_MODEL")
 
             if aliases:
                 if _matches_device_aliases(offer.title, aliases):
@@ -712,6 +721,10 @@ class DeviceConflictJuror:
                     reasons.append(f"відсутній сумісний аліас пристрою ({task_ctx['target_device_id']})")
 
         task_excludes = list(task_ctx.get("exclude_keywords") or [])
+        if is_ali_multi_sku:
+            from omni_agent.storage.relay_ingest import _is_product_hard_exclude
+
+            task_excludes = [kw for kw in task_excludes if _is_product_hard_exclude(kw)]
         task_ex_hits = _matches_exclude_keywords(offer.title, task_excludes)
         if task_ex_hits:
             p_junk = max(p_junk, 0.99)

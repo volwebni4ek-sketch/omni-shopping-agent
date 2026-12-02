@@ -384,6 +384,68 @@ def _load_device_rules(
     return [], []
 
 
+_PRODUCT_HARD_EXCLUDE_HINTS = (
+    "camera",
+    "камер",
+    "optik",
+    "lens",
+    "case",
+    "чохол",
+    "чехол",
+    "privacy",
+    "sichtschutz",
+    "антишпіон",
+    "антишпион",
+    "hydrogel",
+    "гідрогел",
+    "гидрогел",
+    "плівк",
+    "пленк",
+    "film",
+    "смартфон",
+    "телефон",
+    "smartphone",
+    "128gb",
+    "256gb",
+    "512gb",
+    "1tb",
+    "battery",
+    "акумулятор",
+    "портативн",
+    "circuit board",
+    "плата",
+    "welding pen",
+    "welding pins",
+    "електрод",
+    "стрічк",
+)
+
+
+def _is_product_hard_exclude(kw: str) -> bool:
+    low = (kw or "").strip().lower()
+    return any(h in low for h in _PRODUCT_HARD_EXCLUDE_HINTS)
+
+
+def _has_standalone_device_alias(title: str, aliases: list[str]) -> bool:
+    """
+    True if `title` explicitly mentions a compatible device alias NOT immediately
+    followed by a conflicting size/variant suffix (XL, Max, Plus, Fold, Ultra, etc.).
+    Allows AliExpress multi-SKU titles like 'For Pixel 10 Pro / 10 Pro XL' or
+    'For iPhone 16 Pro / 16 Pro Max' while rejecting 'For Pixel 10 Pro XL Only'.
+    """
+    if not title or not aliases:
+        return False
+    low = title.lower()
+    for alias in aliases:
+        a = str(alias or "").strip().lower()
+        if not a:
+            continue
+        pattern = rf"(?<![a-z0-9]){re.escape(a)}(?!\s*(?:pro\s+)?(?:xl|max|plus|fold|mini|ultra|fe|lite|e\b))(?![a-z0-9])"
+        if re.search(pattern, low):
+            return True
+    return False
+
+
 def _matches_device_aliases(title: str, aliases: list[str]) -> bool:
     if not aliases:
         return True
@@ -454,17 +516,27 @@ async def ingest_relay_bundle(
             device_aliases.extend(dev_aliases)
             excludes.extend(dev_excludes)
 
+        hard_excludes = [kw for kw in excludes if _is_product_hard_exclude(kw)]
+        variant_excludes = [kw for kw in excludes if not _is_product_hard_exclude(kw)]
         min_by_ch = {str(k).lower(): float(v) for k, v in (r_task.min_budget_by_channel or {}).items() if v}
 
         deduped: dict[str, NormalizedOffer] = {}
         for o in raw_offers:
             if o.offer_id in deduped:
                 continue
+            ch_key = str(o.channel or "").lower()
             if device_aliases and not _matches_device_aliases(o.title, device_aliases):
                 continue
-            if excludes and _matches_exclude_keywords(o.title, excludes):
+            if hard_excludes and _matches_exclude_keywords(o.title, hard_excludes):
                 continue
-            ch_key = str(o.channel or "").lower()
+            if variant_excludes and _matches_exclude_keywords(o.title, variant_excludes):
+                # AliExpress sells screen protectors/accessories as multi-SKU cards
+                # (e.g. "For Pixel 10 Pro / 10 Pro XL" or "For iPhone 16 Pro / 16 Pro Max").
+                # Keep them if our exact standalone device variant is explicitly listed!
+                if ch_key == "aliexpress" and device_aliases and _has_standalone_device_alias(o.title, device_aliases):
+                    o.specs["multi_sku_select_model"] = True
+                else:
+                    continue
             min_floor = min_by_ch.get(ch_key, r_task.min_budget_uah)
             if (
                 min_floor
