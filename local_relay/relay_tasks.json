@@ -54,7 +54,9 @@
         "aliexpress": [
           "Nillkin Pixel 10 Pro tempered glass",
           "SmartDevil Pixel 10 Pro glass",
-          "Ibywind Pixel 10 Pro tempered glass"
+          "Ibywind Pixel 10 Pro tempered glass",
+          "WSKEN Pixel 10 Pro tempered glass",
+          "Pixel 10 Pro ultrasonic tempered glass"
         ],
         "amazon_de": [
           "Spigen Glas.tR EZ Fit Pixel 10 Pro",
@@ -120,19 +122,21 @@
     {
       "task_id": "TASK-GLASS-IPHONE16PRO",
       "target_device_id": "DEV-PHONE-IPHONE16PRO",
-      "raw_query": "Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): Spigen EZ Fit / TORRAS / ESR Armorite / Ringke / Benks / Nillkin / SmartDevil / WSKEN",
+      "raw_query": "Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): SmartDevil / WSKEN / Benks / Nillkin / ESR Armorite / Blueo AR / Spigen EZ Fit / TORRAS / Ringke",
       "canonical_mpns": [
         "AGL07921",
         "Glas.tR EZ Fit",
         "TORRAS",
         "Armorite",
+        "ESR",
         "Easy Slide",
         "Benks",
         "Nillkin",
         "SmartDevil",
         "WSKEN",
         "Flolab",
-        "Blueo"
+        "Blueo",
+        "Baseus"
       ],
       "queries_i18n": {
         "uk": "захисне скло iPhone 16 Pro",
@@ -145,7 +149,9 @@
         "TORRAS iPhone 16 Pro screen protector",
         "Ringke Easy Slide iPhone 16 Pro",
         "Nillkin iPhone 16 Pro tempered glass",
-        "SmartDevil iPhone 16 Pro glass"
+        "SmartDevil iPhone 16 Pro glass",
+        "WSKEN iPhone 16 Pro tempered glass",
+        "Benks iPhone 16 Pro glass"
       ],
       "channel_queries": {
         "rozetka": [
@@ -165,7 +171,10 @@
         "aliexpress": [
           "SmartDevil iPhone 16 Pro tempered glass",
           "WSKEN iPhone 16 Pro tempered glass",
-          "Nillkin iPhone 16 Pro tempered glass"
+          "Benks iPhone 16 Pro tempered glass",
+          "Nillkin iPhone 16 Pro tempered glass",
+          "ESR Armorite iPhone 16 Pro glass",
+          "Blueo iPhone 16 Pro AR tempered glass"
         ],
         "amazon_de": [
           "Spigen Glas.tR EZ Fit iPhone 16 Pro",

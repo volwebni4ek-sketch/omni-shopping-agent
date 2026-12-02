@@ -2009,6 +2009,7 @@ class TelegramRelayDaemon:
                 "• <b>🔍 Оновити всі ціни</b> — перевірити свіжі ціни по всіх магазинах\n"
                 "• <b>➕ Додати товар</b> — додати товар із вимогами, заборонами й бюджетом\n"
                 "• <b>📦 /archive</b> — архів ваших покупок\n"
+                "• <b>🔄 /sync_orders</b> — синхронізувати покупки з AliExpress (локальний Chrome)\n"
                 "• <b>📊 Стан</b> — перевірити, чи все працює на домашньому ПК\n"
                 "• <b>🧪 /diag</b> — перевірити локальний Ollama (Gemma 4), батарею та кеш AI\n"
                 "• <b>⚡ /power</b> — керування живленням (авто / еко / пауза / resume)\n"
@@ -2031,6 +2032,30 @@ class TelegramRelayDaemon:
 
         if cmd in ("/archive", "/purchases", "/bought"):
             return self._format_archive_html()
+
+        if cmd in ("/sync_orders", "/orders"):
+            from omni_agent.connectors.aliexpress_orders_sync import (
+                format_order_sync_html,
+                sync_aliexpress_orders,
+            )
+
+            await self.send_message(
+                chat_id,
+                "🔄 Перевіряю історію замовлень AliExpress через локальний Chrome-профіль…",
+                reply_markup=MAIN_MENU_KEYBOARD,
+            )
+            res = await sync_aliexpress_orders(
+                tasks_path=self.tasks_path,
+                purchase_log_path=self.tasks_path.parent / "purchase_log.json",
+            )
+            archived_ids: list[str] = []
+            for m in res.matched_tasks:
+                if self._archive_purchased_task(m.task_id, purchased_title=m.order.title):
+                    archived_ids.append(m.task_id)
+            body = format_order_sync_html(res)
+            if archived_ids:
+                body += f"\n\n📦 <b>Авто-архівовано задач:</b> {len(archived_ids)} (прибрано з «Мої товари»)."
+            return body
 
         if cmd in ("/diag", "/ai"):
             return await self._build_local_ai_diag_html()
