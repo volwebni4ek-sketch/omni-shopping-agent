@@ -17,6 +17,19 @@
       "rank_in_chart": 1,
       "decision": "BOUGHT",
       "notes": "Обрано #1 із чарту. Найкращий Парето (~$10/кВт) для павербанків, велосипедів та InMotion V8S, без мита."
+    },
+    {
+      "purchase_id": "PUR-20261201-VLINKER",
+      "purchased_at": "2026-12-01T18:19:00Z",
+      "task_id": "TASK-OBD-010",
+      "canonical_id": "prod_vgate_vlinker_bm_plus",
+      "model": "Vgate vLinker BM+ (BMW F30 OBD2)",
+      "title": "OBD2 сканер Vgate vLinker BM+ для BMW F30 328i",
+      "channel": "aliexpress",
+      "price_raw": 22.0,
+      "currency": "USD",
+      "decision": "BOUGHT",
+      "notes": "Куплено на AliExpress за $20+ (записано за запитом користувача з репорту)."
     }
   ]
 }
