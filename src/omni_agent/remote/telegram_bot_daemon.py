@@ -160,6 +160,8 @@ class TelegramRelayDaemon:
         self._awaiting_manual_buy_chats: dict[int, str] = {}
         self._pending_quick_add: dict[int, str] = {}
         self._last_bg_tick_ts: float = 0.0
+        self._last_power_poll_ts: float = 0.0
+        self._power_reader: Any = None
 
     def _load_offset(self) -> int:
         try:
@@ -1158,11 +1160,30 @@ class TelegramRelayDaemon:
                     f"(<i>{_esc(type(exc).__name__)}</i>) — працює fail-open"
                 )
 
-        # 2. Battery Guard
-        batt_ok, batt_msg = check_battery_guard(min_battery_pct=25)
-        allow_batt = os.environ.get("OMNI_ALLOW_BATTERY_AI", "0").strip().lower() in ("1", "true", "yes")
-        b_icon = "🔋🟢" if batt_ok else ("🔋🟡 (примусово)" if allow_batt else "🔋🔴 (пауза AI)")
-        lines.append(f"• <b>Живлення:</b> {b_icon} {_esc(batt_msg)}")
+        # 2. Blackout-Aware Power Manager
+        try:
+            from omni_agent.core.power_manager import BlackoutPowerManager, read_system_power_status
+
+            reading = self._power_reader() if callable(self._power_reader) else read_system_power_status()
+            with BlackoutPowerManager(
+                db_path=self.db_path,
+                reader=(self._power_reader if callable(self._power_reader) else None),
+                ollama_transport=self.transport,
+            ) as pm:
+                p_prof, _ = pm.evaluate(reading)
+                p_st = pm.get_state()
+            pct_str = f"{reading.battery_pct}%" if reading.battery_pct is not None else "AC"
+            src_str = "🔌 мережа" if reading.on_ac else "🔋 батарея"
+            lock_str = " · 🔒 recharge_lock" if p_st.get("recharge_lock") else ""
+            lines.append(
+                f"• <b>Живлення:</b> {_esc(p_prof.label_uk)} ({src_str}, {pct_str}{lock_str}) · "
+                f"threads={p_prof.ollama_threads}, vision={p_prof.vision_slots}"
+            )
+        except Exception:
+            batt_ok, batt_msg = check_battery_guard(min_battery_pct=25)
+            allow_batt = os.environ.get("OMNI_ALLOW_BATTERY_AI", "0").strip().lower() in ("1", "true", "yes")
+            b_icon = "🔋🟢" if batt_ok else ("🔋🟡 (примусово)" if allow_batt else "🔋🔴 (пауза AI)")
+            lines.append(f"• <b>Живлення:</b> {b_icon} {_esc(batt_msg)}")
 
         # 3. SQLite verification caches
         import sqlite3 as _sqlite3
@@ -1907,16 +1928,77 @@ class TelegramRelayDaemon:
         if cmd in ("/diag", "/ai"):
             return await self._build_local_ai_diag_html()
 
+        if cmd == "/power":
+            from omni_agent.core.power_manager import (
+                BlackoutPowerManager,
+                ManualOverride,
+                format_status_html,
+                read_system_power_status,
+            )
+
+            sub = (arg or "status").strip().lower()
+            reading = self._power_reader() if callable(self._power_reader) else read_system_power_status()
+            with BlackoutPowerManager(
+                db_path=self.db_path,
+                reader=(self._power_reader if callable(self._power_reader) else None),
+                ollama_transport=self.transport,
+            ) as pm:
+                transition = None
+                if sub in ("resume", "unlock"):
+                    profile, transition = pm.resume_from_lock()
+                elif sub in ("auto", "default"):
+                    profile, transition = pm.set_manual_override(ManualOverride.AUTO)
+                elif sub in ("eco", "battery_eco"):
+                    profile, transition = pm.set_manual_override(ManualOverride.FORCE_ECO)
+                elif sub in ("pause", "stop", "off"):
+                    profile, transition = pm.set_manual_override(ManualOverride.FORCE_PAUSE)
+                else:
+                    profile, transition = pm.evaluate(reading)
+                st = pm.get_state()
+                if transition is not None and transition.should_unload_ollama:
+                    await pm.unload_ollama_models()
+
+            override_enum = ManualOverride(str(st.get("manual_override") or ManualOverride.AUTO.value))
+            body = format_status_html(
+                profile,
+                reading,
+                bool(st.get("recharge_lock")),
+                override_enum,
+            )
+            body += (
+                "\n\n<i>Керування:</i> <code>/power auto</code> · "
+                "<code>/power eco</code> · <code>/power pause</code> · <code>/power resume</code>"
+            )
+            return body
+
         if cmd == "/status":
             running = self._harvest_task is not None and not self._harvest_task.done()
             manifest = self._load_tasks_manifest()
             t_count = len(manifest.get("tasks") or [])
             state_line = "🔄 Зараз шукаю ціни…" if running else "🟢 На звʼязку, готовий до роботи"
+            power_line = ""
+            try:
+                from omni_agent.core.power_manager import BlackoutPowerManager, read_system_power_status
+
+                reading = self._power_reader() if callable(self._power_reader) else read_system_power_status()
+                with BlackoutPowerManager(
+                    db_path=self.db_path,
+                    reader=(self._power_reader if callable(self._power_reader) else None),
+                    ollama_transport=self.transport,
+                ) as pm:
+                    p_prof, _ = pm.evaluate(reading)
+                    p_st = pm.get_state()
+                pct_s = f"{reading.battery_pct}%" if reading.battery_pct is not None else "AC"
+                lock_s = " · 🔒 recharge_lock" if p_st.get("recharge_lock") else ""
+                power_line = f"\n• Живлення: {p_prof.label_uk} ({pct_s}{lock_s}) — /power"
+            except Exception:
+                pass
             return (
                 f"📊 Стан помічника\n\n"
                 f"• Робота: {state_line}\n"
                 f"• Товарів у списку: {t_count}\n"
-                f"• Останній пошук: {self._last_run_summary}\n"
+                f"• Останній пошук: {self._last_run_summary}"
+                f"{power_line}\n"
                 f"• Перевірити локальний AI (Ollama/Gemma 4): /diag"
             )
 
@@ -2083,10 +2165,56 @@ class TelegramRelayDaemon:
                     break
         return processed
 
+    async def _tick_power_manager(self, *, force: bool = False) -> Optional[Any]:
+        """
+        Zero-CPU periodic poll (default every 30s) of OS power status via BlackoutPowerManager.
+        On mode transition: unloads Ollama models if entering PAUSED_LOW_BAT / RECHARGING_LOCKED
+        and pushes a Telegram notification to all allowed chats.
+        """
+        import time as _time
+
+        now_mono = _time.monotonic()
+        poll_sec = float(os.environ.get("OMNI_POWER_POLL_SEC", "30") or 30)
+        if not force and self._last_power_poll_ts > 0 and (now_mono - self._last_power_poll_ts) < poll_sec:
+            return None
+        self._last_power_poll_ts = now_mono
+
+        try:
+            from omni_agent.core.power_manager import (
+                BlackoutPowerManager,
+                format_transition_alert_html,
+            )
+
+            with BlackoutPowerManager(
+                db_path=self.db_path,
+                reader=(self._power_reader if callable(self._power_reader) else None),
+                ollama_transport=self.transport,
+            ) as pm:
+                _profile, transition = pm.evaluate()
+                if transition is None:
+                    return None
+                if transition.should_unload_ollama:
+                    await pm.unload_ollama_models()
+
+            alert_html = format_transition_alert_html(transition)
+            for cid in sorted(self.allowed_chat_ids):
+                try:
+                    await self.send_message(
+                        cid,
+                        alert_html,
+                        parse_mode="HTML",
+                        reply_markup=MAIN_MENU_KEYBOARD,
+                    )
+                except Exception:
+                    pass
+            return transition
+        except Exception:
+            return None
+
     async def _tick_research_scheduler(self) -> bool:
         """
         Periodically advance one background multi-wave research job from `ResearchJobQueue`
-        when `OMNI_ENABLE_BG_RESEARCH=1`, no harvest is currently running, and battery guard allows.
+        when `OMNI_ENABLE_BG_RESEARCH=1`, no harvest is currently running, and Power Manager allows.
         Returns True if a background wave was triggered, False otherwise.
         """
         if os.environ.get("OMNI_ENABLE_BG_RESEARCH", "0").strip().lower() not in ("1", "true", "yes"):
@@ -2105,7 +2233,7 @@ class TelegramRelayDaemon:
         self._last_bg_tick_ts = now_mono
 
         try:
-            from omni_agent.core.jury_verifier import check_battery_guard
+            from omni_agent.core.power_manager import BlackoutPowerManager
             from omni_agent.core.research_scheduler import (
                 ResearchJobQueue,
                 compute_research_tier,
@@ -2113,8 +2241,13 @@ class TelegramRelayDaemon:
             )
 
             allow_batt = os.environ.get("OMNI_ALLOW_BATTERY_AI", "0").strip().lower() in ("1", "true", "yes")
-            batt_ok, _ = check_battery_guard(min_battery_pct=30)
-            effective_batt_ok = True if allow_batt else batt_ok
+            with BlackoutPowerManager(
+                db_path=self.db_path,
+                reader=(self._power_reader if callable(self._power_reader) else None),
+                ollama_transport=self.transport,
+            ) as pm:
+                p_prof, _ = pm.evaluate()
+            effective_batt_ok = True if allow_batt else bool(p_prof.allow_bg_marathon)
 
             manifest = self._load_tasks_manifest()
             tasks_list = manifest.get("tasks") or []
@@ -2155,7 +2288,7 @@ class TelegramRelayDaemon:
             )
 
             primary_chat = sorted(self.allowed_chat_ids)[0]
-            pages_n = min(5, max(2, self._resolve_harvest_pages(expanded_task)))
+            pages_n = min(5, max(1, min(self._resolve_harvest_pages(expanded_task), p_prof.harvest_pages)))
 
             async def _run_wave() -> None:
                 bundles = await self._run_harvest_background(
@@ -2238,6 +2371,7 @@ class TelegramRelayDaemon:
                         pass
                     await self._ack_offset()
                     return RESTART_EXIT_CODE
+                await self._tick_power_manager()
                 await self._tick_research_scheduler()
             except asyncio.CancelledError:
                 return 0

@@ -486,8 +486,8 @@ async def ingest_relay_bundle(
         if ua_only:
             offers = [o for o in offers if o.route_country.upper() == "UA"]
 
-        # Sprint 13 Dual-Panel Jury (Panel A Relevance + Panel B Fraud/Risk + RALC)
-        # + 100% Vision-Verified Refill Gate (strict fail-open when Ollama is offline)
+        # Sprint 13/14 Dual-Panel Jury (Panel A Relevance + Panel B Fraud/Risk + RALC)
+        # + 100% Vision-Verified Refill Gate, governed by BlackoutPowerManager (strict fail-open)
         import os as _os
 
         local_ai_enabled = bool(
@@ -500,9 +500,33 @@ async def ingest_relay_bundle(
             "true",
             "yes",
         )
+        power_profile = None
+        try:
+            from omni_agent.core.power_manager import BlackoutPowerManager
 
-        # Panel A: Relevance Jury (5 jurors + Jev) when local AI is configured
-        if local_ai_enabled and offers:
+            with BlackoutPowerManager(db_path=db_path) as pm:
+                power_profile, _pm_tr = pm.evaluate()
+        except Exception:
+            power_profile = None
+
+        ai_allowed_by_power = (
+            True
+            if (allow_battery_ai or power_profile is None)
+            else bool(power_profile.allow_ai)
+        )
+        jev_allowed_by_power = (
+            True
+            if (allow_battery_ai or power_profile is None)
+            else bool(power_profile.allow_ai and power_profile.allow_jev_e2b)
+        )
+        vision_allowed_by_power = (
+            True
+            if (allow_battery_ai or power_profile is None)
+            else bool(power_profile.allow_ai and power_profile.allow_vision_e4b and power_profile.vision_slots > 0)
+        )
+
+        # Panel A: Relevance Jury (5 jurors + Jev) when local AI is configured & power allows
+        if local_ai_enabled and jev_allowed_by_power and offers:
             try:
                 from omni_agent.core.jury_verifier import EnsembleJuryVerifier
 
@@ -534,14 +558,18 @@ async def ingest_relay_bundle(
             except Exception:
                 pass
 
-        # Panel B: Fraud & Risk Jury (4 deterministic jurors ALWAYS + Risk-Jev when local AI enabled) + RALC
+        # Panel B: Fraud & Risk Jury (4 deterministic jurors ALWAYS + Risk-Jev when local AI & power allow) + RALC
         if offers:
             try:
                 from omni_agent.core.risk_jury import FraudRiskJury, RiskJevAdapter
 
                 risk_k = float(_os.environ.get("OMNI_RALC_RISK_K", "0.45") or 0.45)
+                eff_threads = power_profile.ollama_threads if power_profile is not None else 6
+                eff_keep_alive = power_profile.keep_alive if power_profile is not None else "2m"
                 risk_adapter = RiskJevAdapter(
-                    enabled=local_ai_enabled,
+                    enabled=bool(local_ai_enabled and jev_allowed_by_power),
+                    num_thread=eff_threads,
+                    keep_alive=eff_keep_alive,
                     use_battery_guard=not allow_battery_ai,
                 )
                 risk_jury = FraudRiskJury(
@@ -575,67 +603,74 @@ async def ingest_relay_bundle(
             except Exception:
                 pass
 
-        # 100% Vision-Verified Refill Gate (Gemma 4 Vision) when local AI is configured
+        # 100% Vision-Verified Refill Gate (Gemma 4 Vision) when local AI & power profile allow
         if local_ai_enabled and offers:
-            try:
-                from omni_agent.core.research_scheduler import compute_research_tier
-                from omni_agent.core.vision_judge import MultimodalVisionJudge, VisionRefillGate
+            if not (ai_allowed_by_power and vision_allowed_by_power):
+                for o in offers[:10]:
+                    o.specs["vision_verified"] = False
+                    o.specs["vision_gate_status"] = "PAUSED_BATTERY"
+            else:
+                try:
+                    from omni_agent.core.research_scheduler import compute_research_tier
+                    from omni_agent.core.vision_judge import MultimodalVisionJudge, VisionRefillGate
 
-                tier_cfg = compute_research_tier(task.max_budget_uah)
-                slots_env = int(_os.environ.get("OMNI_VISION_SLOTS", "10") or 10)
-                slots_needed = max(slots_env, tier_cfg.vision_top_n)
-                min_prob = float(_os.environ.get("OMNI_VISION_MIN_PROB", "0.60") or 0.60)
-                fetch_html = _os.environ.get("OMNI_VISION_FETCH_HTML", "0").strip().lower() in (
-                    "1",
-                    "true",
-                    "yes",
-                )
+                    tier_cfg = compute_research_tier(task.max_budget_uah)
+                    slots_env = int(_os.environ.get("OMNI_VISION_SLOTS", "10") or 10)
+                    slots_needed = max(slots_env, tier_cfg.vision_top_n)
+                    if power_profile is not None and not allow_battery_ai:
+                        slots_needed = min(slots_needed, max(0, int(power_profile.vision_slots)))
+                    min_prob = float(_os.environ.get("OMNI_VISION_MIN_PROB", "0.60") or 0.60)
+                    fetch_html = _os.environ.get("OMNI_VISION_FETCH_HTML", "0").strip().lower() in (
+                        "1",
+                        "true",
+                        "yes",
+                    )
 
-                ralc_leaders = sorted(
-                    offers,
-                    key=lambda x: (
-                        float(x.specs.get("ralc_uah") or x.landed_cost.realistic_landed_uah or 1e9),
-                        float(x.landed_cost.realistic_landed_uah or 1e9),
-                    ),
-                )
-                v_judge = MultimodalVisionJudge(db_path=db_path)
-                gate = VisionRefillGate(
-                    judge=v_judge,
-                    min_final_prob=min_prob,
-                    fetch_product_html=fetch_html,
-                    min_battery_pct=tier_cfg.min_battery_pct,
-                    respect_battery_guard=not allow_battery_ai,
-                )
-                gate_res = await gate.fill_verified_slots(
-                    task,
-                    ralc_leaders,
-                    slots_needed=slots_needed,
-                    allow_used=include_used,
-                )
+                    ralc_leaders = sorted(
+                        offers,
+                        key=lambda x: (
+                            float(x.specs.get("ralc_uah") or x.landed_cost.realistic_landed_uah or 1e9),
+                            float(x.landed_cost.realistic_landed_uah or 1e9),
+                        ),
+                    )
+                    v_judge = MultimodalVisionJudge(db_path=db_path)
+                    gate = VisionRefillGate(
+                        judge=v_judge,
+                        min_final_prob=min_prob,
+                        fetch_product_html=fetch_html,
+                        min_battery_pct=tier_cfg.min_battery_pct,
+                        respect_battery_guard=not allow_battery_ai,
+                    )
+                    gate_res = await gate.fill_verified_slots(
+                        task,
+                        ralc_leaders,
+                        slots_needed=slots_needed,
+                        allow_used=include_used,
+                    )
 
-                rejected_ids = {r.offer_id for r in gate_res.rejected}
-                accepted_ids = set(gate_res.accepted_offer_ids)
-                kept_after_vision: list[NormalizedOffer] = []
-                for o in offers:
-                    if o.offer_id in rejected_ids:
-                        continue
-                    vv = gate_res.verdicts_by_offer_id.get(o.offer_id)
-                    if vv is not None:
-                        o.specs["vision_prob"] = round(vv.final_prob, 3)
-                        o.specs["vision_verdict_uk"] = vv.verdict_uk
-                        o.specs["vision_traps"] = list(vv.hidden_traps or [])
-                        o.specs["vision_used_image"] = vv.used_image
-                        o.specs["vision_verified"] = o.offer_id in accepted_ids
-                        o.specs["vision_gate_status"] = gate_res.vision_status
-                    elif o.offer_id in gate_res.unverified_fallback_ids:
-                        o.specs["vision_verified"] = False
-                        o.specs["vision_gate_status"] = gate_res.vision_status
-                    kept_after_vision.append(o)
-                if kept_after_vision:
-                    offers = kept_after_vision
-            except Exception:
-                # Strict fail-open: never block harvest ingestion if local AI runtime errors
-                pass
+                    rejected_ids = {r.offer_id for r in gate_res.rejected}
+                    accepted_ids = set(gate_res.accepted_offer_ids)
+                    kept_after_vision: list[NormalizedOffer] = []
+                    for o in offers:
+                        if o.offer_id in rejected_ids:
+                            continue
+                        vv = gate_res.verdicts_by_offer_id.get(o.offer_id)
+                        if vv is not None:
+                            o.specs["vision_prob"] = round(vv.final_prob, 3)
+                            o.specs["vision_verdict_uk"] = vv.verdict_uk
+                            o.specs["vision_traps"] = list(vv.hidden_traps or [])
+                            o.specs["vision_used_image"] = vv.used_image
+                            o.specs["vision_verified"] = o.offer_id in accepted_ids
+                            o.specs["vision_gate_status"] = gate_res.vision_status
+                        elif o.offer_id in gate_res.unverified_fallback_ids:
+                            o.specs["vision_verified"] = False
+                            o.specs["vision_gate_status"] = gate_res.vision_status
+                        kept_after_vision.append(o)
+                    if kept_after_vision:
+                        offers = kept_after_vision
+                except Exception:
+                    # Strict fail-open: never block harvest ingestion if local AI runtime errors
+                    pass
 
         ua_new_prices = [
             o.landed_cost.realistic_landed_uah

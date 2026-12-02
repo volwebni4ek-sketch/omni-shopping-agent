@@ -368,7 +368,8 @@ def test_cli_pages_parsing_and_clamping(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_harvester_sha256_matches_and_stdlib_only() -> None:
     expected = RELAY_SHA256_PATH.read_text(encoding="utf-8").strip().split()[0].lower()
-    actual = hashlib.sha256(RELAY_SCRIPT_PATH.read_bytes()).hexdigest().lower()
+    normalized_bytes = RELAY_SCRIPT_PATH.read_bytes().replace(b"\r\n", b"\n")
+    actual = hashlib.sha256(normalized_bytes).hexdigest().lower()
     assert actual == expected, f"SHA-256 mismatch: {actual} != {expected}"
 
     # Verify zero third-party imports in omni_residential_harvester.py

@@ -1,0 +1,11 @@
+# Ensure consistent LF line endings for Python & SHA-256 verified relay scripts across Windows/Linux
+* text=auto
+*.py text eol=lf
+*.sha256 text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
