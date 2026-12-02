@@ -6,62 +6,61 @@
     {
       "task_id": "TASK-GLASS-PIXEL10PRO",
       "target_device_id": "DEV-PHONE-PIXEL10PRO",
-      "raw_query": "Захисне скло Google Pixel 10 Pro (6.3\" НЕ XL, від 500 ₴, ультразвук): Spigen EZ Fit AGL08442 / AluminaCore / Ringke Easy Slide / amFilm / UltraGlass / ZAGG / UAG / Whitestone",
+      "raw_query": "Захисне скло Google Pixel 10 Pro (6.3\" НЕ XL, ультразвук): Spigen EZ Fit / Ringke / Nillkin / SmartDevil / Ibywind / WSKEN / amFilm / Blueo",
       "canonical_mpns": [
         "AGL08442",
         "Glas.tR EZ Fit",
         "AluminaCore",
         "Easy Slide",
-        "OneTouch",
-        "UNBREAK",
-        "ZAGG Glass",
-        "UAG Glass Shield",
-        "Whitestone Dome"
+        "Nillkin",
+        "SmartDevil",
+        "Ibywind",
+        "WSKEN",
+        "Blueo",
+        "Benks",
+        "amFilm",
+        "UltraGlass",
+        "Whitestone"
       ],
       "queries_i18n": {
-        "uk": "захисне скло Spigen AGL08442 Pixel 10 Pro",
-        "en": "Spigen Glas.tR EZ Fit Google Pixel 10 Pro AGL08442",
-        "de": "Spigen Glas.tR EZ Fit Google Pixel 10 Pro Panzerglas"
+        "uk": "захисне скло Google Pixel 10 Pro",
+        "en": "Google Pixel 10 Pro tempered glass ultrasonic",
+        "de": "Google Pixel 10 Pro Panzerglas"
       },
       "search_queries": [
         "Spigen Glas.tR EZ Fit Pixel 10 Pro",
-        "Spigen AGL08442",
-        "Spigen AluminaCore Pixel 10 Pro",
         "Ringke Easy Slide Pixel 10 Pro",
-        "amFilm OneTouch Pixel 10 Pro",
-        "UltraGlass UNBREAK Pixel 10 Pro",
-        "ZAGG Glass Pixel 10 Pro",
-        "UAG Glass Shield Pixel 10 Pro",
-        "Whitestone Dome Pixel 10 Pro"
+        "Nillkin Pixel 10 Pro tempered glass",
+        "SmartDevil Pixel 10 Pro glass",
+        "Ibywind Pixel 10 Pro glass",
+        "amFilm OneTouch Pixel 10 Pro"
       ],
       "channel_queries": {
         "rozetka": [
-          "захисне скло Spigen AGL08442",
-          "захисне скло Spigen EZ Fit Pixel 10 Pro",
+          "захисне скло Pixel 10 Pro",
+          "захисне скло Spigen Pixel 10 Pro",
           "захисне скло Ringke Pixel 10 Pro",
-          "захисне скло ZAGG Pixel 10 Pro",
-          "захисне скло UAG Pixel 10 Pro",
-          "захисне скло Whitestone Pixel 10 Pro"
+          "захисне скло Nillkin Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 9 Pro",
+          "захисне скло Spigen AGL08442"
         ],
         "prom": [
-          "захисне скло Spigen AGL08442",
-          "захисне скло Spigen EZ Fit Pixel 10 Pro",
-          "захисне скло Ringke Easy Slide Pixel 10 Pro",
-          "захисне скло ZAGG Pixel 10 Pro",
-          "захисне скло UAG Pixel 10 Pro"
+          "захисне скло Spigen Pixel 10 Pro",
+          "захисне скло Ringke Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 9 Pro",
+          "захисне скло Google Pixel 10 Pro"
         ],
         "aliexpress": [
           "Nillkin Pixel 10 Pro tempered glass",
-          "SmartDevil Pixel 10 Pro tempered glass",
-          "Ibywind Pixel 10 Pro tempered glass",
-          "WSKEN Pixel 10 Pro tempered glass"
+          "SmartDevil Pixel 10 Pro glass",
+          "Ibywind Pixel 10 Pro tempered glass"
         ],
         "amazon_de": [
           "Spigen Glas.tR EZ Fit Pixel 10 Pro",
           "amFilm OneTouch Pixel 10 Pro",
           "Ringke Easy Slide Pixel 10 Pro",
-          "UltraGlass Pixel 10 Pro",
-          "ZAGG Glass Pixel 10 Pro"
+          "UltraGlass Pixel 10 Pro"
         ]
       },
       "exclude_keywords": [
@@ -97,16 +96,132 @@
         "плівка",
         "пленка"
       ],
-      "category": "general",
+      "category": "screen_protector",
       "allowed_conditions": [
         "brand_new"
       ],
-      "min_budget_uah": 500.0,
+      "min_budget_uah": 250.0,
       "min_budget_by_channel": {
-        "aliexpress": 220.0
+        "aliexpress": 130.0
       },
-      "max_budget_uah": 2400.0,
-      "target_price_uah": 950.0,
+      "max_budget_uah": 2200.0,
+      "target_price_uah": 650.0,
+      "estimated_weight_kg": 0.15,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "rozetka",
+        "prom",
+        "aliexpress",
+        "amazon_de"
+      ]
+    },
+    {
+      "task_id": "TASK-GLASS-IPHONE16PRO",
+      "target_device_id": "DEV-PHONE-IPHONE16PRO",
+      "raw_query": "Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): Spigen EZ Fit / TORRAS / ESR Armorite / Ringke / Benks / Nillkin / SmartDevil / WSKEN",
+      "canonical_mpns": [
+        "AGL07921",
+        "Glas.tR EZ Fit",
+        "TORRAS",
+        "Armorite",
+        "Easy Slide",
+        "Benks",
+        "Nillkin",
+        "SmartDevil",
+        "WSKEN",
+        "Flolab",
+        "Blueo"
+      ],
+      "queries_i18n": {
+        "uk": "захисне скло iPhone 16 Pro",
+        "en": "iPhone 16 Pro tempered glass screen protector",
+        "de": "iPhone 16 Pro Panzerglas"
+      },
+      "search_queries": [
+        "Spigen Glas.tR EZ Fit iPhone 16 Pro",
+        "ESR Armorite iPhone 16 Pro",
+        "TORRAS iPhone 16 Pro screen protector",
+        "Ringke Easy Slide iPhone 16 Pro",
+        "Nillkin iPhone 16 Pro tempered glass",
+        "SmartDevil iPhone 16 Pro glass"
+      ],
+      "channel_queries": {
+        "rozetka": [
+          "захисне скло Spigen iPhone 16 Pro",
+          "захисне скло ESR iPhone 16 Pro",
+          "захисне скло Ringke iPhone 16 Pro",
+          "захисне скло Nillkin iPhone 16 Pro",
+          "захисне скло Benks iPhone 16 Pro"
+        ],
+        "prom": [
+          "захисне скло Spigen EZ Fit iPhone 16 Pro",
+          "захисне скло ESR Armorite iPhone 16 Pro",
+          "захисне скло Ringke iPhone 16 Pro",
+          "захисне скло Nillkin iPhone 16 Pro",
+          "захисне скло Benks iPhone 16 Pro"
+        ],
+        "aliexpress": [
+          "SmartDevil iPhone 16 Pro tempered glass",
+          "WSKEN iPhone 16 Pro tempered glass",
+          "Nillkin iPhone 16 Pro tempered glass"
+        ],
+        "amazon_de": [
+          "Spigen Glas.tR EZ Fit iPhone 16 Pro",
+          "ESR Armorite iPhone 16 Pro",
+          "TORRAS iPhone 16 Pro Panzerglas",
+          "Ringke Easy Slide iPhone 16 Pro"
+        ]
+      },
+      "exclude_keywords": [
+        "Pro Max",
+        "16 Pro Max",
+        "Max",
+        "Plus",
+        "16 Plus",
+        "16e",
+        "6.9",
+        "6.7",
+        "6.1",
+        "iPhone 15",
+        "iPhone 14",
+        "iPhone 13",
+        "iPhone 17",
+        "Optik",
+        "на камеру",
+        "для камери",
+        "camera lens",
+        "camera protector",
+        "чохол",
+        "чехол",
+        "case",
+        "смартфон",
+        "телефон",
+        "128GB",
+        "256GB",
+        "512GB",
+        "1TB",
+        "Privacy",
+        "Sichtschutz",
+        "Антишпіон",
+        "Антишпион",
+        "гідрогел",
+        "гидрогел",
+        "hydrogel",
+        "плівка",
+        "пленка"
+      ],
+      "category": "screen_protector",
+      "allowed_conditions": [
+        "brand_new"
+      ],
+      "min_budget_uah": 250.0,
+      "min_budget_by_channel": {
+        "aliexpress": 130.0
+      },
+      "max_budget_uah": 2200.0,
+      "target_price_uah": 650.0,
       "estimated_weight_kg": 0.15,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],

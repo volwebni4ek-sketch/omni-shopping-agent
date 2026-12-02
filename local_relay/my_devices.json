@@ -38,6 +38,43 @@
       }
     },
     {
+      "device_id": "DEV-PHONE-IPHONE16PRO",
+      "owner": "Анна (дружина)",
+      "category": "smartphone",
+      "brand": "Apple",
+      "model": "iPhone 16 Pro",
+      "exact_variant": "iPhone 16 Pro (6.3\", NON-Max, NON-Plus)",
+      "compatible_aliases": ["iPhone 16 Pro", "16 Pro", "Айфон 16 Про", "iPhone 16Pro"],
+      "must_exclude": [
+        "Pro Max",
+        "16 Pro Max",
+        "Max",
+        "16 Plus",
+        "Plus",
+        "16e",
+        "16 E",
+        "6.9",
+        "6.9\"",
+        "6.7",
+        "6.1",
+        "iPhone 17",
+        "iPhone 15",
+        "iPhone 14",
+        "iPhone 13",
+        "iPhone 12",
+        "iPhone 11",
+        "Pixel",
+        "Samsung",
+        "Galaxy",
+        "Xiaomi",
+        "Redmi"
+      ],
+      "key_specs": {
+        "screen_inches": 6.3,
+        "notes": "У iPhone 16 Pro ультратонкі рамки — важливе точне скло з рамкою-аплікатором (Spigen EZ Fit, TORRAS, ESR Armorite, Ringke, Benks, Nillkin, SmartDevil, WSKEN), щоб чорна рамка не перекривала пікселі."
+      }
+    },
+    {
       "device_id": "DEV-CAR-BMWF30",
       "category": "car",
       "brand": "BMW",
