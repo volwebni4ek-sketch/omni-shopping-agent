@@ -234,37 +234,6 @@
       ]
     },
     {
-      "task_id": "TASK-JERSEY-016",
-      "raw_query": "Спортивні / футбольні футболки з індивідуальним принтом прізвища та номера (партія 10-15 шт, високий рейтинг та багато замовлень)",
-      "canonical_mpns": [
-        "Custom Jersey"
-      ],
-      "queries_i18n": {
-        "uk": "футбольна форма з нанесенням прізвища номера на замовлення",
-        "en": "custom football jersey name number team set"
-      },
-      "search_queries": [
-        "custom football jersey name number",
-        "custom soccer jersey team uniform print",
-        "custom sports t-shirt name number breathable",
-        "футбольна форма з нанесенням прізвища"
-      ],
-      "category": "general",
-      "allowed_conditions": [
-        "brand_new"
-      ],
-      "max_budget_uah": 1200.0,
-      "target_price_uah": 550.0,
-      "estimated_weight_kg": 0.25,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": [
-        "aliexpress",
-        "prom"
-      ]
-    },
-    {
       "task_id": "TASK-CUTTERS-011",
       "raw_query": "Бокорізи / кусачки для електроніки (Knipex 78 61 125 / LAOA / Tsunoda) та кабелеріз (Knipex 95 11 160 / LAOA)",
       "canonical_mpns": [
@@ -324,38 +293,6 @@
       "max_budget_uah": 2800.0,
       "target_price_uah": 1700.0,
       "estimated_weight_kg": 0.45,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": [
-        "aliexpress",
-        "prom",
-        "rozetka"
-      ]
-    },
-    {
-      "task_id": "TASK-LOAD-014",
-      "raw_query": "Електронне навантаження з монітором та вимірюванням опору (ATORCH DL24P 180W / DL24M / YR1035+)",
-      "canonical_mpns": [
-        "DL24P",
-        "YR1035+"
-      ],
-      "queries_i18n": {
-        "uk": "ATORCH DL24P",
-        "en": "ATORCH DL24P 180W"
-      },
-      "search_queries": [
-        "ATORCH DL24P 180W",
-        "YR1035+ internal resistance"
-      ],
-      "category": "general",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box"
-      ],
-      "max_budget_uah": 2200.0,
-      "target_price_uah": 1200.0,
-      "estimated_weight_kg": 0.5,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,

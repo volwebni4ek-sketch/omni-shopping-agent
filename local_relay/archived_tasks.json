@@ -126,6 +126,75 @@
       "archived_at": "2026-12-02T11:16:41.179974+00:00",
       "archive_reason": "purchased",
       "purchased_title": "Апарат для точкового зварювання AWithZ UF20B (EU 220V)"
+    },
+    {
+      "task_id": "TASK-JERSEY-016",
+      "raw_query": "Спортивні / футбольні футболки з індивідуальним принтом прізвища та номера (партія 10-15 шт, високий рейтинг та багато замовлень)",
+      "canonical_mpns": [
+        "Custom Jersey"
+      ],
+      "queries_i18n": {
+        "uk": "футбольна форма з нанесенням прізвища номера на замовлення",
+        "en": "custom football jersey name number team set"
+      },
+      "search_queries": [
+        "custom football jersey name number",
+        "custom soccer jersey team uniform print",
+        "custom sports t-shirt name number breathable",
+        "футбольна форма з нанесенням прізвища"
+      ],
+      "category": "general",
+      "allowed_conditions": [
+        "brand_new"
+      ],
+      "max_budget_uah": 1200.0,
+      "target_price_uah": 550.0,
+      "estimated_weight_kg": 0.25,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "aliexpress",
+        "prom"
+      ],
+      "archived_at": "2026-12-02T11:38:39.817552+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "Спортивні / футбольні футболки з індивідуальним принтом прізвища та номера"
+    },
+    {
+      "task_id": "TASK-LOAD-014",
+      "raw_query": "Електронне навантаження з монітором та вимірюванням опору (ATORCH DL24P 180W / DL24M / YR1035+)",
+      "canonical_mpns": [
+        "DL24P",
+        "YR1035+"
+      ],
+      "queries_i18n": {
+        "uk": "ATORCH DL24P",
+        "en": "ATORCH DL24P 180W"
+      },
+      "search_queries": [
+        "ATORCH DL24P 180W",
+        "YR1035+ internal resistance"
+      ],
+      "category": "general",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "max_budget_uah": 2200.0,
+      "target_price_uah": 1200.0,
+      "estimated_weight_kg": 0.5,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "aliexpress",
+        "prom",
+        "rozetka"
+      ],
+      "archived_at": "2026-12-02T11:38:39.817552+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "Електронне навантаження з монітором та вимірюванням опору"
     }
   ]
 }
