@@ -1678,27 +1678,40 @@ class TelegramRelayDaemon:
 
                 store = SQLiteStore(self.db_path)
                 offer_row: Optional[dict[str, Any]] = None
+                offer_task_id = ""
                 try:
                     store.update_human_decision(offer_id=offer_id, decision=decision, notes="Via Telegram")
                     row = store._conn.execute(
-                        "SELECT offer_json FROM offers_current WHERE offer_id = ?", (offer_id,)
+                        "SELECT task_id, offer_json FROM offers_current WHERE offer_id = ?", (offer_id,)
                     ).fetchone()
-                    if row and row["offer_json"]:
-                        offer_row = json.loads(row["offer_json"])
+                    if row:
+                        offer_task_id = str(row["task_id"] or "")
+                        if row["offer_json"]:
+                            offer_row = json.loads(row["offer_json"])
+                            if not offer_task_id:
+                                offer_task_id = str(offer_row.get("task_id") or "")
                 finally:
                     store.close()
                 if decision == "APPROVE":
+                    if offer_row is not None and offer_task_id and not offer_row.get("task_id"):
+                        offer_row["task_id"] = offer_task_id
                     self._record_purchase_log(offer_id, offer_row)
-                    await self.answer_callback(callback_id, "🎉 Покупку збережено!")
-                    title_s = _esc((offer_row or {}).get("title") or offer_id)[:80]
+                    title_raw = str((offer_row or {}).get("title") or offer_id)
+                    archived = self._archive_purchased_task(offer_task_id, purchased_title=title_raw)
+                    await self.answer_callback(callback_id, "🎉 Куплено! Перенесено в архів")
+                    title_s = _esc(title_raw)[:80]
+                    arch_note = (
+                        "📦 Задачу автоматично перенесено в <b>архів</b> (/archive) і прибрано з «Мої товари»."
+                        if archived
+                        else "📦 Запис збережено в <code>purchase_log.json</code> (/archive)."
+                    )
                     await self.send_message(
                         chat_id,
                         f"🎉 <b>Покупку зафіксовано в статистиці!</b>\n"
-                        f"📦 {title_s}\n\n"
-                        "Запис збережено в <code>purchase_log.json</code> та враховано в рекомендаціях. "
-                        "Тепер можете спокійно видалити товар зі списку пошуку — історія не зникне.",
+                        f"🛒 {title_s}\n\n"
+                        f"{arch_note}",
                         parse_mode="HTML",
-                        reply_markup=MAIN_MENU_KEYBOARD,
+                        reply_markup={"inline_keyboard": [[{"text": "🛍 Мої товари", "callback_data": "tasks"}]]},
                     )
                 else:
                     await self.answer_callback(callback_id, "👀 Додано у відстеження")
@@ -1710,6 +1723,96 @@ class TelegramRelayDaemon:
                 return
 
         await self.answer_callback(callback_id)
+
+    def _archive_purchased_task(self, task_id: str, *, purchased_title: str = "") -> bool:
+        """
+        Move a purchased task out of active `relay_tasks.json` into `archived_tasks.json`
+        and mark any background research job as COMPLETED so it never clutters 'Мої товари'.
+        """
+        tid = (task_id or "").strip()
+        if not tid:
+            return False
+
+        manifest = self._load_tasks_manifest()
+        tasks = manifest.get("tasks") or []
+        archived_entry: Optional[dict[str, Any]] = None
+        kept: list[dict[str, Any]] = []
+        for t in tasks:
+            if str(t.get("task_id") or "") == tid:
+                archived_entry = dict(t)
+            else:
+                kept.append(t)
+
+        if archived_entry is None:
+            return False
+
+        manifest["tasks"] = kept
+        self._save_tasks_manifest(manifest)
+
+        # Persist to sibling archived_tasks.json
+        archive_path = self.tasks_path.parent / "archived_tasks.json"
+        try:
+            if archive_path.exists():
+                arch_payload = json.loads(archive_path.read_text(encoding="utf-8"))
+            else:
+                arch_payload = {"schema_version": "1.0", "archived_tasks": []}
+            arch_list = arch_payload.setdefault("archived_tasks", [])
+            archived_entry["archived_at"] = datetime.now(timezone.utc).isoformat()
+            archived_entry["archive_reason"] = "purchased"
+            if purchased_title:
+                archived_entry["purchased_title"] = purchased_title
+            arch_list = [a for a in arch_list if str(a.get("task_id") or "") != tid]
+            arch_list.append(archived_entry)
+            arch_payload["archived_tasks"] = arch_list
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            archive_path.write_text(json.dumps(arch_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+        # Stop any background wave research job for this task
+        try:
+            import sqlite3 as _sqlite3
+
+            if self.db_path.exists():
+                conn = _sqlite3.connect(str(self.db_path))
+                conn.execute(
+                    "UPDATE research_jobs SET status = 'COMPLETED', updated_at = ? WHERE task_id = ?",
+                    (datetime.now(timezone.utc).isoformat(), tid),
+                )
+                conn.commit()
+                conn.close()
+        except Exception:
+            pass
+        return True
+
+    def _format_archive_html(self) -> str:
+        log_path = self.tasks_path.parent / "purchase_log.json"
+        purchases: list[dict[str, Any]] = []
+        if log_path.exists():
+            try:
+                purchases = list((json.loads(log_path.read_text(encoding="utf-8")).get("purchases") or []))
+            except Exception:
+                purchases = []
+
+        if not purchases:
+            return "📦 <b>Архів покупок порожній.</b>\nКоли ви натиснете «✅ Купив», товар автоматично перенесеться сюди."
+
+        lines = [f"📦 <b>Архів покупок ({len(purchases)})</b>\n"]
+        for idx, p in enumerate(reversed(purchases[-15:]), start=1):
+            title = str(p.get("model") or p.get("title") or p.get("offer_id") or "Товар")[:75]
+            ch = str(p.get("channel") or "").lower()
+            ch_lbl = CHANNEL_LABELS.get(ch, ch.upper()) if ch else ""
+            price_raw = float(p.get("price_raw") or 0.0)
+            cur = str(p.get("currency") or "UAH").upper()
+            landed = float(p.get("landed_uah") or 0.0)
+            price_s = ""
+            if landed > 0:
+                price_s = f" — <b>{_fmt_uah(landed)}</b>"
+            elif price_raw > 0:
+                price_s = f" — <b>{price_raw:.2f} {cur}</b>"
+            ch_s = f" ({_esc(ch_lbl)})" if ch_lbl else ""
+            lines.append(f"{idx}. {_esc(title)}{price_s}{ch_s}")
+        return "\n".join(lines)
 
     def _record_purchase_log(self, offer_id: str, offer_data: Optional[dict[str, Any]] = None) -> None:
         log_path = self.tasks_path.parent / "purchase_log.json"
@@ -1822,20 +1925,19 @@ class TelegramRelayDaemon:
                     "channel": "manual",
                 },
             )
+            archived = self._archive_purchased_task(tid, purchased_title=clean)
+            arch_note = (
+                "📦 Задачу автоматично перенесено в <b>архів</b> (/archive) і прибрано з «Мої товари»."
+                if archived
+                else "📦 Запис збережено в <code>purchase_log.json</code> (/archive)."
+            )
             await self.send_message(
                 chat_id,
                 f"🎉 <b>Покупку записано в статистику!</b>\n"
-                f"📦 {_esc(clean[:140])}\n\n"
-                "Збережено в <code>purchase_log.json</code>. Можете сміливо видалити товар зі списку пошуку.",
+                f"🛒 {_esc(clean[:140])}\n\n"
+                f"{arch_note}",
                 parse_mode="HTML",
-                reply_markup={
-                    "inline_keyboard": [
-                        [
-                            {"text": "🗑 Видалити задачу зі списку", "callback_data": f"delete:{tid[:50]}"},
-                            {"text": "🛍 Мої товари", "callback_data": "tasks"},
-                        ]
-                    ]
-                },
+                reply_markup={"inline_keyboard": [[{"text": "🛍 Мої товари", "callback_data": "tasks"}]]},
             )
             return ""
 
@@ -1906,8 +2008,10 @@ class TelegramRelayDaemon:
                 "• <b>🛍 Мої товари</b> — список ваших товарів, фото та найкращі ціни\n"
                 "• <b>🔍 Оновити всі ціни</b> — перевірити свіжі ціни по всіх магазинах\n"
                 "• <b>➕ Додати товар</b> — додати товар із вимогами, заборонами й бюджетом\n"
+                "• <b>📦 /archive</b> — архів ваших покупок\n"
                 "• <b>📊 Стан</b> — перевірити, чи все працює на домашньому ПК\n"
                 "• <b>🧪 /diag</b> — перевірити локальний Ollama (Gemma 4), батарею та кеш AI\n"
+                "• <b>⚡ /power</b> — керування живленням (авто / еко / пауза / resume)\n"
                 "• <b>⚙️ Оновити бота</b> — завантажити найсвіжішу версію",
                 parse_mode="HTML",
                 reply_markup=MAIN_MENU_KEYBOARD,
@@ -1924,6 +2028,9 @@ class TelegramRelayDaemon:
                 reply_markup=MAIN_MENU_KEYBOARD,
             )
             return ""
+
+        if cmd in ("/archive", "/purchases", "/bought"):
+            return self._format_archive_html()
 
         if cmd in ("/diag", "/ai"):
             return await self._build_local_ai_diag_html()

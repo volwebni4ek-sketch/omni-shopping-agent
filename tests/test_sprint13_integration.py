@@ -202,3 +202,108 @@ async def test_telegram_chart_sort_modes_vision_banner_and_diag_command(
     await daemon.send_all_models_chart(777, bundle, channel="all", sort_mode="price")
     price_msg = sent_messages[-1]["text"]
     assert price_msg.index("Risky Glass Offer") < price_msg.index("Official Safe Glass Offer")
+
+
+@pytest.mark.asyncio
+async def test_purchase_approval_auto_archives_task_and_clears_active_menu(tmp_path: Path) -> None:
+    from omni_agent.storage.sqlite_store import SQLiteStore
+
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(
+        json.dumps(
+            {
+                "manifest_version": "1.0",
+                "tasks": [
+                    {"task_id": "TASK-BOUGHT-1", "raw_query": "OBD2 Vgate vLinker BM+"},
+                    {"task_id": "TASK-ACTIVE-2", "raw_query": "Spigen Pixel 10 Pro"},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    db_path = tmp_path / "hub.db"
+    store = SQLiteStore(db_path)
+    store._conn.execute(
+        """
+        INSERT INTO offers_current (
+            offer_id, task_id, canonical_id, channel, route_country, store_name,
+            trust_tier, title, url, price_raw, currency, realistic_landed_uah,
+            base_landed_uah, effective_quality_score, quality_score, channel_score,
+            topsis_score, is_pareto, deal_badge, discount_vs_median_pct,
+            condition_code, warranty_months, delivery_days, verification_status, offer_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "off_vlinker_1",
+            "TASK-BOUGHT-1",
+            "prod_vlinker",
+            "aliexpress",
+            "UA",
+            "Vgate Official",
+            2,
+            "Vgate vLinker BM+ BMW F30",
+            "https://www.aliexpress.com/item/1005001.html",
+            22.0,
+            "USD",
+            920.0,
+            920.0,
+            0.9,
+            0.9,
+            0.85,
+            0.88,
+            1,
+            "GOOD",
+            0.0,
+            "brand_new",
+            12,
+            14,
+            "VERIFIED",
+            json.dumps(
+                {
+                    "offer_id": "off_vlinker_1",
+                    "task_id": "TASK-BOUGHT-1",
+                    "title": "Vgate vLinker BM+ BMW F30",
+                    "channel": "aliexpress",
+                    "price_raw": 22.0,
+                    "currency": "USD",
+                    "landed_cost": {"realistic_landed_uah": 920.0},
+                }
+            ),
+        ),
+    )
+    store._conn.commit()
+    store.close()
+
+    sent: list[dict[str, Any]] = []
+
+    def _mock(request: httpx.Request) -> httpx.Response:
+        if "/sendMessage" in str(request.url):
+            sent.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"ok": True, "result": True})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="TEST_TOKEN",
+        allowed_chat_ids={777},
+        tasks_path=tasks_file,
+        db_path=db_path,
+        output_dir=tmp_path / "out",
+        transport=httpx.MockTransport(_mock),
+    )
+
+    await daemon.handle_callback(777, "cb1", "dec:APPROVE:off_vlinker_1")
+
+    # Active manifest no longer contains TASK-BOUGHT-1
+    remaining = json.loads(tasks_file.read_text(encoding="utf-8"))["tasks"]
+    assert [t["task_id"] for t in remaining] == ["TASK-ACTIVE-2"]
+
+    # Archived manifest contains TASK-BOUGHT-1 with purchased_title
+    arch_file = tmp_path / "archived_tasks.json"
+    assert arch_file.exists()
+    archived = json.loads(arch_file.read_text(encoding="utf-8"))["archived_tasks"]
+    assert [t["task_id"] for t in archived] == ["TASK-BOUGHT-1"]
+    assert archived[0]["archive_reason"] == "purchased"
+
+    # /archive displays the purchased item
+    arch_reply = await daemon.handle_command(777, "/archive")
+    assert "Vgate vLinker BM+" in arch_reply

@@ -98,7 +98,9 @@
         "пленка"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new"],
+      "allowed_conditions": [
+        "brand_new"
+      ],
       "min_budget_uah": 500.0,
       "min_budget_by_channel": {
         "aliexpress": 220.0
@@ -109,12 +111,19 @@
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["rozetka", "prom", "aliexpress", "amazon_de"]
+      "channels": [
+        "rozetka",
+        "prom",
+        "aliexpress",
+        "amazon_de"
+      ]
     },
     {
       "task_id": "TASK-JERSEY-016",
       "raw_query": "Спортивні / футбольні футболки з індивідуальним принтом прізвища та номера (партія 10-15 шт, високий рейтинг та багато замовлень)",
-      "canonical_mpns": ["Custom Jersey"],
+      "canonical_mpns": [
+        "Custom Jersey"
+      ],
       "queries_i18n": {
         "uk": "футбольна форма з нанесенням прізвища номера на замовлення",
         "en": "custom football jersey name number team set"
@@ -126,42 +135,28 @@
         "футбольна форма з нанесенням прізвища"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new"],
+      "allowed_conditions": [
+        "brand_new"
+      ],
       "max_budget_uah": 1200.0,
       "target_price_uah": 550.0,
       "estimated_weight_kg": 0.25,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom"]
-    },
-    {
-      "task_id": "TASK-OBD-010",
-      "raw_query": "OBD2 сканер / читалка помилок для BMW F30 328i (Vgate vLinker BM+ / BMW ENET Wi-Fi / BMW ENET RJ45)",
-      "canonical_mpns": ["vLinker BM+", "BMW ENET"],
-      "queries_i18n": {
-        "uk": "Vgate vLinker BM+ BMW ENET",
-        "en": "Vgate vLinker BM+ BMW"
-      },
-      "search_queries": [
-        "Vgate vLinker BM+ BMW",
-        "BMW ENET WiFi adapter BimmerCode",
-        "BMW ENET cable OBD2 F series"
-      ],
-      "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
-      "max_budget_uah": 2000.0,
-      "target_price_uah": 1100.0,
-      "estimated_weight_kg": 0.2,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": ["aliexpress", "prom", "rozetka"]
+      "channels": [
+        "aliexpress",
+        "prom"
+      ]
     },
     {
       "task_id": "TASK-CUTTERS-011",
       "raw_query": "Бокорізи / кусачки для електроніки (Knipex 78 61 125 / LAOA / Tsunoda) та кабелеріз (Knipex 95 11 160 / LAOA)",
-      "canonical_mpns": ["78 61 125", "95 11 160", "LAOA"],
+      "canonical_mpns": [
+        "78 61 125",
+        "95 11 160",
+        "LAOA"
+      ],
       "queries_i18n": {
         "uk": "Бокорізи Knipex 78 61 125 кабелеріз",
         "en": "LAOA flush cutter cable cutter",
@@ -174,19 +169,30 @@
         "Knipex 95 11 160"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
       "max_budget_uah": 2000.0,
       "target_price_uah": 900.0,
       "estimated_weight_kg": 0.35,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom", "rozetka", "amazon_de"]
+      "channels": [
+        "aliexpress",
+        "prom",
+        "rozetka",
+        "amazon_de"
+      ]
     },
     {
       "task_id": "TASK-MULTIMETER-013",
       "raw_query": "Мультиметр + струмові кліщі AC/DC для щитка 230V та електроніки (UNI-T UT210E / UT139C)",
-      "canonical_mpns": ["UT210E", "UT139C"],
+      "canonical_mpns": [
+        "UT210E",
+        "UT139C"
+      ],
       "queries_i18n": {
         "uk": "UNI-T UT210E",
         "en": "UNI-T UT210E"
@@ -196,19 +202,29 @@
         "UNI-T UT139C"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
       "max_budget_uah": 2800.0,
       "target_price_uah": 1700.0,
       "estimated_weight_kg": 0.45,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom", "rozetka"]
+      "channels": [
+        "aliexpress",
+        "prom",
+        "rozetka"
+      ]
     },
     {
       "task_id": "TASK-LOAD-014",
       "raw_query": "Електронне навантаження з монітором та вимірюванням опору (ATORCH DL24P 180W / DL24M / YR1035+)",
-      "canonical_mpns": ["DL24P", "YR1035+"],
+      "canonical_mpns": [
+        "DL24P",
+        "YR1035+"
+      ],
       "queries_i18n": {
         "uk": "ATORCH DL24P",
         "en": "ATORCH DL24P 180W"
@@ -218,19 +234,30 @@
         "YR1035+ internal resistance"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
       "max_budget_uah": 2200.0,
       "target_price_uah": 1200.0,
       "estimated_weight_kg": 0.5,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom", "rozetka"]
+      "channels": [
+        "aliexpress",
+        "prom",
+        "rozetka"
+      ]
     },
     {
       "task_id": "TASK-BMS-015",
       "raw_query": "BMS 1S 15A 6MOS для 5x 18650 у паралелі + нейтральний силікон-герметик Kafuter K-705 / K-704",
-      "canonical_mpns": ["1S 15A", "K-705", "K-704"],
+      "canonical_mpns": [
+        "1S 15A",
+        "K-705",
+        "K-704"
+      ],
       "queries_i18n": {
         "uk": "BMS 1S 15A Kafuter K-705",
         "en": "1S 3.7V 15A 6MOS BMS 18650"
@@ -240,100 +267,26 @@
         "Kafuter K-705 K-704 silicone"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new"],
+      "allowed_conditions": [
+        "brand_new"
+      ],
       "max_budget_uah": 400.0,
       "target_price_uah": 150.0,
       "estimated_weight_kg": 0.15,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom"]
-    },
-    {
-      "task_id": "TASK-SPOTW-009",
-      "raw_query": "Точкова зварка 220В без АКБ ($70-$150): Glitter 801A/801B/801D, AWithZ UF20B, SUNKKO 737G/737G+/788H/787A+/737DH/709A",
-      "canonical_mpns": [
-        "801A",
-        "801A+",
-        "801B",
-        "801D",
-        "UF20B",
-        "737G",
-        "737G+",
-        "788H",
-        "787A+",
-        "737DH",
-        "709A"
-      ],
-      "queries_i18n": {
-        "uk": "Точкова зварка 220V SUNKKO 737G GLITTER 801A 801B 801D UF20B",
-        "en": "220V spot welder SUNKKO 737G GLITTER 801A 801B 801D AWithZ UF20B"
-      },
-      "search_queries": [
-        "Glitter 801A spot welder",
-        "Glitter 801B spot welder",
-        "Glitter 801D spot welder",
-        "AWithZ UF20B capacitor spot welder",
-        "SUNKKO 737G 220V spot welder",
-        "SUNKKO 737G+ 220V spot welder",
-        "SUNKKO 788H 220V spot welder",
-        "SUNKKO 787A+ 220V spot welder",
-        "SUNKKO 737DH 220V spot welder",
-        "SUNKKO 709A 220V spot welder"
-      ],
-      "channel_queries": {
-        "aliexpress": [
-          "Glitter 801A spot welder 220V",
-          "Glitter 801B spot welder 220V",
-          "Glitter 801D spot welder 220V",
-          "AWithZ UF20B farad capacitor spot welder",
-          "SUNKKO 737G 220V spot welder",
-          "SUNKKO 737G+ 220V spot welder",
-          "SUNKKO 788H 220V spot welder",
-          "SUNKKO 787A+ 220V spot welder",
-          "SUNKKO 737DH 220V spot welder",
-          "SUNKKO 709A 220V spot welder"
-        ],
-        "prom": [
-          "точкова зварка Glitter 801A",
-          "точкова зварка Glitter 801B",
-          "точкова зварка Glitter 801D",
-          "точкова зварка AWithZ UF20B",
-          "точкова зварка SUNKKO 737G",
-          "точкова зварка SUNKKO 737G+",
-          "точкова зварка SUNKKO 788H",
-          "точкова зварка SUNKKO 787A",
-          "точкова зварка SUNKKO 709A",
-          "конденсаторна точкова зварка 220V 18650"
-        ]
-      },
-      "exclude_keywords": [
-        "FNIRSI",
-        "SWM-10",
-        "портативна міні",
-        "акумуляторна",
-        "ручка для зварювання",
-        "електроди",
-        "нікелева стрічка",
-        "плата керування",
-        "circuit board",
-        "welding pen only",
-        "welding pins"
-      ],
-      "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
-      "max_budget_uah": 6800.0,
-      "target_price_uah": 4500.0,
-      "estimated_weight_kg": 3.2,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": ["aliexpress", "prom"]
+      "channels": [
+        "aliexpress",
+        "prom"
+      ]
     },
     {
       "task_id": "TASK-CRIMP-006",
       "raw_query": "Гідравлічна обжимка силових наконечників YQK-70 (4-70 мм²)",
-      "canonical_mpns": ["YQK-70"],
+      "canonical_mpns": [
+        "YQK-70"
+      ],
       "queries_i18n": {
         "uk": "Гідравлічний прес YQK-70",
         "en": "YQK-70 hydraulic crimping tool 4-70mm2"
@@ -343,19 +296,29 @@
         "YQK-70 hydraulic crimping tool"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
       "max_budget_uah": 2500.0,
       "target_price_uah": 1400.0,
       "estimated_weight_kg": 2.6,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["prom", "rozetka", "aliexpress"]
+      "channels": [
+        "prom",
+        "rozetka",
+        "aliexpress"
+      ]
     },
     {
       "task_id": "TASK-TONOM-007",
       "raw_query": "Тонометр OMRON M7 Intelli IT (манжета Intelli Wrap 22-42 см, AFib)",
-      "canonical_mpns": ["M7", "HEM-7361T"],
+      "canonical_mpns": [
+        "M7",
+        "HEM-7361T"
+      ],
       "queries_i18n": {
         "uk": "OMRON M7 Intelli IT",
         "en": "OMRON M7 Intelli IT",
@@ -365,19 +328,31 @@
         "OMRON M7 Intelli IT"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new"],
+      "allowed_conditions": [
+        "brand_new"
+      ],
       "max_budget_uah": 5500.0,
       "target_price_uah": 3800.0,
       "estimated_weight_kg": 0.9,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["rozetka", "hotline", "prom", "amazon_de", "idealo_de"]
+      "channels": [
+        "rozetka",
+        "hotline",
+        "prom",
+        "amazon_de",
+        "idealo_de"
+      ]
     },
     {
       "task_id": "TASK-MESH-008",
       "raw_query": "Wi-Fi Mesh система у квартиру (2 вузли / 2-pack: TP-Link Deco X50 / Deco BE25 / ASUS ZenWiFi)",
-      "canonical_mpns": ["Deco X50", "Deco BE25", "ZenWiFi"],
+      "canonical_mpns": [
+        "Deco X50",
+        "Deco BE25",
+        "ZenWiFi"
+      ],
       "queries_i18n": {
         "uk": "TP-Link Deco X50 2-pack",
         "en": "TP-Link Deco X50 2-pack",
@@ -389,19 +364,30 @@
         "ASUS ZenWiFi XD5 2-pack"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
       "max_budget_uah": 9500.0,
       "target_price_uah": 5800.0,
       "estimated_weight_kg": 1.6,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["rozetka", "hotline", "prom", "amazon_de", "idealo_de"]
+      "channels": [
+        "rozetka",
+        "hotline",
+        "prom",
+        "amazon_de",
+        "idealo_de"
+      ]
     },
     {
       "task_id": "TASK-SMARTHOME-003",
       "raw_query": "Smart Home & Server Essentials: SLZB-06 Zigbee PoE, NVMe USB4 40Gbps enclosure, HDMI 2.1 certified cable",
-      "canonical_mpns": ["SLZB-06"],
+      "canonical_mpns": [
+        "SLZB-06"
+      ],
       "queries_i18n": {
         "uk": "SLZB-06 Zigbee PoE",
         "en": "SMLIGHT SLZB-06 Zigbee PoE"
@@ -412,19 +398,30 @@
         "HDMI 2.1 4K 120Hz certified cable"
       ],
       "category": "general",
-      "allowed_conditions": ["brand_new", "open_box"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
       "max_budget_uah": 4500.0,
       "target_price_uah": 2200.0,
       "estimated_weight_kg": 0.4,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,
-      "channels": ["aliexpress", "prom", "rozetka"]
+      "channels": [
+        "aliexpress",
+        "prom",
+        "rozetka"
+      ]
     },
     {
       "task_id": "TASK-AI-PC-002",
       "raw_query": "Unified Memory Mini-PC 64GB-128GB (Mac Studio M2 Ultra / M4 Max / Ryzen AI Max+ 395)",
-      "canonical_mpns": ["395", "M2 Ultra", "M4 Max"],
+      "canonical_mpns": [
+        "395",
+        "M2 Ultra",
+        "M4 Max"
+      ],
       "queries_i18n": {
         "uk": "Mac Studio 128GB",
         "en": "Apple Mac Studio 128GB",
@@ -436,33 +433,63 @@
         "Ryzen AI Max 395 128GB"
       ],
       "category": "ai_mini_pc",
-      "allowed_conditions": ["brand_new", "open_box", "used_good", "refurbished"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box",
+        "used_good",
+        "refurbished"
+      ],
       "max_budget_uah": 210000.0,
       "target_price_uah": 145000.0,
       "estimated_weight_kg": 4.0,
       "customs_mode": "standard_150eur",
-      "pickup_regions": ["Київ", "Житомир"],
+      "pickup_regions": [
+        "Київ",
+        "Житомир"
+      ],
       "require_local_pickup": true,
       "min_ram_gb": 64,
-      "channels": ["olx", "hotline", "idealo_de", "amazon_de"]
+      "channels": [
+        "olx",
+        "hotline",
+        "idealo_de",
+        "amazon_de"
+      ]
     },
     {
       "task_id": "TASK-MON-001",
       "raw_query": "Монітор 43\" 4K IPS LG 43SQ700S-W / 43UN700-B / Dell U4323QE",
-      "canonical_mpns": ["43SQ700S-W", "43UN700-B", "U4323QE"],
+      "canonical_mpns": [
+        "43SQ700S-W",
+        "43UN700-B",
+        "U4323QE"
+      ],
       "queries_i18n": {
         "uk": "Монітор 43 LG 43UN700-B 43SQ700S-W",
         "en": "LG 43UN700-B 43SQ700S-W 43 4K IPS monitor"
       },
       "category": "monitors_large_format",
-      "allowed_conditions": ["brand_new", "open_box", "used_good", "refurbished"],
+      "allowed_conditions": [
+        "brand_new",
+        "open_box",
+        "used_good",
+        "refurbished"
+      ],
       "max_budget_uah": 25000.0,
       "target_price_uah": 18500.0,
       "estimated_weight_kg": 11.5,
       "customs_mode": "standard_150eur",
-      "pickup_regions": ["Київ", "Житомир"],
+      "pickup_regions": [
+        "Київ",
+        "Житомир"
+      ],
       "require_local_pickup": true,
-      "channels": ["olx", "rozetka", "hotline", "prom"]
+      "channels": [
+        "olx",
+        "rozetka",
+        "hotline",
+        "prom"
+      ]
     }
   ]
 }
