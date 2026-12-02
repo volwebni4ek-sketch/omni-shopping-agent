@@ -404,28 +404,61 @@ def _find_chrome_path() -> Optional[str]:
     return None
 
 
-def _dump_dom_with_chrome(chrome_path: str, url: str, timeout: float = 20.0) -> str:
+_ACTIVE_CHROME_PROFILE: Optional[str] = None
+_CHROME_PROFILE_LOCK = threading.Lock()
+
+
+def _resolve_chrome_profile_dir(explicit: Optional[str] = None) -> Optional[str]:
+    raw = (explicit if explicit is not None else (_ACTIVE_CHROME_PROFILE or os.environ.get("OMNI_CHROME_PROFILE_DIR", ""))).strip()
+    if not raw:
+        return None
+    p = Path(raw).expanduser()
+    if p.is_dir():
+        return str(p.resolve())
+    return None
+
+
+def _dump_dom_with_chrome(
+    chrome_path: str,
+    url: str,
+    timeout: float = 20.0,
+    user_data_dir: Optional[str] = None,
+) -> str:
     if not chrome_path:
         return ""
+    profile_dir = _resolve_chrome_profile_dir(user_data_dir)
     cmd = [
         chrome_path,
         "--headless=new",
         "--disable-gpu",
         "--no-sandbox",
         "--disable-dev-shm-usage",
-        "--dump-dom",
-        url,
     ]
+    if profile_dir:
+        cmd.append(f"--user-data-dir={profile_dir}")
+    cmd.extend(["--dump-dom", url])
     try:
-        proc = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="ignore",
-            timeout=int(max(5, timeout)),
-        )
+        if profile_dir:
+            with _CHROME_PROFILE_LOCK:
+                proc = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="ignore",
+                    timeout=int(max(5, timeout)),
+                )
+        else:
+            proc = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=int(max(5, timeout)),
+            )
         if proc.returncode == 0 and len(proc.stdout) > 500:
             return proc.stdout
     except Exception:
@@ -2027,6 +2060,7 @@ def harvest_aliexpress(
     seen_ids: set[str] = set()
     seen_urls: set[str] = set()
 
+    profile_dir = _resolve_chrome_profile_dir() if (use_chrome and chrome_path) else None
     for page in range(1, eff_pages + 1):
         if page >= 2:
             _sleep_before_next_page("aliexpress", page_delay_sec)
@@ -2039,6 +2073,36 @@ def harvest_aliexpress(
                 if wait_s > 0:
                     time.sleep(wait_s)
             _ALIEXPRESS_LAST_TS = time.monotonic()
+
+            # Prefer the user's logged-in local Chrome profile (real UA account prices + fewer x5sec blocks)
+            if page == 1 and profile_dir and chrome_path:
+                chrome_body = _dump_dom_with_chrome(
+                    chrome_path,
+                    url,
+                    timeout=max(25.0, timeout),
+                    user_data_dir=profile_dir,
+                )
+                if chrome_body:
+                    if is_antibot_challenge(200, chrome_body):
+                        manual_links.append(
+                            _make_manual_link(
+                                task,
+                                channel="aliexpress",
+                                route_country="UA",
+                                currency="USD",
+                                reason_status="ANTIBOT_CHROME_PROFILE",
+                                direct_search_url=url,
+                            )
+                        )
+                        break
+                    p_offs, p_ml = parse_aliexpress_html(chrome_body, task, url)
+                    added_p = _dedup_append_offers(all_offers, p_offs, seen_ids, seen_urls)
+                    if added_p > 0:
+                        continue
+                    if p_ml and "ANTIBOT" in str(p_ml.get("reason_status") or ""):
+                        manual_links.append(p_ml)
+                        break
+
             try:
                 sc, body, final_url = http_get(
                     url,
@@ -3783,7 +3847,12 @@ def parse_cli_args(
         action="store_true",
         help="Parse only saved_pages/*.html|*.htm without hitting the network",
     )
-    parser.add_argument("--chrome", action="store_true", help="Allow local Chrome/Edge --headless=new --dump-dom for OLX if available")
+    parser.add_argument("--chrome", action="store_true", help="Allow local Chrome/Edge --headless=new --dump-dom for OLX/AliExpress if available")
+    parser.add_argument(
+        "--chrome-profile",
+        default=os.environ.get("OMNI_CHROME_PROFILE_DIR", ""),
+        help="Optional local Chrome user-data-dir (e.g. data/chrome_profile) for logged-in prices",
+    )
     parser.add_argument("--webhook-url", default="", help="Optional Google Apps Script / webhook URL for direct push")
     parser.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout in seconds")
     parser.add_argument("--max-workers", type=int, default=4, help="Parallel channel workers per task")
@@ -3800,9 +3869,10 @@ def parse_cli_args(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    global _APIFY_LOW_BALANCE
+    global _APIFY_LOW_BALANCE, _ACTIVE_CHROME_PROFILE
     script_dir = Path(__file__).resolve().parent
     args = parse_cli_args(argv, script_dir=script_dir)
+    _ACTIVE_CHROME_PROFILE = (args.chrome_profile or "").strip() or None
 
     if args.self_test:
         return run_self_test()
@@ -3847,7 +3917,11 @@ def main(argv: Optional[list[str]] = None) -> int:
 
         chrome_path = _find_chrome_path() if args.chrome else None
         if args.chrome:
-            print(f"[relay] Local browser for DOM dump: {chrome_path or 'not found (HTTP fallback)'}")
+            resolved_prof = _resolve_chrome_profile_dir()
+            print(
+                f"[relay] Local browser for DOM dump: {chrome_path or 'not found (HTTP fallback)'}"
+                + (f" (profile: {resolved_prof})" if resolved_prof else "")
+            )
 
         for t in raw_tasks:
             if not isinstance(t, dict):

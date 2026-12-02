@@ -635,6 +635,56 @@ class TelegramRelayDaemon:
 
         return "\n".join(lines)
 
+    @staticmethod
+    def _format_manual_links_html(bundle: dict[str, Any], present_chs: set[str]) -> str:
+        """
+        Render clickable direct search links for blocked/rate-limited channels (e.g. AliExpress x5sec)
+        so the user can tap and open each search query directly in their phone app/browser.
+        """
+        from urllib.parse import parse_qs, unquote_plus, urlsplit
+
+        manual_links = bundle.get("manual_links") or []
+        if not manual_links:
+            return ""
+
+        grouped: dict[str, list[tuple[str, str]]] = {}
+        seen_urls: set[str] = set()
+        for ml in manual_links:
+            mch = str(ml.get("channel") or "").lower()
+            murl = str(ml.get("direct_search_url") or "").strip()
+            reason = str(ml.get("reason_status") or "").upper()
+            if not mch or not murl.startswith("http") or murl in seen_urls:
+                continue
+            # Always show ANTIBOT/CAPTCHA links (even if some other query on the same channel succeeded),
+            # and show EMPTY links when the channel returned 0 offers overall.
+            is_antibot = any(k in reason for k in ("ANTIBOT", "CAPTCHA", "403", "429", "HTTP_ERROR"))
+            if not is_antibot and mch in present_chs:
+                continue
+            seen_urls.add(murl)
+
+            # Extract readable query label from SearchText / text / k / q
+            parsed = urlsplit(murl)
+            qs = parse_qs(parsed.query)
+            raw_q = (
+                (qs.get("SearchText") or qs.get("text") or qs.get("k") or qs.get("q") or qs.get("search_term") or [""])[0]
+            )
+            label = unquote_plus(raw_q).strip()
+            if not label:
+                label = CHANNEL_LABELS.get(mch, mch.upper())
+            elif len(label) > 34:
+                label = label[:33] + "…"
+            grouped.setdefault(mch, []).append((label, murl))
+
+        if not grouped:
+            return ""
+
+        out_lines = ["\n🔗 <b>Відкрити напряму (антибот/ліміт):</b>"]
+        for mch, items in grouped.items():
+            ch_lbl = CHANNEL_LABELS.get(mch, mch.upper())
+            links_s = " · ".join(f'<a href="{_esc(u)}">{_esc(lbl)}</a>' for lbl, u in items[:6])
+            out_lines.append(f"• {_esc(ch_lbl)}: {links_s}")
+        return "\n".join(out_lines)
+
     @classmethod
     def format_task_results_html(cls, bundle: dict[str, Any], max_offers: int = 10) -> str:
         task = bundle.get("task") or {}
@@ -647,9 +697,13 @@ class TelegramRelayDaemon:
 
         if not ranked:
             lines.append("\nПоки немає знайдених пропозицій. Натисніть «🔄 Оновити ціни» нижче.")
+            ml_block = cls._format_manual_links_html(bundle, set())
+            if ml_block:
+                lines.append(ml_block)
             return "\n".join(lines)
 
         ch_counts = cls._channel_counts(ranked)
+        present_chs = {ch for ch, _ in ch_counts}
         if ch_counts:
             ch_str = " · ".join(
                 f"{CHANNEL_LABELS.get(ch, ch.upper())} ({cnt})" for ch, cnt in ch_counts
@@ -664,6 +718,9 @@ class TelegramRelayDaemon:
             lines.append("")
             for idx, off in enumerate(g["offers"][:max_offers], start=1):
                 lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
+            ml_block = cls._format_manual_links_html(bundle, present_chs)
+            if ml_block:
+                lines.append(ml_block)
             return "\n".join(lines)
 
         lines.append(f"📊 Знайдено <b>{len(groups)}</b> моделей ({len(ranked)} пропозицій).\nОберіть модель або чарт кнопками нижче 👇\n")
@@ -672,20 +729,9 @@ class TelegramRelayDaemon:
             med_s = f" · медіана {_fmt_uah(g['median_uah'])}" if g["median_uah"] > 0 else ""
             lines.append(f"{idx}. <b>{_esc(g['display_name'])}</b> — від <b>{min_s}</b>{med_s} ({len(g['offers'])} шт.)")
 
-        # Show clickable direct links for channels that returned 0 offers (e.g., AliExpress rate-limit)
-        present_chs = {ch for ch, _ in ch_counts}
-        manual_links = bundle.get("manual_links") or []
-        seen_ml_ch: set[str] = set()
-        ml_bits: list[str] = []
-        for ml in manual_links:
-            mch = str(ml.get("channel") or "").lower()
-            murl = str(ml.get("direct_search_url") or "")
-            if mch and mch not in present_chs and mch not in seen_ml_ch and murl.startswith("http"):
-                seen_ml_ch.add(mch)
-                ml_label = CHANNEL_LABELS.get(mch, mch.upper())
-                ml_bits.append(f'<a href="{_esc(murl)}">{_esc(ml_label)}</a>')
-        if ml_bits:
-            lines.append("\n🔗 <b>Відкрити напряму (антибот/ліміт):</b> " + " · ".join(ml_bits))
+        ml_block = cls._format_manual_links_html(bundle, present_chs)
+        if ml_block:
+            lines.append(ml_block)
         return "\n".join(lines)
 
     @staticmethod
@@ -1279,6 +1325,10 @@ class TelegramRelayDaemon:
             ]
             if self.use_chrome:
                 cmd.append("--chrome")
+                prof_raw = (os.environ.get("OMNI_CHROME_PROFILE_DIR") or "data/chrome_profile").strip()
+                prof_path = Path(prof_raw).expanduser()
+                if prof_path.is_dir():
+                    cmd.extend(["--chrome-profile", str(prof_path.resolve())])
 
             child_env = {
                 **os.environ,
