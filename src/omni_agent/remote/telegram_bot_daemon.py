@@ -159,6 +159,7 @@ class TelegramRelayDaemon:
         self._awaiting_report_chats: dict[int, str] = {}
         self._awaiting_manual_buy_chats: dict[int, str] = {}
         self._pending_quick_add: dict[int, str] = {}
+        self._last_bg_tick_ts: float = 0.0
 
     def _load_offset(self) -> int:
         try:
@@ -461,9 +462,19 @@ class TelegramRelayDaemon:
             meta_bits.append(f"{sold} прод.")
         if rating:
             meta_bits.append(f"{rating}★")
+        risk_profile = str(specs.get("risk_profile") or "")
+        ralc_val = specs.get("ralc_uah")
+        if risk_profile == "LOW_RISK":
+            meta_bits.append("🛡️ Низький ризик")
+        elif risk_profile == "BALANCED_RALC":
+            meta_bits.append("⚖️ Помірний ризик")
+        elif risk_profile == "AGGRESSIVE":
+            meta_bits.append("🔥 Підвищ. ризик")
+        if ralc_val is not None and landed > 0 and float(ralc_val) > landed * 1.03:
+            meta_bits.append(f"RALC ~{_fmt_uah(float(ralc_val))}")
         if specs.get("vision_prob") is not None:
             vp = round(float(specs["vision_prob"]) * 100)
-            v_icon = "👁️✅" if vp >= 70 else "👁️⚠️"
+            v_icon = "👁️✅" if specs.get("vision_verified", vp >= 60) else "👁️⚠️"
             meta_bits.append(f"{v_icon} {vp}%")
         elif specs.get("jury_badge"):
             meta_bits.append(str(specs["jury_badge"]))
@@ -477,6 +488,75 @@ class TelegramRelayDaemon:
             f"{prefix}<b>{_fmt_uah(landed)}</b>{disc_badge} — {link_part}\n"
             f"   {_esc(' · '.join(meta_bits))}"
         )
+
+    @staticmethod
+    def _sort_offers_by_mode(offers: list[dict[str, Any]], sort_mode: str = "ralc") -> list[dict[str, Any]]:
+        mode = (sort_mode or "ralc").strip().lower()
+
+        def _landed(o: dict[str, Any]) -> float:
+            return float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 1e9)
+
+        def _ralc(o: dict[str, Any]) -> float:
+            sp = o.get("specs") or {}
+            v = sp.get("ralc_uah")
+            return float(v) if v is not None else _landed(o)
+
+        def _risk(o: dict[str, Any]) -> float:
+            sp = o.get("specs") or {}
+            v = sp.get("risk_score")
+            return float(v) if v is not None else 0.5
+
+        if mode == "price":
+            return sorted(offers, key=lambda o: (_landed(o), _risk(o), -float(o.get("topsis_score") or 0.0)))
+        if mode == "safe":
+            return sorted(offers, key=lambda o: (_risk(o), _ralc(o), _landed(o)))
+        # default: optimal Risk-Adjusted Landed Cost (RALC)
+        return sorted(offers, key=lambda o: (_ralc(o), _landed(o), -float(o.get("topsis_score") or 0.0)))
+
+    @staticmethod
+    def _format_vision_banner(shown_offers: list[dict[str, Any]]) -> str:
+        if not shown_offers:
+            return ""
+        total = len(shown_offers)
+        verified = sum(
+            1
+            for o in shown_offers
+            if bool((o.get("specs") or {}).get("vision_verified"))
+            or (
+                (o.get("specs") or {}).get("vision_prob") is not None
+                and float((o.get("specs") or {}).get("vision_prob") or 0.0) >= 0.60
+            )
+        )
+        statuses = {
+            str((o.get("specs") or {}).get("vision_gate_status") or "")
+            for o in shown_offers
+            if (o.get("specs") or {}).get("vision_gate_status")
+        }
+        if verified == total and total > 0:
+            return f"👁️ <b>Візуальний контроль Gemma 4:</b> ✅ {verified}/{total} (100%)"
+        if verified > 0:
+            return f"👁️ <b>Візуальний контроль Gemma 4:</b> {verified}/{total} перевірено"
+        if "PAUSED_BATTERY" in statuses:
+            return "🔋 <b>Візуальний контроль:</b> на паузі (низький заряд батареї ПК)"
+        if "UNVERIFIED_OFFLINE" in statuses:
+            return "👁️ <b>Візуальний контроль:</b> очікує локальний Ollama (fail-open)"
+        return ""
+
+    @staticmethod
+    def _build_sort_mode_row(callback_prefix: str, active_sort: str = "ralc") -> list[dict[str, str]]:
+        mode = (active_sort or "ralc").strip().lower()
+        specs_btn = [
+            ("ralc", "⚖️ RALC"),
+            ("safe", "🛡️ Безпечні"),
+            ("price", "💸 Мін. ціна"),
+        ]
+        return [
+            {
+                "text": (f"• {lbl}" if key == mode else lbl),
+                "callback_data": f"{callback_prefix}:{key}",
+            }
+            for key, lbl in specs_btn
+        ]
 
     @classmethod
     def _group_offers_by_model(cls, bundle: dict[str, Any]) -> list[dict[str, Any]]:
@@ -712,13 +792,16 @@ class TelegramRelayDaemon:
         model_idx: int,
         model_group: dict[str, Any],
         active_channel: str = "all",
+        active_sort: str = "ralc",
     ) -> dict[str, Any]:
         offs = model_group.get("offers") or []
-        rows = cls._build_channel_filter_rows(offs, f"mchart:{tid[:36]}:{model_idx}", active_channel=active_channel)
+        rows = cls._build_channel_filter_rows(offs, f"mchart:{tid[:28]}:{model_idx}", active_channel=active_channel)
+        rows.append(cls._build_sort_mode_row(f"mchart:{tid[:28]}:{model_idx}:{active_channel[:10]}", active_sort=active_sort))
         rows.append([{"text": "🖼 Фото і характеристики", "callback_data": f"mview:{tid[:42]}:{model_idx}"}])
         filtered = offs if active_channel == "all" else [o for o in offs if str(o.get("channel") or "").lower() == active_channel]
-        if filtered:
-            top_oid = str(filtered[0].get("offer_id") or "")
+        sorted_filtered = cls._sort_offers_by_mode(filtered, sort_mode=active_sort)
+        if sorted_filtered:
+            top_oid = str(sorted_filtered[0].get("offer_id") or "")
             if top_oid and len(top_oid) <= 48:
                 rows.append(
                     [
@@ -746,9 +829,9 @@ class TelegramRelayDaemon:
             for idx, g in enumerate(groups[:10]):
                 label = f"🏷 {g['display_name'][:26]} · від {_fmt_uah(g['min_uah'])} ({len(g['offers'])})"
                 rows.append([{"text": label[:60], "callback_data": f"mview:{tid[:42]}:{idx}"}])
-            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}"))
+            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}"))
         elif groups:
-            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}"))
+            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}"))
             top_oid = str(groups[0]["offers"][0].get("offer_id") or "")
             if top_oid and len(top_oid) <= 48:
                 rows.append(
@@ -805,27 +888,42 @@ class TelegramRelayDaemon:
         model_group: dict[str, Any],
         *,
         channel: str = "all",
+        sort_mode: str = "ralc",
         max_offers: int = 10,
     ) -> None:
         all_offs = model_group.get("offers") or []
         ch_clean = (channel or "all").strip().lower()
-        offs = all_offs if ch_clean == "all" else [o for o in all_offs if str(o.get("channel") or "").lower() == ch_clean]
+        sort_clean = (sort_mode or "ralc").strip().lower()
+        filtered = all_offs if ch_clean == "all" else [o for o in all_offs if str(o.get("channel") or "").lower() == ch_clean]
+        offs = self._sort_offers_by_mode(filtered, sort_mode=sort_clean)
         prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in offs]
         med = self._calc_median(prices)
         ch_title = "усі канали" if ch_clean == "all" else CHANNEL_LABELS.get(ch_clean, ch_clean.upper())
+        sort_labels = {"ralc": "⚖️ оптимальний RALC", "safe": "🛡️ мінімум ризику", "price": "💸 мін. ціна"}
+        sort_title = sort_labels.get(sort_clean, "⚖️ оптимальний RALC")
         name = str(model_group.get("display_name") or "Модель")
 
-        lines = [f"📊 <b>{_esc(name)}</b> ({_esc(ch_title)}) — Топ-{min(max_offers, len(offs))}"]
+        shown = offs[:max_offers]
+        lines = [f"📊 <b>{_esc(name)}</b> ({_esc(ch_title)}) — Топ-{len(shown)} ({sort_title})"]
         if med > 0:
             lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(offs)}")
+        v_banner = self._format_vision_banner(shown)
+        if v_banner:
+            lines.append(v_banner)
         lines.append("")
-        if not offs:
+        if not shown:
             lines.append("ℹ️ У цьому каналі немає пропозицій для даної моделі.")
         else:
-            for idx, off in enumerate(offs[:max_offers], start=1):
+            for idx, off in enumerate(shown, start=1):
                 lines.append(self._format_offer_line_html(idx, off, median_uah=med))
 
-        inline_kb = self._build_model_chart_buttons(tid, model_idx, model_group, active_channel=ch_clean)
+        inline_kb = self._build_model_chart_buttons(
+            tid,
+            model_idx,
+            model_group,
+            active_channel=ch_clean,
+            active_sort=sort_clean,
+        )
         await self.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup=inline_kb)
 
     async def send_all_models_chart(
@@ -834,6 +932,7 @@ class TelegramRelayDaemon:
         bundle: dict[str, Any],
         *,
         channel: str = "all",
+        sort_mode: str = "ralc",
         max_offers: int = 10,
     ) -> None:
         tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
@@ -841,29 +940,31 @@ class TelegramRelayDaemon:
         query = str(task.get("raw_query") or tid)
         ranked = bundle.get("ranked_offers") or []
         ch_clean = (channel or "all").strip().lower()
+        sort_clean = (sort_mode or "ralc").strip().lower()
         filtered = ranked if ch_clean == "all" else [o for o in ranked if str(o.get("channel") or "").lower() == ch_clean]
-        sorted_offs = sorted(
-            filtered,
-            key=lambda o: (
-                float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 1e9),
-                -float(o.get("topsis_score") or 0.0),
-            ),
-        )
+        sorted_offs = self._sort_offers_by_mode(filtered, sort_mode=sort_clean)
         prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in sorted_offs]
         med = self._calc_median(prices)
         ch_title = "усі канали" if ch_clean == "all" else CHANNEL_LABELS.get(ch_clean, ch_clean.upper())
+        sort_labels = {"ralc": "⚖️ оптимальний RALC", "safe": "🛡️ мінімум ризику", "price": "💸 мін. ціна"}
+        sort_title = sort_labels.get(sort_clean, "⚖️ оптимальний RALC")
 
-        lines = [f"🏆 <b>{_esc(query[:65])}</b>\n📊 Топ-{min(max_offers, len(sorted_offs))} ({_esc(ch_title)}) з доставкою"]
+        shown = sorted_offs[:max_offers]
+        lines = [f"🏆 <b>{_esc(query[:65])}</b>\n📊 Топ-{len(shown)} ({_esc(ch_title)} · {sort_title})"]
         if med > 0:
             lines.append(f"📈 Загальна медіана: <b>{_fmt_uah(med)}</b> · Усього: {len(sorted_offs)} проп.")
+        v_banner = self._format_vision_banner(shown)
+        if v_banner:
+            lines.append(v_banner)
         lines.append("")
-        if not sorted_offs:
+        if not shown:
             lines.append("ℹ️ У цьому каналі поки немає пропозицій.")
         else:
-            for idx, off in enumerate(sorted_offs[:max_offers], start=1):
+            for idx, off in enumerate(shown, start=1):
                 lines.append(self._format_offer_line_html(idx, off, median_uah=med))
 
-        rows = self._build_channel_filter_rows(ranked, f"chart_all:{tid[:38]}", active_channel=ch_clean)
+        rows = self._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}", active_channel=ch_clean)
+        rows.append(self._build_sort_mode_row(f"chart_all:{tid[:30]}:{ch_clean[:10]}", active_sort=sort_clean))
         if sorted_offs:
             top_oid = str(sorted_offs[0].get("offer_id") or "")
             if top_oid and len(top_oid) <= 48:
@@ -994,20 +1095,142 @@ class TelegramRelayDaemon:
         self._save_tasks_manifest(manifest)
         return compiled
 
-    async def _run_harvest_background(self, chat_id: int, filter_task_id: Optional[str] = None) -> None:
+    @staticmethod
+    def _resolve_harvest_pages(task_obj: Optional[dict[str, Any]] = None) -> int:
+        env_raw = os.environ.get("OMNI_HARVEST_PAGES", "").strip()
+        if env_raw.isdigit():
+            return max(1, min(5, int(env_raw)))
+        if task_obj:
+            explicit = task_obj.get("max_pages")
+            if explicit is not None:
+                try:
+                    return max(1, min(5, int(explicit)))
+                except (TypeError, ValueError):
+                    pass
+            try:
+                from omni_agent.core.research_scheduler import ResearchTier, compute_research_tier
+
+                tier_cfg = compute_research_tier(task_obj.get("max_budget_uah"))
+                if tier_cfg.tier == ResearchTier.L_MARATHON:
+                    return 3
+                if tier_cfg.tier == ResearchTier.M_STANDARD:
+                    return 2
+            except Exception:
+                pass
+        return 1
+
+    async def _build_local_ai_diag_html(self) -> str:
+        """One-tap diagnostic of Ollama models, battery guard, SQLite AI caches, and ResearchJobQueue."""
+        from omni_agent.core.jury_verifier import check_battery_guard
+        from omni_agent.core.research_scheduler import ResearchJobQueue
+
+        ollama_base = (os.environ.get("OMNI_LOCAL_VERIFIER_URL") or "").strip().rstrip("/")
+        jev_model = (os.environ.get("OMNI_JEV_MODEL") or "gemma4:e2b").strip()
+        risk_model = (os.environ.get("OMNI_RISK_JEV_MODEL") or jev_model).strip()
+        vision_model = (os.environ.get("OMNI_VISION_MODEL") or "gemma4:e4b").strip()
+
+        lines = ["🧪 <b>Діагностика локального AI-стеку (Sprint 13)</b>\n"]
+
+        # 1. Ollama availability & installed models
+        if not ollama_base:
+            lines.append("• <b>Ollama:</b> ⚪ Не налаштовано (<code>OMNI_LOCAL_VERIFIER_URL</code> порожній)")
+        else:
+            try:
+                async with httpx.AsyncClient(timeout=4.0, transport=self.transport) as client:
+                    resp = await client.get(f"{ollama_base}/api/tags")
+                    resp.raise_for_status()
+                    payload = resp.json()
+                models = [str(m.get("name") or "") for m in (payload.get("models") or []) if m.get("name")]
+                has_jev = any(jev_model in m for m in models)
+                has_vis = any(vision_model in m for m in models)
+                lines.append(f"• <b>Ollama ({_esc(ollama_base)}):</b> 🟢 Онлайн ({len(models)} мод.)")
+                lines.append(
+                    f"  ├ Jev / Risk-Jev (<code>{_esc(jev_model)}</code> / <code>{_esc(risk_model)}</code>): "
+                    + ("✅ готово" if has_jev else "⚠️ не завантажено")
+                )
+                lines.append(
+                    f"  └ Vision Judge (<code>{_esc(vision_model)}</code>): "
+                    + ("✅ готово" if has_vis else "⚠️ не завантажено")
+                )
+            except Exception as exc:
+                lines.append(
+                    f"• <b>Ollama ({_esc(ollama_base)}):</b> 🔴 Офлайн / недоступний "
+                    f"(<i>{_esc(type(exc).__name__)}</i>) — працює fail-open"
+                )
+
+        # 2. Battery Guard
+        batt_ok, batt_msg = check_battery_guard(min_battery_pct=25)
+        allow_batt = os.environ.get("OMNI_ALLOW_BATTERY_AI", "0").strip().lower() in ("1", "true", "yes")
+        b_icon = "🔋🟢" if batt_ok else ("🔋🟡 (примусово)" if allow_batt else "🔋🔴 (пауза AI)")
+        lines.append(f"• <b>Живлення:</b> {b_icon} {_esc(batt_msg)}")
+
+        # 3. SQLite verification caches
+        import sqlite3 as _sqlite3
+
+        counts: dict[str, int] = {}
+        if self.db_path.exists():
+            try:
+                conn = _sqlite3.connect(str(self.db_path))
+                for tbl in ("offer_verifications", "offer_risk_verdicts", "vision_verdicts"):
+                    try:
+                        cur = conn.execute(f"SELECT COUNT(*) FROM {tbl}")
+                        counts[tbl] = int(cur.fetchone()[0])
+                    except Exception:
+                        counts[tbl] = 0
+                conn.close()
+            except Exception:
+                pass
+        lines.append(
+            f"• <b>Кеш вердиктів:</b> Jury={counts.get('offer_verifications', 0)} · "
+            f"Risk={counts.get('offer_risk_verdicts', 0)} · Vision={counts.get('vision_verdicts', 0)}"
+        )
+
+        # 4. ResearchJobQueue status
+        try:
+            with ResearchJobQueue(db_path=self.db_path) as q:
+                jobs = q.list_jobs()
+            if jobs:
+                by_status: dict[str, int] = {}
+                for j in jobs:
+                    st = str(j.get("status") or "UNKNOWN")
+                    by_status[st] = by_status.get(st, 0) + 1
+                summary = ", ".join(f"{k}={v}" for k, v in sorted(by_status.items()))
+                lines.append(f"• <b>Фонова черга хвиль:</b> {len(jobs)} ({_esc(summary)})")
+            else:
+                lines.append("• <b>Фонова черга хвиль:</b> порожня")
+        except Exception:
+            pass
+
+        pages_env = os.environ.get("OMNI_HARVEST_PAGES", "").strip() or "авто за бюджетом (1–3)"
+        bg_flag = os.environ.get("OMNI_ENABLE_BG_RESEARCH", "0").strip().lower() in ("1", "true", "yes")
+        lines.append(f"• <b>Глибина сторінок:</b> {_esc(pages_env)} · <b>Фоновий марафон:</b> {'🟢 увімк.' if bg_flag else '⚪ вимк.'}")
+        return "\n".join(lines)
+
+    async def _run_harvest_background(
+        self,
+        chat_id: int,
+        filter_task_id: Optional[str] = None,
+        *,
+        override_pages: Optional[int] = None,
+        custom_manifest_path: Optional[Path] = None,
+        silent_no_change: bool = False,
+    ) -> list[dict[str, Any]]:
         self._stop_requested = False
         try:
-            tasks_arg = self.tasks_path
-            if filter_task_id:
+            tasks_arg = custom_manifest_path or self.tasks_path
+            selected_task: Optional[dict[str, Any]] = None
+            if filter_task_id and custom_manifest_path is None:
                 manifest = self._load_tasks_manifest()
                 matched = [t for t in manifest.get("tasks", []) if t.get("task_id") == filter_task_id]
                 if not matched:
-                    await self.send_message(
-                        chat_id,
-                        "😕 Цей товар не знайдено у списку. Можливо, його вже видалили.",
-                        reply_markup=MAIN_MENU_KEYBOARD,
-                    )
-                    return
+                    if not silent_no_change:
+                        await self.send_message(
+                            chat_id,
+                            "😕 Цей товар не знайдено у списку. Можливо, його вже видалили.",
+                            reply_markup=MAIN_MENU_KEYBOARD,
+                        )
+                    return []
+                selected_task = matched[0]
                 tmp_manifest = self.output_dir / f"_tg_{filter_task_id}.json"
                 self.output_dir.mkdir(parents=True, exist_ok=True)
                 tmp_manifest.write_text(
@@ -1016,6 +1239,11 @@ class TelegramRelayDaemon:
                 )
                 tasks_arg = tmp_manifest
 
+            pages_n = (
+                max(1, min(5, int(override_pages)))
+                if override_pages is not None
+                else self._resolve_harvest_pages(selected_task)
+            )
             cmd = [
                 sys.executable,
                 str(self.harvester_script),
@@ -1023,6 +1251,8 @@ class TelegramRelayDaemon:
                 str(tasks_arg),
                 "--output-dir",
                 str(self.output_dir),
+                "--pages",
+                str(pages_n),
             ]
             if self.use_chrome:
                 cmd.append("--chrome")
@@ -1049,53 +1279,66 @@ class TelegramRelayDaemon:
                 friendly_msg, detail = _diagnose_harvest_error(rc, out_text, stopped_by_user=self._stop_requested)
                 now_str = datetime.now(timezone.utc).strftime("%H:%M UTC")
                 self._last_run_summary = f"{friendly_msg} ({now_str})"
-                body = f"{_esc(friendly_msg)}"
-                if detail:
-                    body += f"\n\n<i>Причина: {_esc(detail)}</i>"
-                retry_cb = f"harvest:{filter_task_id[:50]}" if filter_task_id else "harvest_all"
-                await self.send_message(
-                    chat_id,
-                    body,
-                    parse_mode="HTML",
-                    reply_markup={
-                        "inline_keyboard": [
-                            [
-                                {"text": "🔄 Спробувати ще раз", "callback_data": retry_cb},
-                                {"text": "🛍 Мої товари", "callback_data": "tasks"},
+                if not silent_no_change:
+                    body = f"{_esc(friendly_msg)}"
+                    if detail:
+                        body += f"\n\n<i>Причина: {_esc(detail)}</i>"
+                    retry_cb = f"harvest:{filter_task_id[:50]}" if filter_task_id else "harvest_all"
+                    await self.send_message(
+                        chat_id,
+                        body,
+                        parse_mode="HTML",
+                        reply_markup={
+                            "inline_keyboard": [
+                                [
+                                    {"text": "🔄 Спробувати ще раз", "callback_data": retry_cb},
+                                    {"text": "🛍 Мої товари", "callback_data": "tasks"},
+                                ]
                             ]
-                        ]
-                    },
-                )
-                return
+                        },
+                    )
+                return []
 
             latest_json = self.output_dir / "latest_relay_result.json"
             now_str = datetime.now(timezone.utc).strftime("%H:%M UTC")
+            bundles: list[dict[str, Any]] = []
             if self.run_ingest and latest_json.exists():
                 from omni_agent.storage.relay_ingest import ingest_relay_file
 
                 bundles = await ingest_relay_file(latest_json, db_path=self.db_path)
-                self._last_run_summary = f"✅ Оновлено ціни для {len(bundles)} товар(ів) о {now_str}"
-                for b in bundles[:6]:
-                    await self.send_task_card(chat_id, b, max_offers=10)
+                self._last_run_summary = f"✅ Оновлено ціни для {len(bundles)} товар(ів) о {now_str} (стор.: {pages_n})"
+                if not silent_no_change:
+                    for b in bundles[:6]:
+                        await self.send_task_card(chat_id, b, max_offers=10)
             else:
                 self._last_run_summary = f"✅ Пошук цін завершено о {now_str}"
-                await self.send_message(chat_id, self._last_run_summary, reply_markup=MAIN_MENU_KEYBOARD)
+                if not silent_no_change:
+                    await self.send_message(chat_id, self._last_run_summary, reply_markup=MAIN_MENU_KEYBOARD)
 
             catalog_html = self.output_dir / "CATALOG_REPORT.html"
-            if catalog_html.exists():
+            if catalog_html.exists() and not silent_no_change:
                 await self.send_document(chat_id, catalog_html, caption="📦 Повний каталог знайдених пропозицій")
+            return bundles
         except Exception as exc:
             self._active_proc = None
-            await self.send_message(
-                chat_id,
-                f"😕 Щось пішло не так під час пошуку цін.\n<i>{_esc(type(exc).__name__)}: {_esc(exc)}</i>",
-                parse_mode="HTML",
-                reply_markup=MAIN_MENU_KEYBOARD,
-            )
+            if not silent_no_change:
+                await self.send_message(
+                    chat_id,
+                    f"😕 Щось пішло не так під час пошуку цін.\n<i>{_esc(type(exc).__name__)}: {_esc(exc)}</i>",
+                    parse_mode="HTML",
+                    reply_markup=MAIN_MENU_KEYBOARD,
+                )
+            return []
 
     async def handle_callback(self, chat_id: int, callback_id: str, data: str) -> None:
         if not self.is_authorized(chat_id):
             await self.answer_callback(callback_id, "⛔ Доступ заборонено")
+            return
+
+        if data == "diag_ai":
+            await self.answer_callback(callback_id, "🧪 Перевіряю локальний AI…")
+            diag_html = await self._build_local_ai_diag_html()
+            await self.send_message(chat_id, diag_html, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
         if data == "tasks":
@@ -1156,28 +1399,46 @@ class TelegramRelayDaemon:
             return
 
         if data.startswith("mchart:"):
-            parts = data.split(":", 3)
+            parts = data.split(":", 4)
             await self.answer_callback(callback_id)
-            if len(parts) == 4 and parts[2].isdigit():
-                _, tid, idx_str, ch = parts
-                idx = int(idx_str)
+            if len(parts) >= 4 and parts[2].isdigit():
+                tid = parts[1]
+                idx = int(parts[2])
+                ch = parts[3]
+                sort_mode = parts[4] if len(parts) >= 5 else "ralc"
                 bundle = self._get_bundle_from_db(tid)
                 if bundle is not None:
                     groups = self._group_offers_by_model(bundle)
                     if 0 <= idx < len(groups):
-                        await self.send_model_chart(chat_id, tid, idx, groups[idx], channel=ch, max_offers=10)
+                        await self.send_model_chart(
+                            chat_id,
+                            tid,
+                            idx,
+                            groups[idx],
+                            channel=ch,
+                            sort_mode=sort_mode,
+                            max_offers=10,
+                        )
                         return
             await self.send_message(chat_id, "😕 Чарт не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
         if data.startswith("chart_all:"):
-            parts = data.split(":", 2)
+            parts = data.split(":", 3)
             await self.answer_callback(callback_id)
-            if len(parts) == 3:
-                _, tid, ch = parts
+            if len(parts) >= 3:
+                tid = parts[1]
+                ch = parts[2]
+                sort_mode = parts[3] if len(parts) >= 4 else "ralc"
                 bundle = self._get_bundle_from_db(tid)
                 if bundle is not None:
-                    await self.send_all_models_chart(chat_id, bundle, channel=ch, max_offers=10)
+                    await self.send_all_models_chart(
+                        chat_id,
+                        bundle,
+                        channel=ch,
+                        sort_mode=sort_mode,
+                        max_offers=10,
+                    )
                     return
             await self.send_message(chat_id, "😕 Дані не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
             return
@@ -1625,6 +1886,7 @@ class TelegramRelayDaemon:
                 "• <b>🔍 Оновити всі ціни</b> — перевірити свіжі ціни по всіх магазинах\n"
                 "• <b>➕ Додати товар</b> — додати товар із вимогами, заборонами й бюджетом\n"
                 "• <b>📊 Стан</b> — перевірити, чи все працює на домашньому ПК\n"
+                "• <b>🧪 /diag</b> — перевірити локальний Ollama (Gemma 4), батарею та кеш AI\n"
                 "• <b>⚙️ Оновити бота</b> — завантажити найсвіжішу версію",
                 parse_mode="HTML",
                 reply_markup=MAIN_MENU_KEYBOARD,
@@ -1642,6 +1904,9 @@ class TelegramRelayDaemon:
             )
             return ""
 
+        if cmd in ("/diag", "/ai"):
+            return await self._build_local_ai_diag_html()
+
         if cmd == "/status":
             running = self._harvest_task is not None and not self._harvest_task.done()
             manifest = self._load_tasks_manifest()
@@ -1651,7 +1916,8 @@ class TelegramRelayDaemon:
                 f"📊 Стан помічника\n\n"
                 f"• Робота: {state_line}\n"
                 f"• Товарів у списку: {t_count}\n"
-                f"• Останній пошук: {self._last_run_summary}"
+                f"• Останній пошук: {self._last_run_summary}\n"
+                f"• Перевірити локальний AI (Ollama/Gemma 4): /diag"
             )
 
         if cmd in ("/tasks", "/show"):
@@ -1817,6 +2083,132 @@ class TelegramRelayDaemon:
                     break
         return processed
 
+    async def _tick_research_scheduler(self) -> bool:
+        """
+        Periodically advance one background multi-wave research job from `ResearchJobQueue`
+        when `OMNI_ENABLE_BG_RESEARCH=1`, no harvest is currently running, and battery guard allows.
+        Returns True if a background wave was triggered, False otherwise.
+        """
+        if os.environ.get("OMNI_ENABLE_BG_RESEARCH", "0").strip().lower() not in ("1", "true", "yes"):
+            return False
+        if not self.allowed_chat_ids:
+            return False
+        if self._harvest_task is not None and not self._harvest_task.done():
+            return False
+
+        import time as _time
+
+        now_mono = _time.monotonic()
+        interval_sec = float(os.environ.get("OMNI_BG_TICK_INTERVAL_SEC", "300") or 300)
+        if self._last_bg_tick_ts > 0 and (now_mono - self._last_bg_tick_ts) < interval_sec:
+            return False
+        self._last_bg_tick_ts = now_mono
+
+        try:
+            from omni_agent.core.jury_verifier import check_battery_guard
+            from omni_agent.core.research_scheduler import (
+                ResearchJobQueue,
+                compute_research_tier,
+                expand_wide_spectrum_queries,
+            )
+
+            allow_batt = os.environ.get("OMNI_ALLOW_BATTERY_AI", "0").strip().lower() in ("1", "true", "yes")
+            batt_ok, _ = check_battery_guard(min_battery_pct=30)
+            effective_batt_ok = True if allow_batt else batt_ok
+
+            manifest = self._load_tasks_manifest()
+            tasks_list = manifest.get("tasks") or []
+            tasks_by_id = {str(t.get("task_id") or ""): t for t in tasks_list if t.get("task_id")}
+
+            with ResearchJobQueue(db_path=self.db_path) as q:
+                for tid, task_obj in tasks_by_id.items():
+                    cfg = compute_research_tier(task_obj.get("max_budget_uah"))
+                    if cfg.allow_background_marathon:
+                        q.enqueue_or_update(task_obj)
+                due_jobs = q.get_due_jobs(battery_ok=effective_batt_ok)
+
+            if not due_jobs:
+                return False
+
+            job = due_jobs[0]
+            tid = str(job["task_id"])
+            task_obj = tasks_by_id.get(tid)
+            if not task_obj:
+                return False
+
+            wave_idx = int(job.get("waves_completed") or 0)
+            expanded_task = dict(task_obj)
+            channels = list(expanded_task.get("channels") or ["rozetka", "prom", "aliexpress"])
+            expanded_queries = expand_wide_spectrum_queries(
+                expanded_task,
+                wave=wave_idx,
+                channels=channels,
+            )
+            if expanded_queries:
+                expanded_task["channel_queries"] = expanded_queries
+
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            wave_manifest = self.output_dir / f"_bg_wave_{tid}_w{wave_idx}.json"
+            wave_manifest.write_text(
+                json.dumps({"manifest_version": "1.0", "tasks": [expanded_task]}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+            primary_chat = sorted(self.allowed_chat_ids)[0]
+            pages_n = min(5, max(2, self._resolve_harvest_pages(expanded_task)))
+
+            async def _run_wave() -> None:
+                bundles = await self._run_harvest_background(
+                    primary_chat,
+                    filter_task_id=tid,
+                    override_pages=pages_n,
+                    custom_manifest_path=wave_manifest,
+                    silent_no_change=True,
+                )
+                best_uah: Optional[float] = None
+                med_uah: Optional[float] = None
+                has_antibot = False
+                if bundles:
+                    b0 = bundles[0]
+                    ranked = b0.get("ranked_offers") or []
+                    prices = [
+                        float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0)
+                        for o in ranked
+                        if float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) > 0
+                    ]
+                    if prices:
+                        best_uah = min(prices)
+                        med_uah = self._calc_median(prices)
+                    elif b0.get("manual_links"):
+                        has_antibot = True
+
+                with ResearchJobQueue(db_path=self.db_path) as q2:
+                    if has_antibot and best_uah is None:
+                        q2.mark_waiting_human(tid, "Антибот/CAPTCHA під час фонової хвилі")
+                        await self.send_message(
+                            primary_chat,
+                            f"🛑 <b>Потрібна ваша перевірка (антибот)</b> для <b>{_esc(self._find_task_label(tid))}</b>.\n"
+                            "Фоновий пошук поставлено на паузу (CAPTCHA ніколи не обходиться автоматично).",
+                            parse_mode="HTML",
+                            reply_markup={"inline_keyboard": [[{"text": "📦 Відкрити товар", "callback_data": f"show:{tid[:52]}"}]]},
+                        )
+                    else:
+                        upd = q2.mark_wave_done(tid, best_landed_uah=best_uah, median_uah=med_uah)
+                        if upd.get("is_price_drop_alert") and bundles:
+                            drop = float(upd.get("drop_pct") or 0.0)
+                            await self.send_message(
+                                primary_chat,
+                                f"📉 <b>Фоновий марафон знайшов знижку -{drop:.0f}%!</b>\n"
+                                f"📦 {_esc(self._find_task_label(tid))} — від <b>{_fmt_uah(best_uah or 0)}</b> (хвиля #{wave_idx + 1})",
+                                parse_mode="HTML",
+                                reply_markup={"inline_keyboard": [[{"text": "🏆 Відкрити чарт", "callback_data": f"chart_all:{tid[:30]}:all:ralc"}]]},
+                            )
+
+            self._harvest_task = asyncio.create_task(_run_wave())
+            return True
+        except Exception:
+            return False
+
     async def run_forever(self) -> int:
         update_flag = self.db_path.parent / "tg_just_updated.flag"
         if update_flag.exists():
@@ -1846,6 +2238,7 @@ class TelegramRelayDaemon:
                         pass
                     await self._ack_offset()
                     return RESTART_EXIT_CODE
+                await self._tick_research_scheduler()
             except asyncio.CancelledError:
                 return 0
             except Exception:

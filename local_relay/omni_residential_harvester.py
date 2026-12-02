@@ -533,6 +533,109 @@ def _make_manual_link(
     }
 
 
+PAGINATED_CHANNELS = ("prom", "rozetka", "aliexpress", "amazon_de")
+
+
+def clamp_max_pages(value: Any) -> int:
+    """Clamp requested page count cleanly into 1..5."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(5, n))
+
+
+def resolve_effective_max_pages(task: dict[str, Any], max_pages: int = 1) -> int:
+    """Resolve effective max_pages from CLI/caller value and optional task['max_pages']."""
+    cli_pages = clamp_max_pages(max_pages)
+    if cli_pages > 1:
+        return cli_pages
+    task_max = task.get("max_pages")
+    if task_max is not None:
+        return max(cli_pages, clamp_max_pages(task_max))
+    return cli_pages
+
+
+def build_paginated_search_url(channel: str, base_url: str, page: int) -> str:
+    """Build a paginated search URL for page >= 2; returns base_url unchanged for page <= 1."""
+    if not base_url:
+        return base_url
+    try:
+        page_num = int(page)
+    except (TypeError, ValueError):
+        return base_url
+    if page_num <= 1:
+        return base_url
+
+    ch = (channel or "").strip().lower()
+    if ch not in PAGINATED_CHANNELS and "?" not in base_url:
+        return base_url
+
+    parts = urllib.parse.urlsplit(base_url)
+    path = parts.path
+    if ch == "prom":
+        path = re.sub(r";page=\d+", "", path)
+
+    qsl = [
+        (k, v)
+        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        if k.lower() != "page"
+    ]
+    qsl.append(("page", str(page_num)))
+    new_query = urllib.parse.urlencode(qsl)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, new_query, parts.fragment))
+
+
+def _normalize_dedup_url(url: str) -> str:
+    u = (url or "").strip()
+    if not u:
+        return ""
+    parts = urllib.parse.urlsplit(u)
+    if parts.scheme and parts.netloc:
+        return urllib.parse.urlunsplit(
+            (parts.scheme.lower(), parts.netloc.lower(), parts.path, parts.query, "")
+        )
+    return u
+
+
+def _dedup_append_offers(
+    target_offers: list[dict[str, Any]],
+    page_offers: list[dict[str, Any]],
+    seen_ids: set[str],
+    seen_urls: set[str],
+) -> int:
+    """Append unique offers (by normalized offer_id or url) and return count of new offers added."""
+    added = 0
+    for off in page_offers:
+        oid = str(off.get("offer_id") or "").strip().lower()
+        norm_url = _normalize_dedup_url(str(off.get("url") or ""))
+        if oid and oid in seen_ids:
+            continue
+        if norm_url and norm_url in seen_urls:
+            continue
+        if oid:
+            seen_ids.add(oid)
+        if norm_url:
+            seen_urls.add(norm_url)
+        target_offers.append(off)
+        added += 1
+    return added
+
+
+def _sleep_before_next_page(channel: str, page_delay_sec: Optional[float] = None) -> None:
+    """Polite jittered delay before fetching page >= 2 (configurable/skip-able in tests)."""
+    if page_delay_sec is not None:
+        delay = float(page_delay_sec)
+        if delay > 0:
+            time.sleep(delay)
+        return
+    ch = (channel or "").strip().lower()
+    if ch in ("aliexpress", "amazon_de"):
+        time.sleep(random.uniform(2.5, 4.5))
+    else:
+        time.sleep(random.uniform(1.5, 3.0))
+
+
 # ---------------------------------------------------------------------------
 # Channel Parsers & Harvesters
 # ---------------------------------------------------------------------------
@@ -890,103 +993,132 @@ def harvest_rozetka(
     *,
     timeout: float = 15.0,
     max_hydrate: int = 24,
+    max_pages: int = 1,
+    page_delay_sec: Optional[float] = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    api_url = build_rozetka_api_url(query, category=str(task.get("category") or ""))
-    manual_url = build_rozetka_search_url(query)
+    eff_pages = clamp_max_pages(max_pages)
+    base_api_url = build_rozetka_api_url(query, category=str(task.get("category") or ""))
+    base_manual_url = build_rozetka_search_url(query)
     headers = {"Accept": "application/json, text/plain, */*"}
 
-    try:
-        sc, body, _ = http_get(api_url, headers=headers, referer="https://rozetka.com.ua/", timeout=timeout)
-    except Exception as exc:
-        return [], [
-            _make_manual_link(
-                task,
-                channel="rozetka",
-                route_country="UA",
-                currency="UAH",
-                reason_status="HTTP_ERROR",
-                direct_search_url=manual_url,
-                note=str(exc),
-            )
-        ]
+    all_offers: list[dict[str, Any]] = []
+    manual_links: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_urls: set[str] = set()
 
-    if is_antibot_challenge(sc, body):
-        return [], [
-            _make_manual_link(
-                task,
-                channel="rozetka",
-                route_country="UA",
-                currency="UAH",
-                reason_status=f"ANTIBOT_HTTP_{sc}",
-                direct_search_url=manual_url,
-            )
-        ]
+    for page in range(1, eff_pages + 1):
+        if page >= 2:
+            _sleep_before_next_page("rozetka", page_delay_sec)
 
-    try:
-        payload = json.loads(body)
-    except Exception as exc:
-        return [], [
-            _make_manual_link(
-                task,
-                channel="rozetka",
-                route_country="UA",
-                currency="UAH",
-                reason_status="NON_JSON_OR_WAF",
-                direct_search_url=manual_url,
-                note=str(exc),
-            )
-        ]
+        api_url = build_paginated_search_url("rozetka", base_api_url, page)
+        manual_url = build_paginated_search_url("rozetka", base_manual_url, page)
 
-    data = payload.get("data") if isinstance(payload, dict) else None
-    raw_goods = (data or {}).get("goods") if isinstance(data, dict) else None
-    if not isinstance(raw_goods, list) or not raw_goods:
-        return [], [
-            _make_manual_link(
-                task,
-                channel="rozetka",
-                route_country="UA",
-                currency="UAH",
-                reason_status="EMPTY_API_RESULT",
-                direct_search_url=manual_url,
-            )
-        ]
+        try:
+            sc, body, _ = http_get(api_url, headers=headers, referer="https://rozetka.com.ua/", timeout=timeout)
+        except Exception as exc:
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="rozetka",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status="HTTP_ERROR",
+                        direct_search_url=manual_url,
+                        note=str(exc),
+                    )
+                )
+            break
 
-    hydrated: list[dict[str, Any]] = []
-    stub_ids: list[str] = []
-    for g in raw_goods:
-        if not isinstance(g, dict):
-            continue
-        if (g.get("title") or g.get("name")) and g.get("price") is not None:
-            hydrated.append(g)
-        elif g.get("id") is not None and len(stub_ids) < max_hydrate:
-            stub_ids.append(str(g["id"]))
+        if is_antibot_challenge(sc, body):
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="rozetka",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status=f"ANTIBOT_HTTP_{sc}",
+                        direct_search_url=manual_url,
+                    )
+                )
+            break
 
-    if stub_ids:
-        def _fetch_stub(gid: str) -> Optional[dict[str, Any]]:
-            p_url = (
-                "https://product-api.rozetka.com.ua/v4/goods/get-main"
-                f"?front-type=xl&country=UA&lang=ua&goodsId={gid}"
-            )
-            try:
-                psc, pbody, _ = http_get(p_url, headers=headers, referer="https://rozetka.com.ua/", timeout=timeout)
-                if psc != 200 or is_antibot_challenge(psc, pbody):
+        try:
+            payload = json.loads(body)
+        except Exception as exc:
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="rozetka",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status="NON_JSON_OR_WAF",
+                        direct_search_url=manual_url,
+                        note=str(exc),
+                    )
+                )
+            break
+
+        data = payload.get("data") if isinstance(payload, dict) else None
+        raw_goods = (data or {}).get("goods") if isinstance(data, dict) else None
+        if not isinstance(raw_goods, list) or not raw_goods:
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="rozetka",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status="EMPTY_API_RESULT",
+                        direct_search_url=manual_url,
+                    )
+                )
+            break
+
+        hydrated: list[dict[str, Any]] = []
+        stub_ids: list[str] = []
+        for g in raw_goods:
+            if not isinstance(g, dict):
+                continue
+            if (g.get("title") or g.get("name")) and g.get("price") is not None:
+                hydrated.append(g)
+            elif g.get("id") is not None and len(stub_ids) < max_hydrate:
+                stub_ids.append(str(g["id"]))
+
+        if stub_ids:
+            def _fetch_stub(gid: str) -> Optional[dict[str, Any]]:
+                p_url = (
+                    "https://product-api.rozetka.com.ua/v4/goods/get-main"
+                    f"?front-type=xl&country=UA&lang=ua&goodsId={gid}"
+                )
+                try:
+                    psc, pbody, _ = http_get(p_url, headers=headers, referer="https://rozetka.com.ua/", timeout=timeout)
+                    if psc != 200 or is_antibot_challenge(psc, pbody):
+                        return None
+                    parsed = json.loads(pbody)
+                    item_data = parsed.get("data") if isinstance(parsed, dict) else None
+                    if isinstance(item_data, dict):
+                        item_data.setdefault("id", gid)
+                        return item_data
+                except Exception:
                     return None
-                parsed = json.loads(pbody)
-                item_data = parsed.get("data") if isinstance(parsed, dict) else None
-                if isinstance(item_data, dict):
-                    item_data.setdefault("id", gid)
-                    return item_data
-            except Exception:
                 return None
-            return None
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, len(stub_ids))) as pool:
-            for res in pool.map(_fetch_stub, stub_ids):
-                if res is not None:
-                    hydrated.append(res)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, len(stub_ids))) as pool:
+                for res in pool.map(_fetch_stub, stub_ids):
+                    if res is not None:
+                        hydrated.append(res)
 
-    offers, mlink = parse_rozetka_goods(hydrated, task, manual_url)
-    return offers, ([mlink] if mlink else [])
+        page_offers, mlink = parse_rozetka_goods(hydrated, task, manual_url)
+        added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+        if added == 0:
+            if page == 1 and mlink:
+                manual_links.append(mlink)
+            break
+
+    return all_offers, manual_links
 
 
 # ---------------------------------------------------------------------------
@@ -1106,51 +1238,61 @@ def harvest_prom(
     query: str,
     *,
     timeout: float = 15.0,
+    max_pages: int = 1,
+    page_delay_sec: Optional[float] = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    url = build_prom_search_url(query)
-    try:
-        sc, body, final_url = http_get(url, referer="https://prom.ua/", timeout=timeout)
-    except Exception as exc:
-        return [], [
-            _make_manual_link(
-                task,
-                channel="prom",
-                route_country="UA",
-                currency="UAH",
-                reason_status="HTTP_ERROR",
-                direct_search_url=url,
-                note=str(exc),
-            )
-        ]
+    eff_pages = clamp_max_pages(max_pages)
+    base_url = build_prom_search_url(query)
+    all_offers: list[dict[str, Any]] = []
+    manual_links: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_urls: set[str] = set()
 
-    if is_antibot_challenge(sc, body):
-        return [], [
-            _make_manual_link(
-                task,
-                channel="prom",
-                route_country="UA",
-                currency="UAH",
-                reason_status=f"ANTIBOT_HTTP_{sc}",
-                direct_search_url=final_url or url,
-            )
-        ]
+    for page in range(1, eff_pages + 1):
+        if page >= 2:
+            _sleep_before_next_page("prom", page_delay_sec)
 
-    offers, mlink = parse_prom_html(body, task, url)
-    if offers:
-        sep = "&" if "?" in url else "?"
-        url_p2 = f"{url}{sep}page=2"
+        url = build_paginated_search_url("prom", base_url, page)
+        referer = "https://prom.ua/" if page == 1 else base_url
         try:
-            sc2, body2, _ = http_get(url_p2, referer=url, timeout=timeout)
-            if sc2 == 200 and body2 and not is_antibot_challenge(sc2, body2):
-                offers2, _ = parse_prom_html(body2, task, url_p2)
-                seen_u = {o.get("url") for o in offers}
-                for o2 in offers2:
-                    if o2.get("url") not in seen_u:
-                        seen_u.add(o2.get("url"))
-                        offers.append(o2)
-        except Exception:
-            pass
-    return offers, ([mlink] if mlink else [])
+            sc, body, final_url = http_get(url, referer=referer, timeout=timeout)
+        except Exception as exc:
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="prom",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status="HTTP_ERROR",
+                        direct_search_url=url,
+                        note=str(exc),
+                    )
+                )
+            break
+
+        if is_antibot_challenge(sc, body):
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="prom",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status=f"ANTIBOT_HTTP_{sc}",
+                        direct_search_url=final_url or url,
+                    )
+                )
+            break
+
+        page_offers, mlink = parse_prom_html(body, task, url)
+        added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+        if added == 0:
+            if page == 1 and mlink:
+                manual_links.append(mlink)
+            break
+
+    return all_offers, manual_links
 
 
 # ---------------------------------------------------------------------------
@@ -1863,10 +2005,13 @@ def harvest_aliexpress(
     use_chrome: bool = False,
     chrome_path: Optional[str] = None,
     timeout: float = 20.0,
+    max_pages: int = 1,
+    page_delay_sec: Optional[float] = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     global _ALIEXPRESS_LAST_TS, _APIFY_LOW_BALANCE
+    eff_pages = clamp_max_pages(max_pages)
     sort_by = task.get("aliexpress_sort")
-    url = build_aliexpress_search_url(query, sort_by=str(sort_by) if sort_by else None)
+    base_url = build_aliexpress_search_url(query, sort_by=str(sort_by) if sort_by else None)
     apify_token = _get_apify_token()
     if apify_token and not _APIFY_LOW_BALANCE:
         try:
@@ -1877,56 +2022,86 @@ def harvest_aliexpress(
             print(f"[apify] AliExpress fallback to local HTTP ({exc})", file=sys.stderr)
 
     cookies = {"aep_usuc_f": "site=glo&c_tp=USD&region=UA&b_locale=en_US"}
-    with _ALIEXPRESS_LOCK:
-        now = time.monotonic()
-        wait_s = (_ALIEXPRESS_LAST_TS + random.uniform(4.5, 6.5)) - now
-        if wait_s > 0:
-            time.sleep(wait_s)
-        _ALIEXPRESS_LAST_TS = time.monotonic()
-        try:
-            sc, body, final_url = http_get(
-                url,
-                cookies=cookies,
-                accept_language="en-US,en;q=0.9",
-                timeout=timeout,
-            )
-        except Exception as exc:
-            return [], [
-                _make_manual_link(
-                    task,
-                    channel="aliexpress",
-                    route_country="UA",
-                    currency="USD",
-                    reason_status="HTTP_ERROR",
-                    direct_search_url=url,
-                    note=str(exc),
-                )
-            ]
+    all_offers: list[dict[str, Any]] = []
+    manual_links: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_urls: set[str] = set()
 
-    if is_antibot_challenge(sc, body):
-        if use_chrome and chrome_path:
+    for page in range(1, eff_pages + 1):
+        if page >= 2:
+            _sleep_before_next_page("aliexpress", page_delay_sec)
+
+        url = build_paginated_search_url("aliexpress", base_url, page)
+        with _ALIEXPRESS_LOCK:
+            if page_delay_sec is None:
+                now = time.monotonic()
+                wait_s = (_ALIEXPRESS_LAST_TS + random.uniform(4.5, 6.5)) - now
+                if wait_s > 0:
+                    time.sleep(wait_s)
+            _ALIEXPRESS_LAST_TS = time.monotonic()
+            try:
+                sc, body, final_url = http_get(
+                    url,
+                    cookies=cookies,
+                    accept_language="en-US,en;q=0.9",
+                    timeout=timeout,
+                )
+            except Exception as exc:
+                if page == 1:
+                    manual_links.append(
+                        _make_manual_link(
+                            task,
+                            channel="aliexpress",
+                            route_country="UA",
+                            currency="USD",
+                            reason_status="HTTP_ERROR",
+                            direct_search_url=url,
+                            note=str(exc),
+                        )
+                    )
+                break
+
+        if is_antibot_challenge(sc, body):
+            if page == 1 and sc not in (403, 429, 503) and use_chrome and chrome_path:
+                chrome_body = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
+                if chrome_body and not is_antibot_challenge(200, chrome_body):
+                    page_offers, mlink = parse_aliexpress_html(chrome_body, task, url)
+                    added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+                    if added > 0:
+                        continue
+            if page == 1:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="aliexpress",
+                        route_country="UA",
+                        currency="USD",
+                        reason_status=f"ANTIBOT_HTTP_{sc}",
+                        direct_search_url=final_url or url,
+                    )
+                )
+            break
+
+        page_offers, mlink = parse_aliexpress_html(body, task, url)
+        if not page_offers and page == 1 and use_chrome and chrome_path and not (
+            mlink and "ANTIBOT" in str(mlink.get("reason_status") or "")
+        ):
             chrome_body = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
             if chrome_body and not is_antibot_challenge(200, chrome_body):
-                offers, mlink = parse_aliexpress_html(chrome_body, task, url)
-                if offers:
-                    return offers, ([mlink] if mlink else [])
-        return [], [
-            _make_manual_link(
-                task,
-                channel="aliexpress",
-                route_country="UA",
-                currency="USD",
-                reason_status=f"ANTIBOT_HTTP_{sc}",
-                direct_search_url=final_url or url,
-            )
-        ]
+                page_offers, mlink = parse_aliexpress_html(chrome_body, task, url)
 
-    offers, mlink = parse_aliexpress_html(body, task, url)
-    if not offers and use_chrome and chrome_path:
-        chrome_body = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
-        if chrome_body and not is_antibot_challenge(200, chrome_body):
-            offers, mlink = parse_aliexpress_html(chrome_body, task, url)
-    return offers, ([mlink] if mlink else [])
+        if mlink and "ANTIBOT" in str(mlink.get("reason_status") or ""):
+            if page == 1:
+                manual_links.append(mlink)
+            break
+
+        added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+        if added == 0:
+            if page == 1 and mlink:
+                manual_links.append(mlink)
+            break
+
+    return all_offers, manual_links
 
 
 # ---------------------------------------------------------------------------
@@ -2330,6 +2505,9 @@ def parse_amazon_de_html(html_text: str, task: dict[str, Any], search_url: str) 
     return offers, None
 
 
+_AMAZON_DE_LOCK = threading.Lock()
+
+
 def harvest_amazon_de(
     task: dict[str, Any],
     query: str,
@@ -2337,47 +2515,76 @@ def harvest_amazon_de(
     use_chrome: bool = False,
     chrome_path: Optional[str] = None,
     timeout: float = 15.0,
+    max_pages: int = 1,
+    page_delay_sec: Optional[float] = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    url = build_amazon_de_search_url(query)
-    body = ""
-    final_url = url
-    if use_chrome and chrome_path:
-        body = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
-    if not body:
-        try:
-            sc, body, final_url = http_get(
-                url,
-                referer="https://www.amazon.de/",
-                accept_language="de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
-                timeout=timeout,
-            )
-        except Exception as exc:
-            return [], [
-                _make_manual_link(
-                    task,
-                    channel="amazon_de",
-                    route_country="DE",
-                    currency="EUR",
-                    reason_status="HTTP_ERROR",
-                    direct_search_url=url,
-                    note=str(exc),
-                )
-            ]
+    eff_pages = clamp_max_pages(max_pages)
+    base_url = build_amazon_de_search_url(query)
+    all_offers: list[dict[str, Any]] = []
+    manual_links: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_urls: set[str] = set()
 
-        if is_antibot_challenge(sc, body):
-            return [], [
-                _make_manual_link(
-                    task,
-                    channel="amazon_de",
-                    route_country="DE",
-                    currency="EUR",
-                    reason_status=f"ANTIBOT_HTTP_{sc}",
-                    direct_search_url=final_url or url,
-                )
-            ]
+    for page in range(1, eff_pages + 1):
+        if page >= 2:
+            _sleep_before_next_page("amazon_de", page_delay_sec)
 
-    offers, mlink = parse_amazon_de_html(body, task, final_url or url)
-    return offers, ([mlink] if mlink else [])
+        url = build_paginated_search_url("amazon_de", base_url, page)
+        body = ""
+        final_url = url
+        if use_chrome and chrome_path:
+            body = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
+        if not body:
+            with _AMAZON_DE_LOCK:
+                try:
+                    sc, body, final_url = http_get(
+                        url,
+                        referer="https://www.amazon.de/",
+                        accept_language="de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+                        timeout=timeout,
+                    )
+                except Exception as exc:
+                    if page == 1:
+                        manual_links.append(
+                            _make_manual_link(
+                                task,
+                                channel="amazon_de",
+                                route_country="DE",
+                                currency="EUR",
+                                reason_status="HTTP_ERROR",
+                                direct_search_url=url,
+                                note=str(exc),
+                            )
+                        )
+                    break
+
+            if is_antibot_challenge(sc, body):
+                if page == 1:
+                    manual_links.append(
+                        _make_manual_link(
+                            task,
+                            channel="amazon_de",
+                            route_country="DE",
+                            currency="EUR",
+                            reason_status=f"ANTIBOT_HTTP_{sc}",
+                            direct_search_url=final_url or url,
+                        )
+                    )
+                break
+
+        page_offers, mlink = parse_amazon_de_html(body, task, final_url or url)
+        if mlink and "ANTIBOT" in str(mlink.get("reason_status") or ""):
+            if page == 1:
+                manual_links.append(mlink)
+            break
+
+        added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+        if added == 0:
+            if page == 1 and mlink:
+                manual_links.append(mlink)
+            break
+
+    return all_offers, manual_links
 
 
 # ---------------------------------------------------------------------------
@@ -2385,14 +2592,30 @@ def harvest_amazon_de(
 # ---------------------------------------------------------------------------
 
 CHANNEL_HARVESTERS = {
-    "olx": lambda t, q, use_chrome, chrome_path, timeout: harvest_olx(t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout),
-    "rozetka": lambda t, q, _uc, _cp, timeout: harvest_rozetka(t, q, timeout=timeout),
-    "prom": lambda t, q, _uc, _cp, timeout: harvest_prom(t, q, timeout=timeout),
-    "hotline": lambda t, q, use_chrome, chrome_path, timeout: harvest_hotline(t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout),
-    "aliexpress": lambda t, q, use_chrome, chrome_path, timeout: harvest_aliexpress(t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout),
-    "idealo_de": lambda t, q, _uc, _cp, timeout: harvest_idealo_de(t, q, timeout=timeout),
-    "ceneo_pl": lambda t, q, _uc, _cp, timeout: harvest_ceneo_pl(t, q, timeout=timeout),
-    "amazon_de": lambda t, q, use_chrome, chrome_path, timeout: harvest_amazon_de(t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout),
+    "olx": lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None: harvest_olx(
+        t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout
+    ),
+    "rozetka": lambda t, q, _uc, _cp, timeout, max_pages=1, page_delay_sec=None: harvest_rozetka(
+        t, q, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
+    ),
+    "prom": lambda t, q, _uc, _cp, timeout, max_pages=1, page_delay_sec=None: harvest_prom(
+        t, q, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
+    ),
+    "hotline": lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None: harvest_hotline(
+        t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout
+    ),
+    "aliexpress": lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None: harvest_aliexpress(
+        t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
+    ),
+    "idealo_de": lambda t, q, _uc, _cp, timeout, max_pages=1, page_delay_sec=None: harvest_idealo_de(
+        t, q, timeout=timeout
+    ),
+    "ceneo_pl": lambda t, q, _uc, _cp, timeout, max_pages=1, page_delay_sec=None: harvest_ceneo_pl(
+        t, q, timeout=timeout
+    ),
+    "amazon_de": lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None: harvest_amazon_de(
+        t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
+    ),
 }
 
 
@@ -2403,7 +2626,10 @@ def run_task_harvest(
     chrome_path: Optional[str] = None,
     timeout: float = 15.0,
     max_workers: int = 4,
+    max_pages: int = 1,
+    page_delay_sec: Optional[float] = None,
 ) -> dict[str, Any]:
+    effective_max_pages = resolve_effective_max_pages(task, max_pages)
     channels = [str(c).strip().lower() for c in (task.get("channels") or ["olx", "rozetka", "prom", "hotline"])]
     sub_queries = task.get("search_queries") or []
     channel_queries = task.get("channel_queries") or {}
@@ -2442,11 +2668,14 @@ def run_task_harvest(
     seen_offer_keys: set[str] = set()
     seen_manual_urls: set[str] = set()
     channel_summary: dict[str, dict[str, Any]] = {
-        ch: {"status": "PENDING", "offers_count": 0, "manual_links_count": 0}
+        ch: {
+            "status": "PENDING",
+            "offers_count": 0,
+            "manual_links_count": 0,
+            "pages_requested": effective_max_pages,
+        }
         for ch in channels
     }
-
-    import threading
 
     _ch_locks = {"aliexpress": threading.Lock(), "amazon_de": threading.Lock()}
     _ch_last_ts: dict[str, float] = {}
@@ -2459,21 +2688,29 @@ def run_task_harvest(
             with lock:
                 elapsed = time.time() - _ch_last_ts.get(ch, 0.0)
                 if _ch_last_ts.get(ch, 0.0) > 0.0 and elapsed < 2.5:
-                    time.sleep(2.5 - elapsed)
-                offs, mls = fn(task, q, use_chrome, chrome_path, timeout)
+                    if page_delay_sec is None or page_delay_sec > 0:
+                        time.sleep(2.5 - elapsed)
+                offs, mls = fn(task, q, use_chrome, chrome_path, timeout, effective_max_pages, page_delay_sec)
                 _ch_last_ts[ch] = time.time()
                 return ch, offs, mls
-        offs, mls = fn(task, q, use_chrome, chrome_path, timeout)
+        offs, mls = fn(task, q, use_chrome, chrome_path, timeout, effective_max_pages, page_delay_sec)
         return ch, offs, mls
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(jobs) or 1))) as pool:
         for ch, offs, mls in pool.map(_run_job, jobs):
             for off in offs:
-                key = f"{off.get('channel')}|{off.get('url')}"
-                if key not in seen_offer_keys:
-                    seen_offer_keys.add(key)
-                    offers.append(off)
-                    channel_summary[ch]["offers_count"] += 1
+                oid = str(off.get("offer_id") or "").strip().lower()
+                norm_u = _normalize_dedup_url(str(off.get("url") or ""))
+                key_id = f"{off.get('channel')}|{oid}" if oid else ""
+                key_url = f"{off.get('channel')}|{norm_u}" if norm_u else ""
+                if (key_id and key_id in seen_offer_keys) or (key_url and key_url in seen_offer_keys):
+                    continue
+                if key_id:
+                    seen_offer_keys.add(key_id)
+                if key_url:
+                    seen_offer_keys.add(key_url)
+                offers.append(off)
+                channel_summary[ch]["offers_count"] += 1
             for ml in mls:
                 u = ml.get("direct_search_url", "")
                 if u and u not in seen_manual_urls:
@@ -2515,6 +2752,7 @@ def run_task_harvest(
         "must_include_any": task.get("must_include_any") or [],
         "exclude_terms": task.get("exclude_terms") or [],
         "channels": channels,
+        "pages_requested": effective_max_pages,
         "offers": offers,
         "manual_links": manual_links,
         "channel_summary": channel_summary,
@@ -3415,7 +3653,16 @@ def run_self_test() -> int:
     assert "ANTIBOT_CHALLENGE_PUNISH" in md
     assert "Welcome Deal; для існуючого акаунта орієнтовно ~$35.74 до купонів" in md
 
-    print("[relay] --self-test PASSED (OLX, Rozetka, Prom, Hotline, AliExpress + Welcome Deal + x5sec fail-closed, Markdown).")
+    # 7. Pagination URL builder & clamping checks
+    assert build_paginated_search_url("prom", "https://prom.ua/ua/search?search_term=LG", 1) == "https://prom.ua/ua/search?search_term=LG"
+    assert build_paginated_search_url("prom", "https://prom.ua/ua/search?search_term=LG&page=1", 2) == "https://prom.ua/ua/search?search_term=LG&page=2"
+    assert build_paginated_search_url("rozetka", "https://rozetka.com.ua/ua/search/?text=LG", 3) == "https://rozetka.com.ua/ua/search/?text=LG&page=3"
+    assert build_paginated_search_url("aliexpress", "https://www.aliexpress.com/wholesale?SearchText=SLZB-06", 2) == "https://www.aliexpress.com/wholesale?SearchText=SLZB-06&page=2"
+    assert build_paginated_search_url("amazon_de", "https://www.amazon.de/s?k=mini+pc", 2) == "https://www.amazon.de/s?k=mini+pc&page=2"
+    assert clamp_max_pages(0) == 1
+    assert clamp_max_pages(99) == 5
+
+    print("[relay] --self-test PASSED (OLX, Rozetka, Prom, Hotline, AliExpress + Welcome Deal + x5sec fail-closed, Markdown, Pagination).")
     return 0
 
 
@@ -3506,26 +3753,29 @@ def merge_and_verify_with_link_bank(
     return summary
 
 
-def main(argv: Optional[list[str]] = None) -> int:
-    global _APIFY_LOW_BALANCE
-    script_dir = Path(__file__).resolve().parent
+def parse_cli_args(
+    argv: Optional[list[str]] = None,
+    *,
+    script_dir: Optional[Path] = None,
+) -> argparse.Namespace:
+    base_dir = script_dir or Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(
         prog="omni_residential_harvester",
         description="Zero-dependency Residential IP Relay Harvester for Omni Shopping Agent",
     )
     parser.add_argument(
         "--tasks",
-        default=str(script_dir / "relay_tasks.json"),
+        default=str(base_dir / "relay_tasks.json"),
         help="Path to relay_tasks.json manifest",
     )
     parser.add_argument(
         "--output-dir",
-        default=str(script_dir / "output"),
+        default=str(base_dir / "output"),
         help="Output directory for relay JSON and COPY_TO_ANTIGRAVITY.md",
     )
     parser.add_argument(
         "--saved-dir",
-        default=str(script_dir / "saved_pages"),
+        default=str(base_dir / "saved_pages"),
         help="Directory with manually saved Chrome Ctrl+S HTML/HTM pages",
     )
     parser.add_argument(
@@ -3537,8 +3787,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--webhook-url", default="", help="Optional Google Apps Script / webhook URL for direct push")
     parser.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout in seconds")
     parser.add_argument("--max-workers", type=int, default=4, help="Parallel channel workers per task")
+    parser.add_argument(
+        "--pages",
+        type=int,
+        default=1,
+        help="Max result pages per query for supported channels (1..5, default: 1)",
+    )
     parser.add_argument("--self-test", action="store_true", help="Run offline parser sanity checks and exit")
     args = parser.parse_args(argv)
+    args.pages = clamp_max_pages(args.pages)
+    return args
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    global _APIFY_LOW_BALANCE
+    script_dir = Path(__file__).resolve().parent
+    args = parse_cli_args(argv, script_dir=script_dir)
 
     if args.self_test:
         return run_self_test()
@@ -3595,6 +3859,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 chrome_path=chrome_path,
                 timeout=args.timeout,
                 max_workers=args.max_workers,
+                max_pages=args.pages,
             )
             harvested_tasks.append(res)
             print(

@@ -12,8 +12,12 @@ from typing import Any, Optional, Sequence
 import httpx
 from pydantic import BaseModel, Field
 
+from omni_agent.core import jury_verifier as _jury_verifier_mod
+from omni_agent.core.jury_verifier import check_battery_guard
 from omni_agent.core.models import NormalizedOffer, ShoppingTask
-from omni_agent.core.page_cleaner import CleanedProductPage
+from omni_agent.core.page_cleaner import CleanedProductPage, clean_product_html
+
+_ORIG_CHECK_BATTERY_GUARD = check_battery_guard
 
 DEFAULT_LOCAL_VERIFIER_URL = "http://127.0.0.1:11434"
 DEFAULT_VISION_MODEL = "gemma4:e4b"
@@ -509,3 +513,310 @@ class MultimodalVisionJudge:
             verdicts.append(verdict)
 
         return verdicts
+
+
+CRITICAL_VISION_TRAPS: frozenset[str] = frozenset(
+    {
+        "camera_lens_only",
+        "privacy_filter",
+        "voltage_110v_only",
+        "accessory_or_part_only",
+        "battery_powered_not_mains",
+    }
+)
+
+_ANTIBOT_MARKERS: tuple[str, ...] = (
+    "cf-turnstile",
+    "validatecaptcha",
+    "x5sec",
+    "datadome",
+    "challenge-platform",
+)
+
+
+class VisionRejection(BaseModel):
+    offer_id: str
+    title: str = ""
+    reason: str
+    verdict: VisionVerdict
+
+
+class RefillGateResult(BaseModel):
+    accepted_offer_ids: list[str] = Field(default_factory=list)
+    verdicts_by_offer_id: dict[str, VisionVerdict] = Field(default_factory=dict)
+    rejected: list[VisionRejection] = Field(default_factory=list)
+    unverified_fallback_ids: list[str] = Field(default_factory=list)
+    slots_requested: int = 10
+    slots_verified: int = 0
+    attempts_made: int = 0
+    vision_status: str = "VERIFIED_100"
+    offline_errors: int = 0
+
+
+def is_verdict_offline_fallback(verdict: VisionVerdict) -> bool:
+    """
+    Detect fail-open fallback verdicts produced when local Ollama is offline/unreachable.
+    """
+    if not verdict.needs_human_check or verdict.used_image:
+        return False
+    msg = (verdict.verdict_uk or "").lower()
+    return (
+        "недоступн" in msg
+        or "fail-open" in msg
+        or "offline" in msg
+        or (verdict.model_name or "").strip() == ""
+    )
+
+
+def should_reject_vision_verdict(
+    verdict: VisionVerdict,
+    *,
+    min_final_prob: float = 0.60,
+    allow_used: bool = False,
+    critical_traps: frozenset[str] = CRITICAL_VISION_TRAPS,
+) -> tuple[bool, str]:
+    """
+    Decide whether a VisionVerdict should be rejected by the 100% Vision-Verified Refill Gate.
+    Offline fail-open verdicts are handled separately and never falsely rejected.
+    """
+    if is_verdict_offline_fallback(verdict):
+        return False, ""
+
+    for trap in verdict.hidden_traps:
+        if trap in critical_traps:
+            return True, f"critical_trap:{trap}"
+
+    if not allow_used and "used_or_refurbished" in verdict.hidden_traps:
+        return True, "used_or_refurbished_disallowed"
+
+    if verdict.final_prob < min_final_prob:
+        return True, f"low_final_prob:{verdict.final_prob:.2f}"
+
+    return False, ""
+
+
+class VisionRefillGate:
+    """
+    100% Vision-Verified Refill Gate:
+    Iterates ranked offers in order, rejecting critical traps / used items (unless allowed) /
+    low final_prob verdicts and pulling subsequent candidates until `slots_needed` verified
+    offers are filled (or attempt cap / pool exhaustion / offline fail-open / battery guard triggers).
+    """
+
+    def __init__(
+        self,
+        judge: MultimodalVisionJudge,
+        min_final_prob: float = 0.60,
+        max_attempts_multiplier: float = 3.0,
+        max_consecutive_offline: int = 2,
+        fetch_product_html: bool = False,
+        page_transport: Optional[httpx.AsyncBaseTransport] = None,
+        min_battery_pct: int = 25,
+        respect_battery_guard: bool = True,
+    ) -> None:
+        self.judge = judge
+        self.min_final_prob = float(min_final_prob)
+        self.max_attempts_multiplier = float(max_attempts_multiplier)
+        self.max_consecutive_offline = max(1, int(max_consecutive_offline))
+        self.fetch_product_html = bool(fetch_product_html)
+        self.page_transport = page_transport
+        self.min_battery_pct = int(min_battery_pct)
+        self.respect_battery_guard = bool(respect_battery_guard)
+
+    async def _maybe_fetch_cleaned_page(self, url: str) -> Optional[CleanedProductPage]:
+        if not self.fetch_product_html:
+            return None
+        target_url = (url or "").strip()
+        if not target_url or not target_url.startswith(("http://", "https://")):
+            return None
+
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=8.0,
+                follow_redirects=True,
+                transport=self.page_transport,
+                headers=headers,
+            ) as client:
+                resp = await client.get(target_url)
+        except Exception:
+            return None
+
+        if resp.status_code != 200:
+            return None
+
+        body = resp.text or ""
+        body_low = body.lower()
+        if any(marker in body_low for marker in _ANTIBOT_MARKERS):
+            return None
+
+        return clean_product_html(body, url=target_url)
+
+    async def fill_verified_slots(
+        self,
+        task: ShoppingTask | dict[str, Any],
+        ranked_offers: Sequence[NormalizedOffer | dict[str, Any]],
+        *,
+        slots_needed: int = 10,
+        max_attempts: Optional[int] = None,
+        cleaned_pages: Optional[dict[str, CleanedProductPage]] = None,
+        allow_used: bool = False,
+        force_refresh: bool = False,
+    ) -> RefillGateResult:
+        requested = max(0, int(slots_needed))
+        offers_list = list(ranked_offers)
+
+        if self.respect_battery_guard:
+            guard_fn = (
+                check_battery_guard
+                if check_battery_guard is not _ORIG_CHECK_BATTERY_GUARD
+                else _jury_verifier_mod.check_battery_guard
+            )
+            battery_ok, _ = guard_fn(self.min_battery_pct)
+            if not battery_ok:
+                fallback_ids = [
+                    str(_normalize_offer_dict(o).get("offer_id") or "")
+                    for o in offers_list[:requested]
+                ]
+                fallback_ids = [oid for oid in fallback_ids if oid]
+                return RefillGateResult(
+                    unverified_fallback_ids=fallback_ids,
+                    slots_requested=requested,
+                    slots_verified=0,
+                    attempts_made=0,
+                    vision_status="PAUSED_BATTERY",
+                    offline_errors=0,
+                )
+
+        if requested == 0:
+            return RefillGateResult(
+                slots_requested=0,
+                slots_verified=0,
+                attempts_made=0,
+                vision_status="VERIFIED_100",
+                offline_errors=0,
+            )
+
+        cap = (
+            max(0, int(max_attempts))
+            if max_attempts is not None
+            else max(requested, int(requested * self.max_attempts_multiplier))
+        )
+
+        accepted_offer_ids: list[str] = []
+        accepted_set: set[str] = set()
+        rejected: list[VisionRejection] = []
+        rejected_set: set[str] = set()
+        verdicts_by_offer_id: dict[str, VisionVerdict] = {}
+        unverified_fallback_ids: list[str] = []
+
+        attempts_made = 0
+        consecutive_offline = 0
+        offline_errors = 0
+        offline_triggered = False
+
+        for offer in offers_list[:cap]:
+            if len(accepted_offer_ids) >= requested:
+                break
+
+            o_dict = _normalize_offer_dict(offer)
+            oid = str(o_dict.get("offer_id") or "")
+            title = str(o_dict.get("title") or "")
+            url = str(o_dict.get("url") or "")
+
+            cleaned: Optional[CleanedProductPage] = None
+            if cleaned_pages:
+                cleaned = cleaned_pages.get(oid) or cleaned_pages.get(url)
+            if cleaned is None and self.fetch_product_html and url:
+                cleaned = await self._maybe_fetch_cleaned_page(url)
+
+            attempts_made += 1
+            verdict = await self.judge.judge_offer(
+                task,
+                offer,
+                cleaned_page=cleaned,
+                force_refresh=force_refresh,
+            )
+
+            if is_verdict_offline_fallback(verdict):
+                consecutive_offline += 1
+                offline_errors += 1
+                if consecutive_offline >= self.max_consecutive_offline:
+                    offline_triggered = True
+                    remaining = max(0, requested - len(accepted_offer_ids))
+                    for cand in offers_list:
+                        if len(unverified_fallback_ids) >= remaining:
+                            break
+                        cand_id = str(_normalize_offer_dict(cand).get("offer_id") or "")
+                        if (
+                            cand_id
+                            and cand_id not in accepted_set
+                            and cand_id not in rejected_set
+                            and cand_id not in unverified_fallback_ids
+                        ):
+                            unverified_fallback_ids.append(cand_id)
+                    break
+            else:
+                consecutive_offline = 0
+                verdicts_by_offer_id[oid] = verdict
+                is_rejected, reason = should_reject_vision_verdict(
+                    verdict,
+                    min_final_prob=self.min_final_prob,
+                    allow_used=allow_used,
+                )
+                if is_rejected:
+                    rejected.append(
+                        VisionRejection(
+                            offer_id=oid,
+                            title=title,
+                            reason=reason,
+                            verdict=verdict,
+                        )
+                    )
+                    if oid:
+                        rejected_set.add(oid)
+                else:
+                    if oid:
+                        accepted_offer_ids.append(oid)
+                        accepted_set.add(oid)
+
+        if (
+            not offline_triggered
+            and offline_errors > 0
+            and len(accepted_offer_ids) == 0
+            and len(rejected) == 0
+        ):
+            offline_triggered = True
+            for cand in offers_list[:requested]:
+                cand_id = str(_normalize_offer_dict(cand).get("offer_id") or "")
+                if cand_id and cand_id not in unverified_fallback_ids:
+                    unverified_fallback_ids.append(cand_id)
+
+        if offline_triggered:
+            vision_status = "UNVERIFIED_OFFLINE"
+        elif (
+            len(accepted_offer_ids) >= min(requested, len(offers_list))
+            and len(accepted_offer_ids) > 0
+        ):
+            vision_status = "VERIFIED_100"
+        else:
+            vision_status = "PARTIAL_POOL_EXHAUSTED"
+
+        return RefillGateResult(
+            accepted_offer_ids=accepted_offer_ids,
+            verdicts_by_offer_id=verdicts_by_offer_id,
+            rejected=rejected,
+            unverified_fallback_ids=unverified_fallback_ids,
+            slots_requested=requested,
+            slots_verified=len(accepted_offer_ids),
+            attempts_made=attempts_made,
+            vision_status=vision_status,
+            offline_errors=offline_errors,
+        )
+
