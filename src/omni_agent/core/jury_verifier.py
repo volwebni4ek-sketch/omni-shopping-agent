@@ -1464,6 +1464,8 @@ class EnsembleJuryVerifier:
         task_meta: Optional[dict[str, Any]] = None,
         bypass_cache: bool = False,
         transport: Optional[httpx.AsyncBaseTransport] = None,
+        skip_jev: bool = False,
+        short_circuit_veto: bool = False,
     ) -> JuryDecision:
         task_ctx = _extract_task_context(task, task_meta=task_meta)
         task_id = task_ctx["task_id"]
@@ -1491,12 +1493,36 @@ class EnsembleJuryVerifier:
         v_vector = self.vector_juror.evaluate(offer, task, task_meta=task_meta)
         v_lexical = self.lexical_juror.evaluate(offer, task, task_meta=task_meta)
 
+        det_verdicts = [v_device, v_price, v_vector, v_lexical]
+        # Short-circuit LLM Jev call when batch optimization is enabled & deterministic veto already triggered
+        already_vetoed = short_circuit_veto and (
+            (v_device.p_junk >= 0.98 and v_device.confidence >= 0.85)
+            or sum(1 for v in det_verdicts if v.p_junk >= 0.95 and v.confidence >= 0.70) >= 2
+            or sum(1 for v in det_verdicts if v.p_junk >= 0.70 and v.confidence >= 0.55) >= 3
+        )
+
         battery_ok = True
         battery_msg = "AC/OK"
         if self.use_battery_guard:
             battery_ok, battery_msg = check_battery_guard(self.min_battery_pct)
 
-        if battery_ok:
+        if already_vetoed:
+            v_jev = JurorVerdict(
+                juror_name=JevDecisionJuror.name,
+                p_junk=0.5,
+                confidence=0.0,
+                reason_uk="Jev пропущено: детерміноване вето вже спрацювало",
+                flags=["JEV_SHORT_CIRCUIT_VETO"],
+            )
+        elif skip_jev:
+            v_jev = JurorVerdict(
+                juror_name=JevDecisionJuror.name,
+                p_junk=0.5,
+                confidence=0.0,
+                reason_uk="Jev пропущено за лімітом батчу (поза ціновими лідерами)",
+                flags=["JEV_BATCH_BUDGET_SKIP"],
+            )
+        elif battery_ok:
             v_jev = await self.jev_juror.evaluate(
                 offer,
                 task,
@@ -1525,20 +1551,38 @@ class EnsembleJuryVerifier:
         task_meta: Optional[dict[str, Any]] = None,
         bypass_cache: bool = False,
         transport: Optional[httpx.AsyncBaseTransport] = None,
+        max_jev_calls: Optional[int] = None,
     ) -> dict[str, JuryDecision]:
         peer_prices = [
             float(o.landed_cost.realistic_landed_uah or o.price_raw)
             for o in offers
             if (o.landed_cost.realistic_landed_uah or o.price_raw) > 0
         ]
+        ordered = (
+            sorted(
+                offers,
+                key=lambda o: float(o.landed_cost.realistic_landed_uah or o.price_raw or 1e9),
+            )
+            if max_jev_calls is not None
+            else offers
+        )
+        jev_used = 0
         results: dict[str, JuryDecision] = {}
-        for offer in offers:
-            results[offer.offer_id] = await self.verify_offer(
+        for offer in ordered:
+            skip_now = max_jev_calls is not None and jev_used >= max_jev_calls
+            dec = await self.verify_offer(
                 offer,
                 task,
                 peer_prices_uah=peer_prices,
                 task_meta=task_meta,
                 bypass_cache=bypass_cache,
                 transport=transport,
+                skip_jev=skip_now,
+                short_circuit_veto=(max_jev_calls is not None),
             )
+            results[offer.offer_id] = dec
+            if not self.last_cache_hit and not skip_now:
+                jev_v = next((v for v in dec.juror_verdicts if v.juror_name == JevDecisionJuror.name), None)
+                if jev_v is not None and "JEV_SHORT_CIRCUIT_VETO" not in jev_v.flags:
+                    jev_used += 1
         return results

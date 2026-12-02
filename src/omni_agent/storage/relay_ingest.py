@@ -536,8 +536,14 @@ async def ingest_relay_bundle(
                     "min_budget_uah": r_task.min_budget_uah,
                     "min_budget_by_channel": dict(r_task.min_budget_by_channel or {}),
                 }
+                max_jev_cand = int(_os.environ.get("OMNI_JEV_MAX_CANDIDATES", "40") or 40)
                 jury = EnsembleJuryVerifier(db_path=db_path)
-                jury_map = await jury.verify_offers(offers, task, task_meta=task_meta)
+                jury_map = await jury.verify_offers(
+                    offers,
+                    task,
+                    task_meta=task_meta,
+                    max_jev_calls=max(0, max_jev_cand),
+                )
 
                 kept_after_jury: list[NormalizedOffer] = []
                 for o in offers:
@@ -564,6 +570,7 @@ async def ingest_relay_bundle(
                 from omni_agent.core.risk_jury import FraudRiskJury, RiskJevAdapter
 
                 risk_k = float(_os.environ.get("OMNI_RALC_RISK_K", "0.45") or 0.45)
+                max_risk_cand = int(_os.environ.get("OMNI_RISK_JEV_MAX_CANDIDATES", "30") or 30)
                 eff_threads = power_profile.ollama_threads if power_profile is not None else 6
                 eff_keep_alive = power_profile.keep_alive if power_profile is not None else "2m"
                 risk_adapter = RiskJevAdapter(
@@ -581,6 +588,7 @@ async def ingest_relay_bundle(
                     offers,
                     task,
                     risk_aversion_k=risk_k,
+                    max_risk_jev_calls=max(0, max_risk_cand),
                 )
                 kept_after_risk: list[NormalizedOffer] = []
                 for o in offers:
@@ -611,6 +619,18 @@ async def ingest_relay_bundle(
                     o.specs["vision_gate_status"] = "PAUSED_BATTERY"
             else:
                 try:
+                    # Free gemma4:e2b (~4.6 GB) before loading gemma4:e4b (~6.6 GB) to avoid swap on 16GB laptops
+                    jev_m = (_os.environ.get("OMNI_JEV_MODEL") or "gemma4:e2b").strip()
+                    vis_m = (_os.environ.get("OMNI_VISION_MODEL") or "gemma4:e4b").strip()
+                    if jev_m and vis_m and jev_m != vis_m:
+                        try:
+                            from omni_agent.core.power_manager import BlackoutPowerManager
+
+                            with BlackoutPowerManager(db_path=db_path) as pm_unload:
+                                await pm_unload.unload_ollama_models([jev_m])
+                        except Exception:
+                            pass
+
                     from omni_agent.core.research_scheduler import compute_research_tier
                     from omni_agent.core.vision_judge import MultimodalVisionJudge, VisionRefillGate
 

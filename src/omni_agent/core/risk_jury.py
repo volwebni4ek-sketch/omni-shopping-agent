@@ -1339,6 +1339,8 @@ class FraudRiskJury:
         risk_aversion_k: float = 0.45,
         force_refresh: bool = False,
         transport: Optional[httpx.AsyncBaseTransport] = None,
+        skip_risk_jev: bool = False,
+        short_circuit_veto: bool = False,
     ) -> RiskJuryDecision:
         task_ctx = _extract_task_context(task)
         task_id = task_ctx["task_id"]
@@ -1371,12 +1373,35 @@ class FraudRiskJury:
         )
         v_title = self.title_spam_juror.evaluate(offer, task)
         v_logistics = self.logistics_juror.evaluate(offer, task)
-        v_jev = await self.risk_jev_juror.evaluate(
-            offer,
-            task,
-            cohort_median_uah=cohort_median_uah,
-            transport=transport if transport is not None else self.transport,
+
+        det_votes = [v_seller, v_bait, v_title, v_logistics]
+        already_fraud = short_circuit_veto and (
+            sum(1 for v in det_votes if v.p_risk >= 0.92 and v.confidence >= 0.65) >= 2
+            or sum(1 for v in det_votes if v.p_risk >= 0.70 and v.confidence >= 0.55) >= 3
         )
+        if already_fraud:
+            v_jev = RiskJurorVote(
+                juror_name=RiskJevJuror.name,
+                p_risk=0.25,
+                confidence=0.0,
+                reason_uk="Risk-Jev пропущено: детерміноване антифрод-вето вже спрацювало",
+                flags=["risk_jev_short_circuit_veto"],
+            )
+        elif skip_risk_jev:
+            v_jev = RiskJurorVote(
+                juror_name=RiskJevJuror.name,
+                p_risk=0.25,
+                confidence=0.0,
+                reason_uk="Risk-Jev пропущено за лімітом батчу (поза ціновими лідерами)",
+                flags=["risk_jev_batch_budget_skip"],
+            )
+        else:
+            v_jev = await self.risk_jev_juror.evaluate(
+                offer,
+                task,
+                cohort_median_uah=cohort_median_uah,
+                transport=transport if transport is not None else self.transport,
+            )
 
         votes = [v_seller, v_bait, v_title, v_logistics, v_jev]
         decision = self.apply_voting_rules(
@@ -1402,6 +1427,7 @@ class FraudRiskJury:
         risk_aversion_k: float = 0.45,
         force_refresh: bool = False,
         transport: Optional[httpx.AsyncBaseTransport] = None,
+        max_risk_jev_calls: Optional[int] = None,
     ) -> dict[str, RiskJuryDecision]:
         by_canonical: dict[str, list[float]] = {}
         batch_prices: list[float] = []
@@ -1416,9 +1442,18 @@ class FraudRiskJury:
                 by_canonical.setdefault(cid, []).append(price)
 
         batch_median = statistics.median(batch_prices) if batch_prices else 0.0
+        ordered = (
+            sorted(
+                offers,
+                key=lambda o: float(o.landed_cost.realistic_landed_uah or o.price_raw or 1e9),
+            )
+            if max_risk_jev_calls is not None
+            else offers
+        )
+        risk_jev_used = 0
         results: dict[str, RiskJuryDecision] = {}
 
-        for offer in offers:
+        for offer in ordered:
             cid = (offer.canonical_id or "").strip()
             canon_prices = by_canonical.get(cid, [])
             if len(canon_prices) >= 2:
@@ -1426,13 +1461,21 @@ class FraudRiskJury:
             else:
                 cohort_median = batch_median
 
-            results[offer.offer_id] = await self.evaluate_offer(
+            skip_now = max_risk_jev_calls is not None and risk_jev_used >= max_risk_jev_calls
+            dec = await self.evaluate_offer(
                 offer,
                 task,
                 cohort_median_uah=cohort_median,
                 risk_aversion_k=risk_aversion_k,
                 force_refresh=force_refresh,
                 transport=transport,
+                skip_risk_jev=skip_now,
+                short_circuit_veto=(max_risk_jev_calls is not None),
             )
+            results[offer.offer_id] = dec
+            if not self.last_cache_hit and not skip_now:
+                rj_v = next((v for v in dec.juror_votes if v.juror_name == RiskJevJuror.name), None)
+                if rj_v is not None and "risk_jev_short_circuit_veto" not in rj_v.flags:
+                    risk_jev_used += 1
 
         return results
