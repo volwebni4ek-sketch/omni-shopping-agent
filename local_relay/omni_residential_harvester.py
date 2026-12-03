@@ -1699,8 +1699,17 @@ def parse_aliexpress_html(
                 continue
 
             seen_ids.add(pid)
-            item_cur = str(sale_obj.get("currencyCode") or currency).upper()
-            snippet = str(sale_obj.get("formattedPrice") or f"{price_val:.2f} {item_cur}")
+            fmt_p = str(sale_obj.get("formattedPrice") or "")
+            raw_cc = str(sale_obj.get("currencyCode") or "").strip().upper()
+            if raw_cc:
+                item_cur = raw_cc
+            elif any(tok in fmt_p.lower() for tok in ("uah", "грн", "₴")):
+                item_cur = "UAH"
+            elif "€" in fmt_p or "eur" in fmt_p.lower():
+                item_cur = "EUR"
+            else:
+                item_cur = currency.upper()
+            snippet = fmt_p or f"{price_val:.2f} {item_cur}"
             store_obj = item.get("store") or {}
             store_name = str(store_obj.get("storeName") or "AliExpress Store")
             is_official = any(k in store_name.lower() for k in ("official", "flagship", "choice", "brand"))
@@ -1803,42 +1812,65 @@ def parse_aliexpress_html(
             raw_card_text = a.get_text(" ", strip=True)
             if len(raw_card_text) < 6:
                 continue
-            m_price_explicit = re.search(
-                r"(?:US\s*\$|\$|€|EUR|USD)\s*(\d+(?:[.,]\d{1,2})?)",
+            card_currency = currency
+            shown_price: Optional[float] = None
+            m_uah_pre = re.search(
+                r"(?:UAH|₴)\s*(\d[\d,\s\u00a0]*(?:[.,]\d{1,2})?)",
                 raw_card_text,
                 re.IGNORECASE,
             )
-            if m_price_explicit:
-                try:
-                    shown_price = float(m_price_explicit.group(1).replace(",", "."))
-                except ValueError:
-                    shown_price = None
-            else:
-                shown_price = parse_price_value(raw_card_text)
+            m_uah_post = re.search(
+                r"(\d[\d,\s\u00a0]*(?:[.,]\d{1,2})?)\s*(?:грн\.?|₴|UAH)\b",
+                raw_card_text,
+                re.IGNORECASE,
+            )
+            m_usd = re.search(
+                r"(?:US\s*\$|\$|USD)\s*(\d[\d,\s\u00a0]*(?:[.,]\d{1,2})?)",
+                raw_card_text,
+                re.IGNORECASE,
+            )
+            m_eur = re.search(
+                r"(?:€|EUR)\s*(\d[\d,\s\u00a0]*(?:[.,]\d{1,2})?)",
+                raw_card_text,
+                re.IGNORECASE,
+            )
+            if m_uah_pre:
+                shown_price = parse_price_value(m_uah_pre.group(1))
+                card_currency = "UAH"
+            elif m_uah_post:
+                shown_price = parse_price_value(m_uah_post.group(1))
+                card_currency = "UAH"
+            elif m_usd:
+                shown_price = parse_price_value(m_usd.group(1))
+                card_currency = "USD"
+            elif m_eur:
+                shown_price = parse_price_value(m_eur.group(1))
+                card_currency = "EUR"
             if shown_price is None or shown_price <= 0:
                 continue
 
             low_card = raw_card_text.lower()
-            is_free_ship = any(k in low_card for k in ("free shipping", "free delivery", "безкоштовна доставка"))
+            is_free_ship = any(
+                k in low_card for k in ("free shipping", "free delivery", "безкоштовна доставка", "безкошт")
+            )
             shipping_val = 0.0
             if not is_free_ship:
                 m_ship = re.search(
-                    r"(?:\+\s*)?(?:shipping|delivery|доставка|економ)\s*:?\s*(?:us\s*\$|\$|€|eur|usd)\s*(\d+(?:[.,]\d{1,2})?)",
+                    r"(?:\+\s*)?(?:shipping|delivery|доставка|економ)\s*:?\s*(?:us\s*\$|\$|€|eur|usd|uah|₴)?\s*(\d[\d\s\u00a0]*(?:[.,]\d{1,2})?)",
                     raw_card_text,
                     re.IGNORECASE,
                 )
                 if m_ship:
-                    try:
-                        shipping_val = float(m_ship.group(1).replace(",", "."))
-                    except ValueError:
-                        shipping_val = 0.0
+                    sh_parsed = parse_price_value(m_ship.group(1))
+                    if sh_parsed is not None and sh_parsed > 0:
+                        shipping_val = sh_parsed
             specs: dict[str, Any] = {"free_shipping": is_free_ship}
             m_welcome = re.search(
                 r"New\s+shoppers\s*(?:save|-)\s*(?:US\s*\$|\$)\s*(\d+(?:[.,]\d{1,2})?)",
                 raw_card_text,
                 re.IGNORECASE,
             )
-            if m_welcome:
+            if m_welcome and card_currency == "USD":
                 welcome_disc = float(m_welcome.group(1).replace(",", "."))
                 est_existing = round(shown_price * 1.08, 2)
                 price_val = shown_price
@@ -1851,11 +1883,16 @@ def parse_aliexpress_html(
                 specs["is_welcome_deal_detected"] = True
             else:
                 price_val = shown_price
-                raw_price_snippet = f"US ${price_val:.2f}"
+                if card_currency == "UAH":
+                    raw_price_snippet = f"{price_val:.2f} UAH"
+                elif card_currency == "EUR":
+                    raw_price_snippet = f"€{price_val:.2f}"
+                else:
+                    raw_price_snippet = f"US ${price_val:.2f}"
 
-            # Clean title before price / UI chrome ("US $...", "See preview", "Similar items")
+            # Clean title before price / UI chrome ("US $...", "UAH ...", "₴...", "See preview", "Similar items")
             clean_title = re.split(
-                r"\s+(?:US\s*\$|\$|€|See preview|Similar items|\d[\d,]*\+?\s*sold)\b",
+                r"\s+(?:US\s*\$|\$|€|UAH|₴|See preview|Similar items|\d[\d\s\u00a0.,]*\s*(?:грн|₴)|\d[\d,]*\+?\s*(?:sold|продано))\b",
                 raw_card_text,
                 maxsplit=1,
                 flags=re.IGNORECASE,
@@ -1863,11 +1900,11 @@ def parse_aliexpress_html(
             if len(clean_title) < 6:
                 clean_title = raw_card_text[:120].strip()
 
-            m_sold = re.search(r"(\d[\d,]*)\+?\s*sold", raw_card_text, re.IGNORECASE)
+            m_sold = re.search(r"(\d[\d,]*)\+?\s*(?:sold|продано)", raw_card_text, re.IGNORECASE)
             orders_cnt = int(m_sold.group(1).replace(",", "")) if m_sold else 0
             m_rating = (
-                re.search(r"(?:^|\s)([45](?:\.\d)?)\s*[·•★*]?\s*\d[\d,]*\+?\s*sold", raw_card_text, re.IGNORECASE)
-                or re.search(r"\d[\d,]*\+?\s*sold\s*[·•|]?\s*([45]\.\d)\b", raw_card_text, re.IGNORECASE)
+                re.search(r"(?:^|\s)([45](?:\.\d)?)\s*[·•★*]?\s*\d[\d,]*\+?\s*(?:sold|продано)", raw_card_text, re.IGNORECASE)
+                or re.search(r"\d[\d,]*\+?\s*(?:sold|продано)\s*[·•|]?\s*([45]\.\d)\b", raw_card_text, re.IGNORECASE)
                 or re.search(r"(?:^|\s)([45]\.\d)\s*★", raw_card_text)
             )
             rating_val = float(m_rating.group(1)) if m_rating else None
@@ -1894,7 +1931,7 @@ def parse_aliexpress_html(
                     "url": f"https://www.aliexpress.com/item/{pid}.html",
                     "image_url": img_url,
                     "price_raw": price_val,
-                    "currency": currency,
+                    "currency": card_currency,
                     "shipping_raw": round(shipping_val, 2),
                     "raw_price_snippet": raw_price_snippet,
                     "raw_condition": "New",

@@ -871,6 +871,24 @@ class OmniOrchestrator:
         if backup_to_drive:
             backup_path = backup_sqlite_to_drive(self.db_path, backup_dir=drive_backup_dir)
 
+        bundle["funnel_audit"] = {
+            "pruned_offers": [
+                {
+                    "channel": o.channel,
+                    "prune_reason": o.prune_reason,
+                    "title": o.title,
+                }
+                for o in (audit.pruned_offers or [])
+            ],
+            "quarantine_offers": [
+                {
+                    "channel": o.channel,
+                    "prune_reason": o.prune_reason,
+                    "title": o.title,
+                }
+                for o in (audit.quarantine_offers or [])
+            ],
+        }
         bundle["reports"] = {
             "latest_html": str(latest_html_path),
             "task_html": str(task_html_path),

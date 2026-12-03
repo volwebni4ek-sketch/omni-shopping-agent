@@ -166,3 +166,74 @@ async def test_tasks_menu_has_fast_and_deep_buttons_and_task_card_has_channel_ha
     assert "harvest_ch:rozetka:TASK-GLASS-IP16" in card_cbs
     assert "harvest_ch:prom:TASK-GLASS-IP16" in card_cbs
     assert "harvest_ch:amazon_de:TASK-GLASS-IP16" in card_cbs
+
+
+def test_aliexpress_dom_parser_supports_uah_and_ignores_model_numbers() -> None:
+    import importlib.util
+
+    harvester_path = Path(__file__).resolve().parent.parent / "local_relay" / "omni_residential_harvester.py"
+    spec = importlib.util.spec_from_file_location("omni_harvester_uah_test", harvester_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    html = """
+    <html><body>
+      <a href="//www.aliexpress.com/item/1005009999001.html">
+        Zaopin Z2 Mini 8K 4K Tri Mode Wireless Gaming Mouse Bluetooth 2 150,40 грн. 500+ продано
+      </a>
+      <a href="//www.aliexpress.com/item/1005009999002.html">
+        Mchose L7 Pro PAW3395 Wireless Mouse UAH 1,980.00 Free shipping
+      </a>
+      <a href="//www.aliexpress.com/item/1005009999003.html">
+        Gaming Mouse 1000DPI Wired No Price Shown Here
+      </a>
+    </body></html>
+    """
+    offers, _ = mod.parse_aliexpress_html(
+        html,
+        {"task_id": "TASK-MOUSE-GAMING", "raw_query": "Zaopin Z2 Mini"},
+        "https://www.aliexpress.com/w/wholesale-zaopin-z2-mini.html",
+    )
+    assert len(offers) == 2
+    o1 = next(o for o in offers if "1005009999001" in o["url"])
+    assert o1["currency"] == "UAH"
+    assert abs(o1["price_raw"] - 2150.40) < 0.01
+    o2 = next(o for o in offers if "1005009999002" in o["url"])
+    assert o2["currency"] == "UAH"
+    assert abs(o2["price_raw"] - 1980.0) < 0.01
+
+
+def test_multi_model_task_overview_shows_tiers_and_spacing() -> None:
+    bundle = {
+        "task_id": "TASK-MOUSE-GAMING",
+        "task": {"task_id": "TASK-MOUSE-GAMING", "raw_query": "Ігрова мишка Bluetooth"},
+        "ranked_offers": [
+            {
+                "offer_id": "o1",
+                "canonical_id": "c_z2m",
+                "title": "Zaopin Z2 Mini 4K PAW3395 Bluetooth",
+                "channel": "prom",
+                "landed_cost": {"realistic_landed_uah": 2919.0},
+                "specs": {},
+            },
+            {
+                "offer_id": "o2",
+                "canonical_id": "c_x3",
+                "title": "Attack Shark X3 Wireless PAW3395 Bluetooth",
+                "channel": "prom",
+                "landed_cost": {"realistic_landed_uah": 1769.0},
+                "specs": {},
+            },
+        ],
+        "canonical_products": [
+            {"canonical_id": "c_z2m", "display_name": "Zaopin Z2 Mini"},
+            {"canonical_id": "c_x3", "display_name": "Attack Shark X3"},
+        ],
+    }
+    html = TelegramRelayDaemon.format_task_results_html(bundle)
+    assert "<b><u>1. " in html
+    assert "S-клас" in html
+    assert "💡" in html
+    assert "\n\n" in html
+

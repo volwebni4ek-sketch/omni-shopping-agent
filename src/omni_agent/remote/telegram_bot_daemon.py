@@ -558,10 +558,14 @@ class TelegramRelayDaemon:
             meta_bits.insert(0, f"{exp_badge} ({round(float(exp_score))}/100)")
 
         prefix = MEDALS.get(idx, f"{idx}. ")
-        link_part = f'<a href="{_esc(url)}">{_esc(title)}</a>' if url.startswith("http") else _esc(title)
+        link_part = (
+            f'<b><u><a href="{_esc(url)}">{_esc(title)}</a></u></b>'
+            if url.startswith("http")
+            else f"<b><u>{_esc(title)}</u></b>"
+        )
         out = (
-            f"{prefix}<b>{_fmt_uah(landed)}</b>{disc_badge} — {link_part}\n"
-            f"   {_esc(' · '.join(meta_bits))}"
+            f"{prefix}{link_part}\n"
+            f"   💰 <b>{_fmt_uah(landed)}</b>{disc_badge} · {_esc(' · '.join(meta_bits))}"
         )
         if exp_summary:
             out += f"\n   <i>💡 {_esc(exp_summary[:105])}</i>"
@@ -778,6 +782,43 @@ class TelegramRelayDaemon:
             out_lines.append(f"• {_esc(ch_lbl)}: {links_s}")
         return "\n".join(out_lines)
 
+    @staticmethod
+    def _group_expert_info(g: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
+        offs = g.get("offers") or []
+        best_exp: dict[str, Any] = {}
+        best_score = -1.0
+        cat = str(task.get("category") or "")
+        raw_q = str(task.get("raw_query") or "")
+        for o in offs[:5]:
+            sp = o.get("specs") or {}
+            sc = sp.get("expert_score")
+            bd = sp.get("expert_badge")
+            sm = sp.get("expert_summary_uk")
+            if sc is not None and bd:
+                cand = {
+                    "expert_score": float(sc),
+                    "expert_tier": str(sp.get("expert_tier") or ""),
+                    "expert_badge": str(bd),
+                    "expert_summary_uk": str(sm or ""),
+                }
+            else:
+                try:
+                    from omni_agent.core.expert_ranker import evaluate_offer_expertise
+
+                    cand = evaluate_offer_expertise(
+                        str(o.get("title") or g.get("display_name") or ""),
+                        category=cat,
+                        raw_query=raw_q,
+                        base_quality_score=float(o.get("quality_score") or 0.0),
+                    )
+                except Exception:
+                    cand = {}
+            cand_sc = float(cand.get("expert_score") or 0.0)
+            if cand_sc > best_score:
+                best_score = cand_sc
+                best_exp = cand
+        return best_exp
+
     @classmethod
     def format_task_results_html(cls, bundle: dict[str, Any], max_offers: int = 10) -> str:
         task = bundle.get("task") or {}
@@ -786,12 +827,14 @@ class TelegramRelayDaemon:
         ranked = bundle.get("ranked_offers") or []
         groups = cls._group_offers_by_model(bundle)
 
-        lines = [f"🛍 <b>{_esc(query)}</b>"]
+        lines = [f"🛍 <b><u>{_esc(query)}</u></b>"]
 
         if not ranked:
-            lines.append("\nПоки немає знайдених пропозицій. Натисніть «🔄 Оновити ціни» нижче.")
+            lines.append("")
+            lines.append("Поки немає знайдених пропозицій. Натисніть «⚡ Швидка розвідка» або оберіть канал нижче.")
             ml_block = cls._format_manual_links_html(bundle, set())
             if ml_block:
+                lines.append("")
                 lines.append(ml_block)
             return "\n".join(lines)
 
@@ -801,6 +844,7 @@ class TelegramRelayDaemon:
             ch_str = " · ".join(
                 f"{CHANNEL_LABELS.get(ch, ch.upper())} ({cnt})" for ch, cnt in ch_counts
             )
+            lines.append("")
             lines.append(f"🏪 <b>Канали:</b> {_esc(ch_str)}")
 
         if len(groups) == 1:
@@ -811,21 +855,37 @@ class TelegramRelayDaemon:
             lines.append("")
             for idx, off in enumerate(g["offers"][:max_offers], start=1):
                 lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
+                lines.append("")
             ml_block = cls._format_manual_links_html(bundle, present_chs)
             if ml_block:
                 lines.append(ml_block)
-            return "\n".join(lines)
+            return "\n".join(lines).strip()
 
-        lines.append(f"📊 Знайдено <b>{len(groups)}</b> моделей ({len(ranked)} пропозицій).\nОберіть модель або чарт кнопками нижче 👇\n")
-        for idx, g in enumerate(groups[:12], start=1):
+        lines.append("")
+        lines.append(
+            f"📊 Знайдено <b>{len(groups)}</b> моделей ({len(ranked)} пропозицій).\n"
+            "Оберіть модель або «🏆 Експертний рейтинг» кнопками нижче 👇"
+        )
+        lines.append("")
+        for idx, g in enumerate(groups[:10], start=1):
             min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
             med_s = f" · медіана {_fmt_uah(g['median_uah'])}" if g["median_uah"] > 0 else ""
-            lines.append(f"{idx}. <b>{_esc(g['display_name'])}</b> — від <b>{min_s}</b>{med_s} ({len(g['offers'])} шт.)")
+            exp = cls._group_expert_info(g, task)
+            tier_part = (
+                f" · {exp['expert_badge']} ({round(float(exp['expert_score']))}/100)"
+                if exp.get("expert_badge") and exp.get("expert_score") is not None
+                else ""
+            )
+            lines.append(f"<b><u>{idx}. {_esc(g['display_name'].upper())}</u></b>")
+            lines.append(f"   💰 від <b>{min_s}</b>{med_s} ({len(g['offers'])} шт.){_esc(tier_part)}")
+            if exp.get("expert_summary_uk"):
+                lines.append(f"   <i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
+            lines.append("")
 
         ml_block = cls._format_manual_links_html(bundle, present_chs)
         if ml_block:
             lines.append(ml_block)
-        return "\n".join(lines)
+        return "\n".join(lines).strip()
 
     @staticmethod
     def _channel_counts(offers: list[dict[str, Any]]) -> list[tuple[str, int]]:
@@ -1088,8 +1148,9 @@ class TelegramRelayDaemon:
         name = str(model_group.get("display_name") or "Модель")
 
         shown = offs[:max_offers]
-        lines = [f"📊 <b>{_esc(name)}</b> ({_esc(ch_title)}) — Топ-{len(shown)} ({sort_title})"]
+        lines = [f"📊 <b><u>{_esc(name.upper())}</u></b>", f"({ _esc(ch_title) } · {sort_title})"]
         if med > 0:
+            lines.append("")
             lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(offs)}")
         v_banner = self._format_vision_banner(shown)
         if v_banner:
@@ -1100,6 +1161,7 @@ class TelegramRelayDaemon:
         else:
             for idx, off in enumerate(shown, start=1):
                 lines.append(self._format_offer_line_html(idx, off, median_uah=med))
+                lines.append("")
 
         inline_kb = self._build_model_chart_buttons(
             tid,
@@ -1108,7 +1170,7 @@ class TelegramRelayDaemon:
             active_channel=ch_clean,
             active_sort=sort_clean,
         )
-        await self.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup=inline_kb)
+        await self.send_message(chat_id, "\n".join(lines).strip(), parse_mode="HTML", reply_markup=inline_kb)
 
     async def send_all_models_chart(
         self,
@@ -1139,8 +1201,12 @@ class TelegramRelayDaemon:
         sort_title = sort_labels.get(sort_clean, "⚖️ оптимальний RALC")
 
         shown = sorted_offs[:max_offers]
-        lines = [f"🏆 <b>{_esc(query[:65])}</b>\n📊 Топ-{len(shown)} ({_esc(ch_title)} · {sort_title})"]
+        lines = [
+            f"🏆 <b><u>{_esc(query[:65])}</u></b>",
+            f"📊 Топ-{len(shown)} ({_esc(ch_title)} · {sort_title})",
+        ]
         if med > 0:
+            lines.append("")
             lines.append(f"📈 Загальна медіана: <b>{_fmt_uah(med)}</b> · Усього: {len(sorted_offs)} проп.")
         v_banner = self._format_vision_banner(shown)
         if v_banner:
@@ -1151,6 +1217,7 @@ class TelegramRelayDaemon:
         else:
             for idx, off in enumerate(shown, start=1):
                 lines.append(self._format_offer_line_html(idx, off, median_uah=med))
+                lines.append("")
 
         rows = self._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}", active_channel=ch_clean)
         rows.append(self._build_sort_mode_row(f"chart_all:{tid[:30]}:{ch_clean[:10]}", active_sort=sort_clean))
