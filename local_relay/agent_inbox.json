@@ -2708,7 +2708,410 @@
         }
       ],
       "purchases_logged": 4
+    },
+    {
+      "report_id": "REP-20261203104551-TASK-GLASS-IPHON",
+      "created_at": "2026-12-03T10:45:51.363397+00:00",
+      "task_id": "TASK-GLASS-IPHONE16PRO",
+      "user_note": "Лише 4 пропозиції. Як так? Може взагалі прибрати бюджет чи зробити від 0 грн лише з максимальним і запасом?",
+      "last_run_summary": "✅ Оновлено ціни для 1 товар(ів) о 10:39 UTC (стор.: 2)",
+      "task_config": {
+        "task_id": "TASK-GLASS-IPHONE16PRO",
+        "target_device_id": "DEV-PHONE-IPHONE16PRO",
+        "raw_query": "Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): SmartDevil / WSKEN / Benks / Nillkin / ESR Armorite / Blueo AR / Spigen EZ Fit / TORRAS / Ringke",
+        "canonical_mpns": [
+          "AGL07921",
+          "Glas.tR EZ Fit",
+          "TORRAS",
+          "Armorite",
+          "ESR",
+          "Easy Slide",
+          "Benks",
+          "Nillkin",
+          "SmartDevil",
+          "WSKEN",
+          "Flolab",
+          "Blueo",
+          "Baseus"
+        ],
+        "queries_i18n": {
+          "uk": "захисне скло iPhone 16 Pro",
+          "en": "iPhone 16 Pro tempered glass screen protector",
+          "de": "iPhone 16 Pro Panzerglas"
+        },
+        "search_queries": [
+          "Spigen Glas.tR EZ Fit iPhone 16 Pro",
+          "ESR Armorite iPhone 16 Pro",
+          "TORRAS iPhone 16 Pro screen protector",
+          "Ringke Easy Slide iPhone 16 Pro",
+          "Nillkin iPhone 16 Pro tempered glass",
+          "SmartDevil iPhone 16 Pro glass",
+          "WSKEN iPhone 16 Pro tempered glass",
+          "Benks iPhone 16 Pro glass"
+        ],
+        "channel_queries": {
+          "rozetka": [
+            "захисне скло Spigen iPhone 16 Pro",
+            "захисне скло ESR iPhone 16 Pro",
+            "захисне скло Ringke iPhone 16 Pro",
+            "захисне скло Nillkin iPhone 16 Pro",
+            "захисне скло Benks iPhone 16 Pro"
+          ],
+          "prom": [
+            "захисне скло Spigen EZ Fit iPhone 16 Pro",
+            "захисне скло ESR Armorite iPhone 16 Pro",
+            "захисне скло Ringke iPhone 16 Pro",
+            "захисне скло Nillkin iPhone 16 Pro",
+            "захисне скло Benks iPhone 16 Pro"
+          ],
+          "aliexpress": [
+            "SmartDevil iPhone 16 Pro tempered glass",
+            "WSKEN iPhone 16 Pro tempered glass",
+            "Benks iPhone 16 Pro tempered glass",
+            "Nillkin iPhone 16 Pro tempered glass",
+            "ESR Armorite iPhone 16 Pro glass",
+            "Blueo iPhone 16 Pro AR tempered glass"
+          ],
+          "amazon_de": [
+            "Spigen Glas.tR EZ Fit iPhone 16 Pro",
+            "ESR Armorite iPhone 16 Pro",
+            "TORRAS iPhone 16 Pro Panzerglas",
+            "Ringke Easy Slide iPhone 16 Pro"
+          ]
+        },
+        "exclude_keywords": [
+          "Pro Max",
+          "16 Pro Max",
+          "Max",
+          "Plus",
+          "16 Plus",
+          "16e",
+          "6.9",
+          "6.7",
+          "6.1",
+          "iPhone 15",
+          "iPhone 14",
+          "iPhone 13",
+          "iPhone 17",
+          "Optik",
+          "на камеру",
+          "для камери",
+          "camera lens",
+          "camera protector",
+          "чохол",
+          "чехол",
+          "case",
+          "смартфон",
+          "телефон",
+          "128GB",
+          "256GB",
+          "512GB",
+          "1TB",
+          "Privacy",
+          "Sichtschutz",
+          "Антишпіон",
+          "Антишпион",
+          "гідрогел",
+          "гидрогел",
+          "hydrogel",
+          "плівка",
+          "пленка"
+        ],
+        "category": "screen_protector",
+        "allowed_conditions": [
+          "brand_new"
+        ],
+        "min_budget_uah": 250.0,
+        "min_budget_by_channel": {
+          "aliexpress": 130.0
+        },
+        "max_budget_uah": 2200.0,
+        "target_price_uah": 650.0,
+        "estimated_weight_kg": 0.15,
+        "customs_mode": "standard_150eur",
+        "pickup_regions": [],
+        "require_local_pickup": false,
+        "channels": [
+          "rozetka",
+          "prom",
+          "aliexpress",
+          "amazon_de"
+        ]
+      },
+      "total_offers": 4,
+      "channel_counts": {
+        "prom": 4
+      },
+      "models_summary": [
+        {
+          "canonical_id": "prod_screen_protector_72a4e00b75",
+          "display_name": "Захисне скло для iPhone 16 Pro 3D Black (w/o pack)",
+          "offers_count": 2,
+          "min_landed_uah": 269.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_e125b7ed72",
+          "display_name": "Захисне скло QHOHQ для iPhone 16 Pro 6.3 дюйма з повним покриттям екрана та захистом камери 9H+ з ін",
+          "offers_count": 1,
+          "min_landed_uah": 520.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_d0faf4563b",
+          "display_name": "Захисне скло ESR Armorite Full Glue для Apple iPhone 16 Pro",
+          "offers_count": 1,
+          "min_landed_uah": 619.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_bf7c2b0058",
+          "display_name": "Захисне скло Proove Achilles Installation Box iPhone 16 Pro Скло з аплікатором на Айфон 16 Про",
+          "offers_count": 1,
+          "min_landed_uah": 629.0,
+          "channels": [
+            "prom"
+          ]
+        }
+      ],
+      "top_15_offers": [
+        {
+          "offer_id": "prom_2487896532",
+          "canonical_id": "prod_screen_protector_72a4e00b75",
+          "channel": "prom",
+          "title": "Захисне скло для iPhone 16 Pro 3D Black (w/o pack)",
+          "price_raw": 199.0,
+          "currency": "UAH",
+          "landed_uah": 269.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2487896532-zahisne-sklo-dlya.html"
+        },
+        {
+          "offer_id": "prom_2950667441",
+          "canonical_id": "prod_screen_protector_e125b7ed72",
+          "channel": "prom",
+          "title": "Захисне скло QHOHQ для iPhone 16 Pro 6.3 дюйма з повним покриттям екрана та захистом камери 9H+ з інструментом",
+          "price_raw": 450.0,
+          "currency": "UAH",
+          "landed_uah": 520.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2950667441-zaschitnoe-steklo-qhohq.html"
+        },
+        {
+          "offer_id": "prom_2590382868",
+          "canonical_id": "prod_screen_protector_d0faf4563b",
+          "channel": "prom",
+          "title": "Захисне скло ESR Armorite Full Glue для Apple iPhone 16 Pro (4894240236055)",
+          "price_raw": 549.0,
+          "currency": "UAH",
+          "landed_uah": 619.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2590382868-zaschitnoe-steklo-esr.html"
+        },
+        {
+          "offer_id": "prom_2790088974",
+          "canonical_id": "prod_screen_protector_bf7c2b0058",
+          "channel": "prom",
+          "title": "Захисне скло Proove Achilles Installation Box iPhone 16 Pro | Скло з аплікатором на Айфон 16 Про",
+          "price_raw": 559.0,
+          "currency": "UAH",
+          "landed_uah": 629.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2790088974-zaschitnoe-steklo-proove.html"
+        }
+      ],
+      "manual_links": [
+        {
+          "channel": "prom",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://prom.ua/ua/search?search_term=%D0%B7%D0%B0%D1%85%D0%B8%D1%81%D0%BD%D0%B5+%D1%81%D0%BA%D0%BB%D0%BE+Nillkin+iPhone+16+Pro"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "EMPTY_DOM_OR_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=ESR+Armorite+iPhone+16+Pro"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "EMPTY_DOM_OR_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=Ringke+Easy+Slide+iPhone+16+Pro"
+        }
+      ],
+      "purchases_logged": 4,
+      "pipeline_funnel": {
+        "run_id": "2581b0c77927",
+        "timestamp_utc": "2026-12-03T10:43:44.164129+00:00",
+        "task_id": "TASK-GLASS-IPHONE16PRO",
+        "raw_query": "Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): SmartDevil / WSKEN / Benks / Nillkin / ESR Armorite / Blueo AR / Spigen EZ Fit / TORRAS / Ringke",
+        "timings_sec": {
+          "panel_a_s": 0.09,
+          "panel_b_s": 271.92,
+          "vision_s": 0.0,
+          "total_ingest_s": 272.36
+        },
+        "channels": {
+          "rozetka": {
+            "raw": 181,
+            "after_category": 181,
+            "after_device": 125,
+            "after_excludes": 27,
+            "after_price_bounds": 27,
+            "after_panel_a_jury": 27,
+            "after_panel_b_risk": 27,
+            "after_vision_gate": 27,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "hard_exclude": 43,
+              "variant_exclude": 55,
+              "device_alias_missing": 56
+            },
+            "drop_samples": {
+              "hard_exclude": [
+                "Захисне скло Spigen Glas.tR EZ FIT Privacy 2-Pack до iPhone 16 Pro/17/17 Pro (AGL07929)",
+                "Захисне скло Spigen Glas.tR EZ Fit Pro HD Privacy для Apple iPhone 17 Pro/17/16 Pro (AGL10",
+                "Захисне скло Spigen Glas.TR \"EZ FIT Pro\" для iPhone 17 Pro Max | 16 Pro Max Privacy (AGL10"
+              ],
+              "variant_exclude": [
+                "Захисне скло Spigen Glas.tR EZ Fit Transparency (2 шт.) для iPhone 17 Pro Max | 16 Pro Max",
+                "Захисне скло Spigen Glas.tR EZ Fit Pro HD AC для iPhone 18 Pro Max | 17 Pro Max | 16 Pro M",
+                "Захисне скло Spigen Glas.tR EZ Fit Pro HD для Apple iPhone 17 Pro Max/16 Pro Max (AGL10095"
+              ],
+              "device_alias_missing": [
+                "Захисне скло на камеру Spigen GLAStR EZ Fit Optik Pro 2-Pack до iPhone 16e/17e Black (AGL0",
+                "Захисне скло Spigen Glas.tR EZ FIT 2-Pack (Open Sensor) до iPhone 17e/16e/14/13 Pro/13 Cle",
+                "Захисне скло Spigen для камери iPhone 17 | 16 Plus | 16 Optik Pro Glas.TR \"EZ FIT\" Green ("
+              ]
+            }
+          },
+          "prom": {
+            "raw": 52,
+            "after_category": 52,
+            "after_device": 25,
+            "after_excludes": 7,
+            "after_price_bounds": 5,
+            "after_panel_a_jury": 5,
+            "after_panel_b_risk": 5,
+            "after_vision_gate": 5,
+            "final_ranked": 4,
+            "drop_reasons": {
+              "variant_exclude": 12,
+              "hard_exclude": 6,
+              "device_alias_missing": 27,
+              "min_floor<250": 2
+            },
+            "drop_samples": {
+              "variant_exclude": [
+                "Захисне скло Gorilla Anti-StaticiPhone 16 Pro Max/iPhone 17 Pro Max/iPhone 18 Pro Max чорн",
+                "Захисне скло Gorilla Anti-Static iPhone 16 Pro/iPhone 17/iPhone 17 Pro/iPhone 18 Pro чорне",
+                "Apple iPhone 16 Pro Max захисне скло антишпигун OVOD Anti-Peeping найвищої якості на весь "
+              ],
+              "hard_exclude": [
+                "Захисне скло для Apple iPhone 16 Pro Max 5D загартоване повноекранне скло на айфон 16 про ",
+                "Захисне скло для камери Spigen GLAS.tR EZ Fit Optik Pro для iPhone 16 Pro/16 Pro Max/17 Pr",
+                "Захисне скло для iPhone 16 Pro Max матове скло на телефон"
+              ],
+              "device_alias_missing": [
+                "Захисне скло Proove Achilles Installation Box iPhone 14 Pro/15/16 black PGPAIB160001",
+                "Захисне скло з автопоклейкою ArmorStandart Black Icon Supreme EZ для iPhone 15 Pro | Захис",
+                "Захисне скло 9D Triplex для iPhone 14 Pro / 15 / 16, full glue 9H, чорна рамка, на весь ек"
+              ],
+              "min_floor<250": [
+                "Захисне скло матове для Apple iPhone 16 Pro протиударне повноекранне чорне",
+                "Захисне скло для iPhone 16 Pro"
+              ]
+            }
+          },
+          "aliexpress": {
+            "raw": 63,
+            "after_category": 57,
+            "after_device": 30,
+            "after_excludes": 11,
+            "after_price_bounds": 11,
+            "after_panel_a_jury": 11,
+            "after_panel_b_risk": 11,
+            "after_vision_gate": 11,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "device_alias_missing": 27,
+              "hard_exclude": 7,
+              "variant_exclude": 12,
+              "category_guard:screen_protector": 6
+            },
+            "drop_samples": {
+              "device_alias_missing": [
+                "SmartDevil King Qilin HD Tempered Glass for iPhone 18 Pro Max 18 Pro 17 Pro 16 15 Screen P",
+                "SmartDevil Corning AR Anti-Reflection Tempered Glass Film for iPhone 18 Pro Max 17 Pro 16 ",
+                "SmartDevil iPhone Pro Tempered Glass Screen Protector SmartDevil Full Cover Tempered Glass"
+              ],
+              "hard_exclude": [
+                "SmartDevil 1/2 PCS Privacy Tempered Glass for iPhone 16 Pro Max 15 Dust-free Box Screen Pr",
+                "Benks King Kong Corning Glass Warrior Privacy Protector For iPhone 18 Pro Max Waterproof A",
+                "ESR 9H+ Glass for iPhone 16 Pro Max Privacy Screen Protector Accessory Glass by Corning™ M"
+              ],
+              "variant_exclude": [
+                "SmartDevil Screen Protector for iPhone 18 Pro Max 17 Pro Max 16 Pro Max 15 14 13 Tempered ",
+                "SmartDevil 2PCS Screen Protector for iPhone 17 Pro Max 17 Air 16 Pro Max 15 14 13 Tempered",
+                "Benks GlassWarrior Sapphire Screen Protector for iPhone 18 Pro Max Sapphire Supreme Explos"
+              ],
+              "category_guard:screen_protector": [
+                "Only 1 left",
+                "Only 5 left",
+                "Only 3 left"
+              ]
+            }
+          },
+          "amazon_de": {
+            "raw": 4,
+            "after_category": 1,
+            "after_device": 1,
+            "after_excludes": 1,
+            "after_price_bounds": 1,
+            "after_panel_a_jury": 1,
+            "after_panel_b_risk": 1,
+            "after_vision_gate": 1,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "category_guard:screen_protector": 3
+            },
+            "drop_samples": {
+              "category_guard:screen_protector": [
+                "Ultra Thin for iPhone 16 Pro MagSafe Case [No. 1 Magnetic Force] Shockproof Scratch-Resist",
+                "Ultra Thin for iPhone 16 Pro Case for MagSafe Grey (Pack of 2)",
+                "Ultra Thin for iPhone 16 Pro Case for MagSafeTransparent (Pack of 2)"
+              ]
+            }
+          }
+        },
+        "vision_gate_status": "PAUSED_BATTERY",
+        "power_mode": "BATTERY_ECO",
+        "notes": []
+      },
+      "harvester_log_tail": [
+        "[apify] Balance: $2.70 / $5.00 remaining (used $2.30, resets 2026-12-18)",
+        "[relay] Local browser for DOM dump: C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (profile: C:\\omni-shopping-agent\\data\\chrome_profile)",
+        "[relay] Harvesting TASK-GLASS-IPHONE16PRO: Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): SmartDevil / WSKEN / Benks / Nillkin / ESR Armorite / Blueo AR / Spigen EZ Fit / TORRAS / Ringke ...",
+        "[relay]   -> 300 direct offers, 3 manual check link(s).",
+        "[verifier] TASK-GLASS-IPHONE16PRO: 265/300 verified (88.3% OK) | Link Bank reused: 0",
+        "[relay] Saved JSON: local_relay\\output\\latest_relay_result.json",
+        "[relay] Saved Link Bank: local_relay\\output\\link_bank.json",
+        "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
+        "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
+      ]
     }
   ],
-  "updated_at": "2026-12-03T09:51:04.452551+00:00"
+  "updated_at": "2026-12-03T10:45:51.373990+00:00"
 }
