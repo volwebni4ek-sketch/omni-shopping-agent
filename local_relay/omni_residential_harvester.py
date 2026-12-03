@@ -406,6 +406,20 @@ def _find_chrome_path() -> Optional[str]:
 
 _ACTIVE_CHROME_PROFILE: Optional[str] = None
 _CHROME_PROFILE_LOCK = threading.Lock()
+_CHROME_LOCK_MARKERS = ("SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile")
+
+
+def _is_chrome_profile_locked(profile_dir: Optional[str | Path]) -> bool:
+    if not profile_dir:
+        return False
+    p = Path(profile_dir).expanduser()
+    if not p.is_dir():
+        return False
+    for name in _CHROME_LOCK_MARKERS:
+        candidate = p / name
+        if candidate.exists() or candidate.is_symlink():
+            return True
+    return False
 
 
 def _resolve_chrome_profile_dir(explicit: Optional[str] = None) -> Optional[str]:
@@ -413,9 +427,16 @@ def _resolve_chrome_profile_dir(explicit: Optional[str] = None) -> Optional[str]
     if not raw:
         return None
     p = Path(raw).expanduser()
-    if p.is_dir():
-        return str(p.resolve())
-    return None
+    if not p.is_dir():
+        return None
+    if _is_chrome_profile_locked(p):
+        print(
+            f"[chrome-lock] WARNING: Chrome profile '{p}' is locked by an open Chrome window — "
+            "skipping profile to avoid lock conflict.",
+            file=sys.stderr,
+        )
+        return None
+    return str(p.resolve())
 
 
 def _dump_dom_with_chrome(
@@ -425,6 +446,13 @@ def _dump_dom_with_chrome(
     user_data_dir: Optional[str] = None,
 ) -> str:
     if not chrome_path:
+        return ""
+    if user_data_dir is not None and _is_chrome_profile_locked(user_data_dir):
+        print(
+            f"[chrome-lock] WARNING: Chrome profile '{user_data_dir}' is locked — "
+            "skipping Chrome DOM dump on locked profile.",
+            file=sys.stderr,
+        )
         return ""
     profile_dir = _resolve_chrome_profile_dir(user_data_dir)
     cmd = [
@@ -2730,6 +2758,64 @@ CHANNEL_HARVESTERS = {
 }
 
 
+def _simplify_raw_query(raw_query: str) -> str:
+    s = _sanitize_query(raw_query)
+    if not s:
+        return ""
+    if ":" in s:
+        head = s.split(":", 1)[0].strip()
+        if len(head.split()) >= 2:
+            s = head
+    no_parens = re.sub(r"\([^)]*\)", " ", s)
+    no_parens = re.sub(r"\s+", " ", no_parens).strip()
+    if len(no_parens.split()) >= 2:
+        s = no_parens
+    return s
+
+
+def _select_wide_scout_query(task: dict[str, Any], ch: str) -> str:
+    """Pick at most 1 broad query for Phase-1 Wide-Scout mode for a given channel."""
+    i18n = task.get("queries_i18n") or {}
+    if ch in ("idealo_de", "amazon_de"):
+        lang = "de"
+    elif ch == "ceneo_pl":
+        lang = "pl"
+    elif ch == "aliexpress":
+        lang = "en"
+    else:
+        lang = "uk"
+
+    if i18n.get(lang):
+        return _sanitize_query(str(i18n[lang]))
+    if ch in ("idealo_de", "amazon_de", "ceneo_pl") and i18n.get("en"):
+        return _sanitize_query(str(i18n["en"]))
+
+    channel_queries = task.get("channel_queries") or {}
+    ch_specific = channel_queries.get(ch)
+    sub_queries = task.get("search_queries") or []
+
+    if ch in ("idealo_de", "amazon_de", "ceneo_pl", "aliexpress"):
+        if isinstance(ch_specific, list) and ch_specific:
+            return _sanitize_query(str(ch_specific[0]))
+        if isinstance(ch_specific, str) and ch_specific.strip():
+            return _sanitize_query(ch_specific)
+        if sub_queries:
+            return _sanitize_query(str(sub_queries[0]))
+        if task.get("raw_query"):
+            return _simplify_raw_query(str(task["raw_query"]))
+    else:
+        if task.get("raw_query"):
+            return _simplify_raw_query(str(task["raw_query"]))
+        if sub_queries:
+            return _sanitize_query(str(sub_queries[0]))
+        if isinstance(ch_specific, list) and ch_specific:
+            return _sanitize_query(str(ch_specific[0]))
+        if isinstance(ch_specific, str) and ch_specific.strip():
+            return _sanitize_query(ch_specific)
+
+    return _select_query(task, lang=lang, prefer_mpn=False)
+
+
 def run_task_harvest(
     task: dict[str, Any],
     *,
@@ -2739,8 +2825,9 @@ def run_task_harvest(
     max_workers: int = 4,
     max_pages: int = 1,
     page_delay_sec: Optional[float] = None,
+    wide_scout: bool = False,
 ) -> dict[str, Any]:
-    effective_max_pages = resolve_effective_max_pages(task, max_pages)
+    effective_max_pages = 1 if wide_scout else resolve_effective_max_pages(task, max_pages)
     channels = [str(c).strip().lower() for c in (task.get("channels") or ["olx", "rozetka", "prom", "hotline"])]
     sub_queries = task.get("search_queries") or []
     channel_queries = task.get("channel_queries") or {}
@@ -2759,20 +2846,28 @@ def run_task_harvest(
         return _select_query(task, lang="uk", prefer_mpn=False)
 
     jobs: list[tuple[str, str]] = []
-    for ch in channels:
-        if ch not in CHANNEL_HARVESTERS:
-            continue
-        ch_specific = channel_queries.get(ch)
-        if isinstance(ch_specific, list) and ch_specific:
-            for sq in ch_specific:
-                jobs.append((ch, _query_for_channel(ch, str(sq))))
-        elif isinstance(ch_specific, str) and ch_specific.strip():
-            jobs.append((ch, _query_for_channel(ch, ch_specific)))
-        elif sub_queries:
-            for sq in sub_queries:
-                jobs.append((ch, _query_for_channel(ch, str(sq))))
-        else:
-            jobs.append((ch, _query_for_channel(ch)))
+    if wide_scout:
+        seen_wide_ch: set[str] = set()
+        for ch in channels:
+            if ch not in CHANNEL_HARVESTERS or ch in seen_wide_ch:
+                continue
+            seen_wide_ch.add(ch)
+            jobs.append((ch, _select_wide_scout_query(task, ch)))
+    else:
+        for ch in channels:
+            if ch not in CHANNEL_HARVESTERS:
+                continue
+            ch_specific = channel_queries.get(ch)
+            if isinstance(ch_specific, list) and ch_specific:
+                for sq in ch_specific:
+                    jobs.append((ch, _query_for_channel(ch, str(sq))))
+            elif isinstance(ch_specific, str) and ch_specific.strip():
+                jobs.append((ch, _query_for_channel(ch, ch_specific)))
+            elif sub_queries:
+                for sq in sub_queries:
+                    jobs.append((ch, _query_for_channel(ch, str(sq))))
+            else:
+                jobs.append((ch, _query_for_channel(ch)))
 
     offers: list[dict[str, Any]] = []
     manual_links: list[dict[str, Any]] = []
@@ -2864,6 +2959,7 @@ def run_task_harvest(
         "exclude_terms": task.get("exclude_terms") or [],
         "channels": channels,
         "pages_requested": effective_max_pages,
+        "wide_scout": bool(wide_scout),
         "offers": offers,
         "manual_links": manual_links,
         "channel_summary": channel_summary,
@@ -3773,7 +3869,18 @@ def run_self_test() -> int:
     assert clamp_max_pages(0) == 1
     assert clamp_max_pages(99) == 5
 
-    print("[relay] --self-test PASSED (OLX, Rozetka, Prom, Hotline, AliExpress + Welcome Deal + x5sec fail-closed, Markdown, Pagination).")
+    # 8. Wide-Scout CLI & query selection + Chrome lock helper sanity check
+    assert parse_cli_args([]).wide_scout is False
+    ws_args = parse_cli_args(["--wide-scout", "--pages", "5"])
+    assert ws_args.wide_scout is True
+    assert ws_args.pages == 1
+    assert _select_wide_scout_query(
+        {"raw_query": "Long (details): A / B", "queries_i18n": {"uk": "Широкий запит", "en": "Broad query"}},
+        "aliexpress",
+    ) == "Broad query"
+    assert _is_chrome_profile_locked("/nonexistent/omni/profile/path") is False
+
+    print("[relay] --self-test PASSED (OLX, Rozetka, Prom, Hotline, AliExpress + Welcome Deal + x5sec fail-closed, Markdown, Pagination, Wide-Scout).")
     return 0
 
 
@@ -3909,9 +4016,15 @@ def parse_cli_args(
         default=1,
         help="Max result pages per query for supported channels (1..5, default: 1)",
     )
+    parser.add_argument(
+        "--wide-scout",
+        action="store_true",
+        default=False,
+        help="Phase-1 Market Radar mode: execute at most 1 broad query per channel and 1 page",
+    )
     parser.add_argument("--self-test", action="store_true", help="Run offline parser sanity checks and exit")
     args = parser.parse_args(argv)
-    args.pages = clamp_max_pages(args.pages)
+    args.pages = 1 if args.wide_scout else clamp_max_pages(args.pages)
     return args
 
 
@@ -3919,7 +4032,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     global _APIFY_LOW_BALANCE, _ACTIVE_CHROME_PROFILE
     script_dir = Path(__file__).resolve().parent
     args = parse_cli_args(argv, script_dir=script_dir)
-    _ACTIVE_CHROME_PROFILE = (args.chrome_profile or "").strip() or None
+    raw_profile = (args.chrome_profile or "").strip()
+    if raw_profile and _is_chrome_profile_locked(raw_profile):
+        print(
+            f"[chrome-lock] WARNING: Chrome profile '{raw_profile}' is currently locked by an open Chrome window — "
+            "skipping profile to avoid lock hang and falling back cleanly.",
+            file=sys.stderr,
+        )
+        _ACTIVE_CHROME_PROFILE = None
+    else:
+        _ACTIVE_CHROME_PROFILE = raw_profile or None
 
     if args.self_test:
         return run_self_test()
@@ -3962,6 +4084,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("[relay] ERROR: No tasks found in manifest.", file=sys.stderr)
             return 1
 
+        if args.wide_scout:
+            print("[relay] Mode: WIDE-SCOUT (Phase-1 Market Radar: max 1 broad query/channel, 1 page)")
+
         chrome_path = _find_chrome_path() if args.chrome else None
         if args.chrome:
             resolved_prof = _resolve_chrome_profile_dir()
@@ -3981,6 +4106,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 timeout=args.timeout,
                 max_workers=args.max_workers,
                 max_pages=args.pages,
+                wide_scout=args.wide_scout,
             )
             harvested_tasks.append(res)
             print(
@@ -4013,6 +4139,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "schema_version": "1.0",
         "generated_at": now_iso,
         "source_ip_mode": "saved_browser_html" if args.parse_saved else "residential_local",
+        "wide_scout": bool(args.wide_scout),
         "elapsed_sec": round(time.time() - started, 2),
         "verifier_summary": verifier_summary,
         "tasks": harvested_tasks,

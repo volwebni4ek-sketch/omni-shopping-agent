@@ -163,6 +163,7 @@ class TelegramRelayDaemon:
         self._last_power_poll_ts: float = 0.0
         self._power_reader: Any = None
         self._last_harvester_log_tail: list[str] = []
+        self._sniper_sessions: dict[int, dict[str, Any]] = {}
 
     def _load_offset(self) -> int:
         try:
@@ -229,6 +230,7 @@ class TelegramRelayDaemon:
         text: str,
         *,
         parse_mode: Optional[str] = "HTML",
+        reply_markup: Optional[dict[str, Any]] = None,
     ) -> Optional[int]:
         if not self.bot_token or not text:
             return None
@@ -239,11 +241,14 @@ class TelegramRelayDaemon:
         }
         if parse_mode:
             payload["parse_mode"] = parse_mode
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         try:
             async with httpx.AsyncClient(timeout=15.0, transport=self.transport) as client:
                 resp = await client.post(f"{self.api_base}/sendMessage", json=payload)
                 data = resp.json()
-                mid = ((data.get("result") or {}).get("message_id")) if isinstance(data, dict) else None
+                res = data.get("result") if isinstance(data, dict) else None
+                mid = res.get("message_id") if isinstance(res, dict) else None
                 return int(mid) if mid is not None else None
         except Exception:
             return None
@@ -255,6 +260,7 @@ class TelegramRelayDaemon:
         text: str,
         *,
         parse_mode: Optional[str] = "HTML",
+        reply_markup: Optional[dict[str, Any]] = None,
     ) -> None:
         if not self.bot_token or not message_id or not text:
             return
@@ -266,6 +272,8 @@ class TelegramRelayDaemon:
         }
         if parse_mode:
             payload["parse_mode"] = parse_mode
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         try:
             async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
                 await client.post(f"{self.api_base}/editMessageText", json=payload)
@@ -463,6 +471,24 @@ class TelegramRelayDaemon:
         return vals[mid] if n % 2 == 1 else (vals[mid - 1] + vals[mid]) / 2.0
 
     @staticmethod
+    def _clean_model_name(raw_name: str, *, max_len: int = 44) -> str:
+        txt = str(raw_name or "").strip()
+        if not txt:
+            return "Модель"
+        try:
+            from omni_agent.core.market_radar import clean_model_display_name
+
+            cleaned = str(clean_model_display_name(txt) or "").strip()
+            if cleaned:
+                txt = cleaned
+        except Exception:
+            pass
+        txt = re.sub(r"\s+", " ", txt).strip()
+        if len(txt) > max_len:
+            txt = txt[: max_len - 1].rstrip() + "…"
+        return txt
+
+    @staticmethod
     def _format_offer_line_html(idx: int, off: dict[str, Any], median_uah: float = 0.0) -> str:
         lc = off.get("landed_cost") or {}
         cond = off.get("condition") or {}
@@ -554,8 +580,9 @@ class TelegramRelayDaemon:
                     exp_summary = str(exp.get("expert_summary_uk") or "")
             except Exception:
                 pass
+        exp_pill = ""
         if exp_badge and exp_score is not None:
-            meta_bits.insert(0, f"{exp_badge} ({round(float(exp_score))}/100)")
+            exp_pill = f" · {_esc(exp_badge)} <code>{round(float(exp_score))}/100</code>"
 
         prefix = MEDALS.get(idx, f"{idx}. ")
         link_part = (
@@ -565,11 +592,11 @@ class TelegramRelayDaemon:
         )
         out = (
             f"{prefix}{link_part}\n"
-            f"   💰 <b>{_fmt_uah(landed)}</b>{disc_badge} · {_esc(' · '.join(meta_bits))}"
+            f"💰 <code>{_fmt_uah(landed)}</code>{disc_badge}{exp_pill} · {_esc(' · '.join(meta_bits))}"
         )
         if exp_summary:
-            out += f"\n   <i>💡 {_esc(exp_summary[:105])}</i>"
-        return out
+            out += f"\n<i>💡 {_esc(exp_summary[:105])}</i>"
+        return f"<blockquote>{out}</blockquote>"
 
     @staticmethod
     def _sort_offers_by_mode(offers: list[dict[str, Any]], sort_mode: str = "ralc") -> list[dict[str, Any]]:
@@ -717,20 +744,21 @@ class TelegramRelayDaemon:
         chart_index: int = 0,
         total_charts: int = 0,
     ) -> str:
-        name = str(model_group.get("display_name") or "Модель")
+        name = cls._clean_model_name(str(model_group.get("display_name") or "Модель"))
         offs = model_group.get("offers") or []
         med = float(model_group.get("median_uah") or 0.0)
         counter = f" ({chart_index}/{total_charts})" if total_charts > 1 and chart_index > 0 else ""
 
         lines = [f"📊 <b>{_esc(name)}</b>{counter} — Топ-{min(max_offers, len(offs))} з доставкою"]
         if med > 0:
-            lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(offs)}")
+            lines.append(f"📈 Медіана з доставкою: <code>{_fmt_uah(med)}</code> · Пропозицій: {len(offs)}")
         lines.append("")
 
         for idx, off in enumerate(offs[:max_offers], start=1):
             lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
+            lines.append("")
 
-        return "\n".join(lines)
+        return "\n".join(lines).strip()
 
     @staticmethod
     def _format_manual_links_html(bundle: dict[str, Any], present_chs: set[str]) -> str:
@@ -795,9 +823,13 @@ class TelegramRelayDaemon:
             bd = sp.get("expert_badge")
             sm = sp.get("expert_summary_uk")
             if sc is not None and bd:
+                tier_val = str(sp.get("expert_tier") or "").upper()
+                if tier_val not in {"S", "A", "B", "C", "D"}:
+                    fsc = float(sc)
+                    tier_val = "S" if fsc >= 88 else ("A" if fsc >= 79 else ("B" if fsc >= 68 else ("C" if fsc >= 52 else "D")))
                 cand = {
                     "expert_score": float(sc),
-                    "expert_tier": str(sp.get("expert_tier") or ""),
+                    "expert_tier": tier_val,
                     "expert_badge": str(bd),
                     "expert_summary_uk": str(sm or ""),
                 }
@@ -851,7 +883,7 @@ class TelegramRelayDaemon:
             g = groups[0]
             med = float(g.get("median_uah") or 0.0)
             if med > 0:
-                lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(g['offers'])}")
+                lines.append(f"📈 Медіана з доставкою: <code>{_fmt_uah(med)}</code> · Пропозицій: {len(g['offers'])}")
             lines.append("")
             for idx, off in enumerate(g["offers"][:max_offers], start=1):
                 lines.append(cls._format_offer_line_html(idx, off, median_uah=med))
@@ -864,22 +896,98 @@ class TelegramRelayDaemon:
         lines.append("")
         lines.append(
             f"📊 Знайдено <b>{len(groups)}</b> моделей ({len(ranked)} пропозицій).\n"
-            "Оберіть модель або «🏆 Експертний рейтинг» кнопками нижче 👇"
+            "Оберіть модель, 🎯 <b>Снайпер</b> або «🏆 Експертний рейтинг» кнопками нижче 👇"
         )
         lines.append("")
-        for idx, g in enumerate(groups[:10], start=1):
-            min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
-            med_s = f" · медіана {_fmt_uah(g['median_uah'])}" if g["median_uah"] > 0 else ""
+
+        enriched: list[tuple[int, dict[str, Any], dict[str, Any], str]] = []
+        for orig_idx, g in enumerate(groups):
             exp = cls._group_expert_info(g, task)
-            tier_part = (
-                f" · {exp['expert_badge']} ({round(float(exp['expert_score']))}/100)"
-                if exp.get("expert_badge") and exp.get("expert_score") is not None
-                else ""
+            tier = str(exp.get("expert_tier") or "").upper()
+            if tier not in {"S", "A", "B", "C", "D"}:
+                sc_val = float(exp.get("expert_score") or 0.0)
+                if sc_val >= 88.0:
+                    tier = "S"
+                elif sc_val >= 79.0:
+                    tier = "A"
+                elif sc_val >= 68.0:
+                    tier = "B"
+                elif sc_val >= 52.0:
+                    tier = "C"
+                else:
+                    tier = "D"
+            enriched.append((orig_idx, g, exp, tier))
+
+        tier_rank = {"S": 0, "A": 1, "B": 2, "C": 3, "D": 4}
+        enriched.sort(
+            key=lambda item: (
+                tier_rank.get(item[3], 9),
+                -float(item[2].get("expert_score") or 0.0),
+                item[0],
             )
-            lines.append(f"<b><u>{idx}. {_esc(g['display_name'].upper())}</u></b>")
-            lines.append(f"   💰 від <b>{min_s}</b>{med_s} ({len(g['offers'])} шт.){_esc(tier_part)}")
-            if exp.get("expert_summary_uk"):
-                lines.append(f"   <i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
+        )
+
+        sab_items = [item for item in enriched if item[3] in {"S", "A", "B"}]
+        cd_items = [item for item in enriched if item[3] in {"C", "D"}]
+
+        visible_items = sab_items[:6]
+        overflow_items = sab_items[6:] + cd_items
+
+        tier_headers = {
+            "S": "🏆 <b>S-КЛАС</b>",
+            "A": "🥇 <b>A-КЛАС</b>",
+            "B": "🥈 <b>B-КЛАС</b>",
+        }
+
+        disp_idx = 0
+        for tier_code in ("S", "A", "B"):
+            tier_bucket = [it for it in visible_items if it[3] == tier_code]
+            if not tier_bucket:
+                continue
+            lines.append(tier_headers[tier_code])
+            for _orig_idx, g, exp, _t in tier_bucket:
+                disp_idx += 1
+                min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
+                med_s = f" · медіана <code>{_fmt_uah(g['median_uah'])}</code>" if g["median_uah"] > 0 else ""
+                exp_badge = str(exp.get("expert_badge") or "")
+                exp_score = exp.get("expert_score")
+                score_part = (
+                    f" · {_esc(exp_badge)} <code>{round(float(exp_score))}/100</code>"
+                    if exp_badge and exp_score is not None
+                    else ""
+                )
+                clean_name = cls._clean_model_name(str(g.get("display_name") or "Модель"))
+                card_lines = [
+                    f"<b><u>{disp_idx}. {_esc(clean_name.upper())}</u></b>",
+                    f"💰 від <code>{min_s}</code>{med_s} · {len(g['offers'])} шт.{score_part}",
+                ]
+                if exp.get("expert_summary_uk"):
+                    card_lines.append(f"<i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
+                lines.append("<blockquote>" + "\n".join(card_lines) + "</blockquote>")
+            lines.append("")
+
+        if overflow_items:
+            ov_lines = [f"📦 <b>C/D-клас та інші моделі ({len(overflow_items)})</b>"]
+            for _orig_idx, g, exp, _t in overflow_items[:8]:
+                disp_idx += 1
+                min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
+                exp_badge = str(exp.get("expert_badge") or "")
+                exp_score = exp.get("expert_score")
+                score_part = (
+                    f" · {_esc(exp_badge)} <code>{round(float(exp_score))}/100</code>"
+                    if exp_badge and exp_score is not None
+                    else ""
+                )
+                clean_name = cls._clean_model_name(str(g.get("display_name") or "Модель"), max_len=36)
+                ov_lines.append(
+                    f"<b><u>{disp_idx}. {_esc(clean_name.upper())}</u></b> · "
+                    f"<code>{min_s}</code> ({len(g['offers'])} шт.){score_part}"
+                )
+                if disp_idx == 1 and exp.get("expert_summary_uk"):
+                    ov_lines.append(f"<i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
+            if len(overflow_items) > 8:
+                ov_lines.append(f"<i>… та ще {len(overflow_items) - 8} моделей</i>")
+            lines.append("<blockquote expandable>" + "\n".join(ov_lines) + "</blockquote>")
             lines.append("")
 
         ml_block = cls._format_manual_links_html(bundle, present_chs)
@@ -1062,7 +1170,8 @@ class TelegramRelayDaemon:
 
         if len(groups) > 1:
             for idx, g in enumerate(groups[:10]):
-                label = f"🏷 {g['display_name'][:26]} · від {_fmt_uah(g['min_uah'])} ({len(g['offers'])})"
+                clean_lbl = cls._clean_model_name(str(g.get("display_name") or "Модель"), max_len=26)
+                label = f"🏷 {clean_lbl} · від {_fmt_uah(g['min_uah'])} ({len(g['offers'])})"
                 rows.append([{"text": label[:60], "callback_data": f"mview:{tid[:42]}:{idx}"}])
             rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}"))
         elif groups:
@@ -1075,6 +1184,8 @@ class TelegramRelayDaemon:
                         {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
                     ]
                 )
+        if len(groups) >= 1:
+            rows.append([{"text": "🎯 Обрати моделі й канали (Снайпер)", "callback_data": f"sniper_open:{tid[:45]}"}])
         if ranked:
             rows.append([{"text": "🏆 Експертний рейтинг (поза ціною)", "callback_data": f"chart_all:{tid[:30]}:all:expert"}])
         rows.append(
@@ -1098,6 +1209,80 @@ class TelegramRelayDaemon:
         )
         rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
+
+    @classmethod
+    def _format_sniper_selector(cls, session: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        tid = str(session.get("task_id") or "")
+        raw_q = str(session.get("raw_query") or tid)
+        models: list[dict[str, Any]] = list(session.get("models") or [])
+        sel_models: set[int] = set(session.get("selected_models") or set())
+        channels: list[str] = list(session.get("channels") or [])
+        sel_channels: set[str] = set(session.get("selected_channels") or set())
+
+        short_ch_labels = {
+            "aliexpress": "Ali",
+            "prom": "Prom",
+            "rozetka": "Rozetka",
+            "amazon_de": "AmzDE",
+            "hotline": "Hotline",
+            "olx": "OLX",
+            "idealo_de": "Idealo",
+            "allegro": "Allegro",
+            "ebay": "eBay",
+        }
+
+        chosen_names = [models[i]["name"] for i in sorted(sel_models) if 0 <= i < len(models)]
+        chosen_chs = [short_ch_labels.get(c, c.upper()) for c in channels if c in sel_channels]
+
+        lines = [
+            "🎯 <b>Снайпер-конструктор (Фаза 2)</b>",
+            f"📦 <u>{_esc(raw_q[:80])}</u>",
+            "",
+            "<blockquote>"
+            f"🏷 <b>Обрано моделей:</b> <code>{len(chosen_names)}/{len(models)}</code>"
+            + (
+                f" — {_esc(', '.join(chosen_names[:4]))}" + ("…" if len(chosen_names) > 4 else "")
+                if chosen_names
+                else " <i>(не обрано)</i>"
+            )
+            + "\n"
+            f"🏪 <b>Обрано каналів:</b> <code>{len(chosen_chs)}/{len(channels)}</code>"
+            + (f" — {_esc(', '.join(chosen_chs))}" if chosen_chs else " <i>(не обрано)</i>")
+            + "</blockquote>",
+            "",
+            "Натискайте кнопки нижче, щоб увімкнути/вимкнути моделі й магазини, а потім запустіть точковий Снайпер 👇",
+        ]
+
+        rows: list[list[dict[str, str]]] = []
+        for idx, m in enumerate(models[:10]):
+            mark = "✅" if idx in sel_models else "⬜"
+            price_hint = f" · {_fmt_uah(m['min_uah'])}" if float(m.get("min_uah") or 0) > 0 else ""
+            tier_hint = f" [{m['tier']}]" if m.get("tier") else ""
+            btn_text = f"{mark} {m['name'][:26]}{tier_hint}{price_hint}"
+            rows.append([{"text": btn_text[:60], "callback_data": f"sniper_m:{idx}"}])
+
+        ch_row: list[dict[str, str]] = []
+        for ch in channels:
+            mark = "✅" if ch in sel_channels else "⬜"
+            lbl = short_ch_labels.get(ch, ch.upper()[:8])
+            ch_row.append({"text": f"{mark} {lbl}"[:24], "callback_data": f"sniper_c:{ch[:24]}"})
+            if len(ch_row) == 4:
+                rows.append(ch_row)
+                ch_row = []
+        if ch_row:
+            rows.append(ch_row)
+
+        rows.append(
+            [
+                {
+                    "text": f"🔬 Запустити снайпер ({len(chosen_names)} мод. × {len(chosen_chs)} кан.)",
+                    "callback_data": "sniper_go",
+                }
+            ]
+        )
+        rows.append([{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}])
+
+        return "\n".join(lines), {"inline_keyboard": rows}
 
     async def send_model_profile(
         self,
@@ -1145,13 +1330,13 @@ class TelegramRelayDaemon:
             "price": "💸 мін. ціна",
         }
         sort_title = sort_labels.get(sort_clean, "⚖️ оптимальний RALC")
-        name = str(model_group.get("display_name") or "Модель")
+        name = self._clean_model_name(str(model_group.get("display_name") or "Модель"))
 
         shown = offs[:max_offers]
         lines = [f"📊 <b><u>{_esc(name.upper())}</u></b>", f"({ _esc(ch_title) } · {sort_title})"]
         if med > 0:
             lines.append("")
-            lines.append(f"📈 Медіана з доставкою: <b>{_fmt_uah(med)}</b> · Пропозицій: {len(offs)}")
+            lines.append(f"📈 Медіана з доставкою: <code>{_fmt_uah(med)}</code> · Пропозицій: {len(offs)}")
         v_banner = self._format_vision_banner(shown)
         if v_banner:
             lines.append(v_banner)
@@ -1207,7 +1392,7 @@ class TelegramRelayDaemon:
         ]
         if med > 0:
             lines.append("")
-            lines.append(f"📈 Загальна медіана: <b>{_fmt_uah(med)}</b> · Усього: {len(sorted_offs)} проп.")
+            lines.append(f"📈 Загальна медіана: <code>{_fmt_uah(med)}</code> · Усього: {len(sorted_offs)} проп.")
         v_banner = self._format_vision_banner(shown)
         if v_banner:
             lines.append(v_banner)
@@ -1481,6 +1666,43 @@ class TelegramRelayDaemon:
         pages_env = os.environ.get("OMNI_HARVEST_PAGES", "").strip() or "авто за бюджетом (1–3)"
         bg_flag = os.environ.get("OMNI_ENABLE_BG_RESEARCH", "0").strip().lower() in ("1", "true", "yes")
         lines.append(f"• <b>Глибина сторінок:</b> {_esc(pages_env)} · <b>Фоновий марафон:</b> {'🟢 увімк.' if bg_flag else '⚪ вимк.'}")
+
+        # 5. Chrome Hub profile diagnostic
+        prof_raw = (os.environ.get("OMNI_CHROME_PROFILE_DIR") or "data/chrome_profile").strip()
+        prof_path = Path(prof_raw).expanduser()
+        chrome_line = ""
+        try:
+            from omni_agent.core.chrome_hub import inspect_chrome_profile
+
+            try:
+                info = inspect_chrome_profile(prof_path)
+            except TypeError:
+                info = inspect_chrome_profile()
+            if isinstance(info, str) and info.strip():
+                chrome_line = f"• <b>Chrome-профіль:</b> {_esc(info.strip())}"
+            elif isinstance(info, dict):
+                summary = str(info.get("summary_uk") or info.get("status_uk") or "").strip()
+                if summary:
+                    chrome_line = f"• <b>Chrome-профіль:</b> {_esc(summary)}"
+                else:
+                    exists = bool(info.get("exists", prof_path.is_dir()))
+                    cdp_on = bool(info.get("cdp_running") or info.get("cdp_ready"))
+                    sites = info.get("logged_in_sites") or info.get("sites") or []
+                    sites_s = f" · сайти: {', '.join(str(s) for s in sites[:4])}" if sites else ""
+                    cdp_s = " · CDP 🟢" if cdp_on else ""
+                    icon = "🟢 готовий" if exists else "⚪ не створено"
+                    chrome_line = f"• <b>Chrome-профіль:</b> {icon}{_esc(cdp_s)}{_esc(sites_s)}"
+            elif info is not None:
+                summary = str(getattr(info, "summary_uk", "") or getattr(info, "status_uk", "") or "").strip()
+                if summary:
+                    chrome_line = f"• <b>Chrome-профіль:</b> {_esc(summary)}"
+        except Exception:
+            pass
+        if not chrome_line:
+            icon = "🟢 знайдено" if prof_path.is_dir() else "⚪ не створено"
+            chrome_line = f"• <b>Chrome-профіль:</b> {icon} (<code>{_esc(str(prof_path))}</code>)"
+        lines.append(chrome_line)
+
         return "\n".join(lines)
 
     async def _run_harvest_background(
@@ -1518,6 +1740,14 @@ class TelegramRelayDaemon:
         try:
             tasks_arg = custom_manifest_path or self.tasks_path
             selected_task: Optional[dict[str, Any]] = None
+            if custom_manifest_path is not None and custom_manifest_path.exists():
+                try:
+                    cm = json.loads(custom_manifest_path.read_text(encoding="utf-8"))
+                    cm_tasks = cm.get("tasks") or []
+                    if cm_tasks:
+                        selected_task = dict(cm_tasks[0])
+                except Exception:
+                    pass
             if filter_task_id and custom_manifest_path is None:
                 manifest = self._load_tasks_manifest()
                 matched = [t for t in manifest.get("tasks", []) if t.get("task_id") == filter_task_id]
@@ -1563,6 +1793,8 @@ class TelegramRelayDaemon:
                 "--pages",
                 str(pages_n),
             ]
+            if fast_scout and only_channel is None:
+                cmd.append("--wide-scout")
             if self.use_chrome:
                 cmd.append("--chrome")
                 prof_raw = (os.environ.get("OMNI_CHROME_PROFILE_DIR") or "data/chrome_profile").strip()
@@ -1669,9 +1901,235 @@ class TelegramRelayDaemon:
                 )
             return []
 
-    async def handle_callback(self, chat_id: int, callback_id: str, data: str) -> None:
+    async def handle_callback(
+        self,
+        chat_id: int,
+        callback_id: str,
+        data: str,
+        *,
+        message_id: Optional[int] = None,
+    ) -> None:
         if not self.is_authorized(chat_id):
             await self.answer_callback(callback_id, "⛔ Доступ заборонено")
+            return
+
+        if data.startswith("sniper_open:"):
+            tid_req = data.split(":", 1)[1].strip()
+            task_obj = self._get_task_from_manifest(tid_req)
+            if task_obj is None and tid_req:
+                for t in self._load_tasks_manifest().get("tasks") or []:
+                    cand_tid = str(t.get("task_id") or "")
+                    if cand_tid.startswith(tid_req):
+                        task_obj = dict(t)
+                        tid_req = cand_tid
+                        break
+            tid = str((task_obj or {}).get("task_id") or tid_req)
+            bundle = self._get_bundle_from_db(tid)
+            groups = self._group_offers_by_model(bundle) if bundle is not None else []
+
+            models: list[dict[str, Any]] = []
+            task_ctx = task_obj or ((bundle or {}).get("task") if bundle else {}) or {}
+            if groups:
+                tier_rank = {"S": 0, "A": 1, "B": 2, "C": 3, "D": 4}
+                enriched_models: list[tuple[int, float, int, dict[str, Any]]] = []
+                for idx_g, g in enumerate(groups[:10]):
+                    exp = self._group_expert_info(g, task_ctx)
+                    tier = str(exp.get("expert_tier") or "").upper()
+                    exp_sc = float(exp.get("expert_score") or 0.0)
+                    full_name = str(g.get("display_name") or "Модель").strip()
+                    clean_name = self._clean_model_name(full_name, max_len=28)
+                    enriched_models.append(
+                        (
+                            tier_rank.get(tier, 9),
+                            -exp_sc,
+                            idx_g,
+                            {
+                                "name": clean_name,
+                                "full_name": full_name,
+                                "tier": tier,
+                                "min_uah": float(g.get("min_uah") or 0.0),
+                                "canonical_id": str(g.get("canonical_id") or ""),
+                            },
+                        )
+                    )
+                enriched_models.sort(key=lambda item: (item[0], item[1], item[2]))
+                models = [item[3] for item in enriched_models]
+            else:
+                for mpn in (task_ctx.get("canonical_mpns") or [])[:10]:
+                    s_mpn = str(mpn).strip()
+                    if s_mpn:
+                        models.append(
+                            {
+                                "name": self._clean_model_name(s_mpn, max_len=28),
+                                "full_name": s_mpn,
+                                "tier": "",
+                                "min_uah": 0.0,
+                                "canonical_id": "",
+                            }
+                        )
+
+            if not models:
+                await self.answer_callback(callback_id, "Спочатку зберіть моделі через швидку розвідку")
+                return
+
+            sa_idxs = [i for i, m in enumerate(models) if m.get("tier") in {"S", "A"}]
+            pre_models = set(sa_idxs) if sa_idxs else set(range(min(2, len(models))))
+
+            raw_channels = list(task_ctx.get("channels") or [])
+            if not raw_channels and bundle:
+                raw_channels = [ch for ch, _ in self._channel_counts(bundle.get("ranked_offers") or [])]
+            if not raw_channels:
+                raw_channels = ["aliexpress", "prom", "rozetka", "amazon_de"]
+            channels: list[str] = []
+            seen_ch: set[str] = set()
+            for ch in raw_channels:
+                c_low = str(ch).strip().lower()
+                if c_low and c_low not in seen_ch:
+                    seen_ch.add(c_low)
+                    channels.append(c_low)
+
+            session: dict[str, Any] = {
+                "task_id": tid,
+                "raw_query": str(task_ctx.get("raw_query") or tid),
+                "models": models,
+                "selected_models": pre_models,
+                "channels": channels,
+                "selected_channels": set(channels),
+                "message_id": None,
+            }
+            self._sniper_sessions[chat_id] = session
+            await self.answer_callback(callback_id)
+            sel_text, sel_kb = self._format_sniper_selector(session)
+            sent_mid = await self.send_status_message(chat_id, sel_text, parse_mode="HTML", reply_markup=sel_kb)
+            if sent_mid is not None:
+                session["message_id"] = sent_mid
+            return
+
+        if data.startswith("sniper_m:"):
+            session = self._sniper_sessions.get(chat_id)
+            if not session:
+                await self.answer_callback(callback_id, "Сесія снайпера застаріла. Відкрийте картку ще раз.")
+                return
+            idx_str = data.split(":", 1)[1].strip()
+            if not idx_str.isdigit():
+                await self.answer_callback(callback_id, "Некоректний індекс моделі")
+                return
+            idx = int(idx_str)
+            models = session.get("models") or []
+            if not (0 <= idx < len(models)):
+                await self.answer_callback(callback_id, "Модель не знайдено")
+                return
+            sel_models: set[int] = session.setdefault("selected_models", set())
+            if idx in sel_models:
+                sel_models.discard(idx)
+            else:
+                sel_models.add(idx)
+            await self.answer_callback(callback_id)
+            sel_text, sel_kb = self._format_sniper_selector(session)
+            target_mid = message_id or session.get("message_id")
+            if target_mid:
+                session["message_id"] = int(target_mid)
+                await self.edit_message_text(chat_id, int(target_mid), sel_text, parse_mode="HTML", reply_markup=sel_kb)
+            else:
+                await self.send_message(chat_id, sel_text, parse_mode="HTML", reply_markup=sel_kb)
+            return
+
+        if data.startswith("sniper_c:"):
+            session = self._sniper_sessions.get(chat_id)
+            if not session:
+                await self.answer_callback(callback_id, "Сесія снайпера застаріла. Відкрийте картку ще раз.")
+                return
+            ch = data.split(":", 1)[1].strip().lower()
+            if ch not in (session.get("channels") or []):
+                await self.answer_callback(callback_id, "Канал не знайдено")
+                return
+            sel_chs: set[str] = session.setdefault("selected_channels", set())
+            if ch in sel_chs:
+                sel_chs.discard(ch)
+            else:
+                sel_chs.add(ch)
+            await self.answer_callback(callback_id)
+            sel_text, sel_kb = self._format_sniper_selector(session)
+            target_mid = message_id or session.get("message_id")
+            if target_mid:
+                session["message_id"] = int(target_mid)
+                await self.edit_message_text(chat_id, int(target_mid), sel_text, parse_mode="HTML", reply_markup=sel_kb)
+            else:
+                await self.send_message(chat_id, sel_text, parse_mode="HTML", reply_markup=sel_kb)
+            return
+
+        if data == "sniper_go":
+            session = self._sniper_sessions.get(chat_id)
+            if not session:
+                await self.answer_callback(callback_id, "Сесія снайпера застаріла. Відкрийте картку ще раз.")
+                return
+            if self._harvest_task is not None and not self._harvest_task.done():
+                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
+                return
+            sel_m_idxs = sorted(i for i in (session.get("selected_models") or set()) if 0 <= i < len(session.get("models") or []))
+            sel_channels = [c for c in (session.get("channels") or []) if c in (session.get("selected_channels") or set())]
+            if not sel_m_idxs:
+                await self.answer_callback(callback_id, "⚠️ Оберіть хоча б 1 модель")
+                return
+            if not sel_channels:
+                await self.answer_callback(callback_id, "⚠️ Оберіть хоча б 1 канал")
+                return
+
+            tid = str(session.get("task_id") or "")
+            models = session.get("models") or []
+            selected_model_names = [str(models[i].get("full_name") or models[i].get("name") or "") for i in sel_m_idxs]
+            base_task = self._get_task_from_manifest(tid) or {
+                "task_id": tid,
+                "raw_query": str(session.get("raw_query") or tid),
+            }
+
+            sniper_task: Optional[dict[str, Any]] = None
+            try:
+                from omni_agent.core.market_radar import build_sniper_task
+
+                try:
+                    sniper_task = build_sniper_task(
+                        base_task,
+                        selected_models=selected_model_names,
+                        selected_channels=sel_channels,
+                    )
+                except TypeError:
+                    sniper_task = build_sniper_task(base_task, selected_model_names, sel_channels)
+            except Exception:
+                sniper_task = None
+
+            if not isinstance(sniper_task, dict):
+                sniper_task = dict(base_task)
+                sniper_task["task_id"] = tid
+                sniper_task["channels"] = list(sel_channels)
+                sniper_task["canonical_mpns"] = list(selected_model_names)
+                sniper_task["search_queries"] = list(selected_model_names)
+                sniper_task["queries_i18n"] = {
+                    "uk": " ".join(selected_model_names[:3]) or str(base_task.get("raw_query") or tid),
+                    "en": " ".join(selected_model_names[:3]) or str(base_task.get("raw_query") or tid),
+                }
+                sniper_task["channel_queries"] = {ch: list(selected_model_names) for ch in sel_channels}
+                sniper_task["sniper_mode"] = True
+
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            safe_tid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", tid) or "task"
+            tmp_manifest = self.output_dir / f"_tg_sniper_{safe_tid}.json"
+            tmp_manifest.write_text(
+                json.dumps({"manifest_version": "1.0", "tasks": [sniper_task]}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            await self.answer_callback(
+                callback_id,
+                f"🔬 Запускаю снайпер ({len(selected_model_names)} мод. × {len(sel_channels)} кан.)…",
+            )
+            self._harvest_task = asyncio.create_task(
+                self._run_harvest_background(
+                    chat_id,
+                    filter_task_id=tid,
+                    custom_manifest_path=tmp_manifest,
+                    fast_scout=False,
+                )
+            )
             return
 
         if data == "diag_ai":
@@ -2659,9 +3117,16 @@ class TelegramRelayDaemon:
             if isinstance(cb, dict):
                 cb_id = str(cb.get("id") or "")
                 cb_data = str(cb.get("data") or "")
-                cb_chat_id = ((cb.get("message") or {}).get("chat") or {}).get("id")
+                cb_msg = cb.get("message") or {}
+                cb_chat_id = (cb_msg.get("chat") or {}).get("id")
+                cb_msg_id = cb_msg.get("message_id")
                 if cb_chat_id is not None and cb_data:
-                    await self.handle_callback(int(cb_chat_id), cb_id, cb_data)
+                    await self.handle_callback(
+                        int(cb_chat_id),
+                        cb_id,
+                        cb_data,
+                        message_id=(int(cb_msg_id) if cb_msg_id is not None else None),
+                    )
                     processed += 1
                 continue
 
