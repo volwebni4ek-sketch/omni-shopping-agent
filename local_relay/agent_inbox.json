@@ -3111,7 +3111,564 @@
         "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
         "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
       ]
+    },
+    {
+      "report_id": "REP-20261203113707-TASK-MOUSE-GAMIN",
+      "created_at": "2026-12-03T11:37:07.858774+00:00",
+      "task_id": "TASK-MOUSE-GAMING",
+      "user_note": "Запустив мишки, не бачу tiers, мало з аліекспресу, треба міняти форматування виводу інформації. Погано сприймається. Зроби назви моделей трохи більшим шрифтом. Між позиціями у чарті пропуск, перед наступним блоком інформацію - пропуск.",
+      "last_run_summary": "✅ Швидка розвідка для 1 товар(ів) о 11:30 UTC (стор.: 1, 108с)",
+      "task_config": {
+        "task_id": "TASK-MOUSE-GAMING",
+        "raw_query": "Ігрова мишка під невелику праву долоню + Bluetooth (Ешелон 2-3, $35-$85): Zaopin Z2 Mini / Zaopin Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / Keychron M3 Mini / VXE R1 Pro / Attack Shark X3",
+        "canonical_mpns": [
+          "Zaopin Z2 Mini",
+          "Zaopin Z1 Pro",
+          "Mchose L7",
+          "Keychron M2 Mini",
+          "Keychron M3 Mini",
+          "VXE R1 Pro",
+          "Attack Shark X3"
+        ],
+        "queries_i18n": {
+          "uk": "ігрова мишка бездротова Bluetooth Zaopin Keychron M2 Mini VXE R1 Pro Attack Shark X3",
+          "en": "Zaopin Z2 Mini Z1 Pro Mchose L7 Keychron M2 Mini wireless gaming mouse Bluetooth",
+          "de": "Keychron M2 Mini M3 Mini Zaopin wireless gaming Maus"
+        },
+        "search_queries": [
+          "Zaopin Z2 Mini wireless mouse",
+          "Zaopin Z1 Pro wireless mouse",
+          "Mchose L7 Pro wireless mouse",
+          "Keychron M2 Mini wireless mouse",
+          "Keychron M3 Mini wireless mouse",
+          "VXE R1 Pro wireless mouse",
+          "Attack Shark X3 wireless mouse"
+        ],
+        "channel_queries": {
+          "rozetka": [
+            "Keychron M2 Mini",
+            "Keychron M3 Mini",
+            "Attack Shark X3",
+            "VXE R1 Pro",
+            "Zaopin Z1 Pro"
+          ],
+          "prom": [
+            "Zaopin Z2 Mini",
+            "Zaopin Z1 Pro",
+            "Keychron M2 Mini",
+            "Keychron M3 Mini",
+            "Attack Shark X3",
+            "VXE R1 Pro"
+          ],
+          "aliexpress": [
+            "Zaopin Z2 Mini wireless gaming mouse",
+            "Zaopin Z1 Pro PAW3395 mouse",
+            "Mchose L7 Pro wireless gaming mouse",
+            "VXE R1 Pro wireless gaming mouse",
+            "Attack Shark X3 PAW3395 mouse"
+          ],
+          "amazon_de": [
+            "Keychron M2 Mini wireless mouse",
+            "Keychron M3 Mini wireless mouse",
+            "Attack Shark X3 mouse"
+          ]
+        },
+        "exclude_keywords": [
+          "glides",
+          "skates",
+          "ніжки",
+          "ножки",
+          "grip tape",
+          "гріпси",
+          "наклейки",
+          "кабель",
+          "cable",
+          "dongle only",
+          "ресивер",
+          "приймач",
+          "чохол",
+          "case",
+          "килимок",
+          "mousepad",
+          "коврик"
+        ],
+        "category": "general",
+        "allowed_conditions": [
+          "brand_new",
+          "open_box"
+        ],
+        "min_budget_uah": 1100.0,
+        "max_budget_uah": 4000.0,
+        "target_price_uah": 2200.0,
+        "estimated_weight_kg": 0.25,
+        "customs_mode": "standard_150eur",
+        "pickup_regions": [],
+        "require_local_pickup": false,
+        "channels": [
+          "rozetka",
+          "prom",
+          "aliexpress",
+          "amazon_de"
+        ]
+      },
+      "total_offers": 38,
+      "channel_counts": {
+        "prom": 35,
+        "amazon_de": 2,
+        "aliexpress": 1
+      },
+      "models_summary": [
+        {
+          "canonical_id": "prod_general_71c58dad12",
+          "display_name": "VXE Dragonfly R1 S Wireless Gaming Mouse - White",
+          "offers_count": 2,
+          "min_landed_uah": 1453.04,
+          "channels": [
+            "amazon_de"
+          ]
+        },
+        {
+          "canonical_id": "prod_paw3395",
+          "display_name": "PAW3395",
+          "offers_count": 12,
+          "min_landed_uah": 1769.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_x3max",
+          "display_name": "X3MAX",
+          "offers_count": 2,
+          "min_landed_uah": 1969.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_vxer1prowht",
+          "display_name": "VXE-R1-PRO-WHT",
+          "offers_count": 1,
+          "min_landed_uah": 2410.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_general_d6f8380755",
+          "display_name": "Ігрова мишка ATK Dragonfly A9 Plus Superlight 2.0 бездротова легка 30000 DPI 2.4G Bluetooth USB C дл",
+          "offers_count": 2,
+          "min_landed_uah": 2669.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_general_ea9b32f5a4",
+          "display_name": "Ігрова бездротова мишка VGN VXE Dragonfly R1 Pro / Два режими підключення / Сенсор PixArt PAW 3395 /",
+          "offers_count": 1,
+          "min_landed_uah": 2969.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_general_5957be611f",
+          "display_name": "Бездротова ігрова миша Zaopin Z2 Mini 4k White",
+          "offers_count": 2,
+          "min_landed_uah": 3270.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_paw3950",
+          "display_name": "PAW3950",
+          "offers_count": 3,
+          "min_landed_uah": 3569.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_general_942e5f07e3",
+          "display_name": "Бездротова миша Zaopin Z2 Mini 1K Blue",
+          "offers_count": 1,
+          "min_landed_uah": 3570.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_mix87",
+          "display_name": "MIX87",
+          "offers_count": 1,
+          "min_landed_uah": 3751.39,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_general_9342c6d186",
+          "display_name": "Бездротова ігрова мишка Zaopin Z2 Mini Max 8K",
+          "offers_count": 1,
+          "min_landed_uah": 4570.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_m3ma24",
+          "display_name": "M3M-A24",
+          "offers_count": 2,
+          "min_landed_uah": 4725.0,
+          "channels": [
+            "prom"
+          ]
+        }
+      ],
+      "top_15_offers": [
+        {
+          "offer_id": "prom_96f2785455_9",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Бездротова ATTACK SHARK X3 Ігрова Мишка PAW3395 для ПК Радіоканал / Bluetooth Мишка",
+          "price_raw": 1699.0,
+          "currency": "UAH",
+          "landed_uah": 1769.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-6685420357101140547-besprovodnaya-attack-shark.html?p=2245334117"
+        },
+        {
+          "offer_id": "prom_4565474911093528359",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Ігрова миша VGN VXE R1 Pro PAW3395 1K бездротова чорна.",
+          "price_raw": 2145.0,
+          "currency": "UAH",
+          "landed_uah": 2215.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m4565474911093528359-igrovaya-mysh-vgn.html?p=2568771083"
+        },
+        {
+          "offer_id": "prom_18536025613754553",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Бездротова ATTACK SHARK X3 Біла Ігрова Мишка PAW3395 для ПК Радіоканал / Bluetooth",
+          "price_raw": 1699.0,
+          "currency": "UAH",
+          "landed_uah": 1769.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m18536025613754553-besprovodnaya-attack-shark.html?p=3151141054"
+        },
+        {
+          "offer_id": "prom_5772525369008706847",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Ігрова мишка ATTACK SHARK X3 / Три режими підключення / Сенсор PAW3395 / 49 г / Black",
+          "price_raw": 1800.0,
+          "currency": "UAH",
+          "landed_uah": 1870.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m5772525369008706847-igrovaya-myshka-attack.html?p=2936644681"
+        },
+        {
+          "offer_id": "prom_9baf21c440_6",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Ігрова миша VGN VXE R1 Pro Max PAW3395 1K бездротова чорна.",
+          "price_raw": 2340.0,
+          "currency": "UAH",
+          "landed_uah": 2410.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-8230392693209092822-igrovaya-mysh-vgn.html?p=2768703522"
+        },
+        {
+          "offer_id": "prom_8635173630454316198",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Ігрова мишка ATTACK SHARK X3 Wireless PAW3395 Superlight (Black)",
+          "price_raw": 1899.0,
+          "currency": "UAH",
+          "landed_uah": 1969.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m8635173630454316198-igrovaya-mysh-attack.html?p=2736818770"
+        },
+        {
+          "offer_id": "prom_1646788453354248039",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Ігрова мишка ATTACK SHARK X3 Wireless PAW3395 Superlight (Pink)",
+          "price_raw": 1899.0,
+          "currency": "UAH",
+          "landed_uah": 1969.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m1646788453354248039-igrovaya-mysh-attack.html?p=3268367212"
+        },
+        {
+          "offer_id": "prom_d18bce902d_5",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "ІГРОВА бездротова мишка ATTACK SHARK X3 PAW3395 Black 26000 DPI",
+          "price_raw": 1899.0,
+          "currency": "UAH",
+          "landed_uah": 1969.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-2841352458884114391-igrovaya-besprovodnaya-myshka.html?p=2234527350"
+        },
+        {
+          "offer_id": "prom_d238d1f53b_2",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Миша Zaopin Z2 mini 4K, PAW3395 ігрова бездротова миша з трирежимним Bluetooth/ 2,4 ГГц/ USB-C White",
+          "price_raw": 2849.0,
+          "currency": "UAH",
+          "landed_uah": 2919.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-2021843018400096670-misha-zaopin-mini.html?p=2589061783"
+        },
+        {
+          "offer_id": "prom_b6c1eb9367_9",
+          "canonical_id": "prod_general_5957be611f",
+          "channel": "prom",
+          "title": "Бездротова ігрова миша Zaopin Z2 Mini 4k White",
+          "price_raw": 3200.0,
+          "currency": "UAH",
+          "landed_uah": 3270.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-2909943357338077937-besprovodnaya-igrovaya-mysh.html?p=2781901707"
+        },
+        {
+          "offer_id": "prom_dc534dfaa9_7",
+          "canonical_id": "prod_general_5957be611f",
+          "channel": "prom",
+          "title": "Бездротова ігрова миша Zaopin Z2 Mini 4k Black",
+          "price_raw": 3200.0,
+          "currency": "UAH",
+          "landed_uah": 3270.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-1409358298443921423-besprovodnaya-igrovaya-mysh.html?p=2781888061"
+        },
+        {
+          "offer_id": "prom_3523837542583821588",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Ігрова бездротова мишка ATK VXE R1 PRO MAX / Два режими підключення / Сенсор PixArt PAW3395 / Black",
+          "price_raw": 2899.0,
+          "currency": "UAH",
+          "landed_uah": 2969.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m3523837542583821588-igrovaya-besprovodnaya-myshka.html?p=2936941401"
+        },
+        {
+          "offer_id": "prom_9886e37e49_6",
+          "canonical_id": "prod_paw3395",
+          "channel": "prom",
+          "title": "Миша Zaopin Z2 mini 4K, PAW3395 ігрова бездротова миша з трирежимним Bluetooth/ 2,4 ГГц/ USB-C Black",
+          "price_raw": 3299.0,
+          "currency": "UAH",
+          "landed_uah": 3369.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-3767406616054247631-mysh-zaopin-mini.html?p=2768347384"
+        },
+        {
+          "offer_id": "prom_52006aca16_8",
+          "canonical_id": "prod_paw3950",
+          "channel": "prom",
+          "title": "Миша Zaopin Z2 mini MAX 8K, PAW3950 ігрова бездротова миша з трирежимним Bluetooth/ 2,4 ГГц/ USB-C White",
+          "price_raw": 3499.0,
+          "currency": "UAH",
+          "landed_uah": 3569.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-346763335384300235-misha-zaopin-mini.html?p=2768347388"
+        },
+        {
+          "offer_id": "prom_4768153448342391904",
+          "canonical_id": "prod_general_942e5f07e3",
+          "channel": "prom",
+          "title": "Бездротова миша Zaopin Z2 Mini 1K Blue",
+          "price_raw": 3500.0,
+          "currency": "UAH",
+          "landed_uah": 3570.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m4768153448342391904-besprovodnaya-mysh-zaopin.html?p=2768885415"
+        }
+      ],
+      "manual_links": [
+        {
+          "channel": "rozetka",
+          "reason_status": "EMPTY_API_RESULT",
+          "direct_search_url": "https://rozetka.com.ua/ua/search/?text=Zaopin%20Z1%20Pro&seller=rozetka"
+        },
+        {
+          "channel": "prom",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://prom.ua/ua/search?search_term=Zaopin+Z1+Pro"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "EMPTY_DOM_OR_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=Keychron+M2+Mini+wireless+mouse"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "EMPTY_DOM_OR_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=Keychron+M3+Mini+wireless+mouse"
+        }
+      ],
+      "purchases_logged": 4,
+      "pipeline_funnel": {
+        "run_id": "4703f7a8e8c5",
+        "timestamp_utc": "2026-12-03T11:30:29.373935+00:00",
+        "task_id": "TASK-MOUSE-GAMING",
+        "raw_query": "Ігрова мишка під невелику праву долоню + Bluetooth (Ешелон 2-3, $35-$85): Zaopin Z2 Mini / Zaopin Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / Keychron M3 Mini / VXE R1 Pro / Attack Shark X3",
+        "timings_sec": {
+          "panel_a_s": 0.0,
+          "panel_b_s": 1.48,
+          "vision_s": 0.0,
+          "total_ingest_s": 2.5
+        },
+        "channels": {
+          "rozetka": {
+            "raw": 69,
+            "after_category": 69,
+            "after_device": 69,
+            "after_excludes": 67,
+            "after_price_bounds": 60,
+            "after_panel_a_jury": 60,
+            "after_panel_b_risk": 60,
+            "after_vision_gate": 60,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "min_floor<1100": 7,
+              "variant_exclude": 2
+            },
+            "drop_samples": {
+              "min_floor<1100": [
+                "Глайди для мишки Keychron M3 Mini Wireless (FG-208)",
+                "Накладки для мишки Keychron M3 Mini (MG-16301)",
+                "Глайди для миші ATTACK SHARK X3 (FG-230)"
+              ],
+              "variant_exclude": [
+                "Ігрова миша VGN VXE R1 Pro PAW3395 бездротова чорна + 4К ресивер.",
+                "Ресивер (донгл) VGN 4К для мишок VXE R1 Pro/Pro Max, F1 Pro/Pro Max/Moba"
+              ]
+            }
+          },
+          "prom": {
+            "raw": 42,
+            "after_category": 42,
+            "after_device": 42,
+            "after_excludes": 41,
+            "after_price_bounds": 39,
+            "after_panel_a_jury": 39,
+            "after_panel_b_risk": 39,
+            "after_vision_gate": 39,
+            "final_ranked": 35,
+            "drop_reasons": {
+              "max_ceiling": 1,
+              "min_floor<1100": 1,
+              "variant_exclude": 1
+            },
+            "drop_samples": {
+              "max_ceiling": [
+                "Миша бездротова Keychron M3 Mini Metal Edition, чорна, 8000 Гц (M3M-A25)"
+              ],
+              "min_floor<1100": [
+                "Бездротова ігрова миша Чорна Attack Shark X11 3 режими під'єднання, док-станція, PAW3311 А"
+              ],
+              "variant_exclude": [
+                "Ігрова миша VGN VXE R1 Pro PAW3395 бездротова чорна + 4К ресивер."
+              ]
+            }
+          },
+          "aliexpress": {
+            "raw": 55,
+            "after_category": 55,
+            "after_device": 55,
+            "after_excludes": 55,
+            "after_price_bounds": 2,
+            "after_panel_a_jury": 2,
+            "after_panel_b_risk": 2,
+            "after_vision_gate": 2,
+            "final_ranked": 1,
+            "drop_reasons": {
+              "min_floor<1100": 45,
+              "max_ceiling": 8
+            },
+            "drop_samples": {
+              "min_floor<1100": [
+                "Zaopin Z2 Mini 8K 4K Tri Mode Wireless Mouse Bluetooth Gaming Mouse Lightweight Hot Swap C",
+                "Zaopin Z2 Mini 8K 4K Tri Mode Wireless Mouse Gaming Bluetooth Mouse Lightweight Hot Swap C",
+                "Zaopin Z2 Mini Tri Mode Wireless Gaming Mouse 8K 4K Bluetooth Lightweight Hot Swap Custom "
+              ],
+              "max_ceiling": [
+                "Gaming Mouse Retractable Wired Mouse Gaming Mouse High Quality Computer Mouse 1000DPI Opti",
+                "PRO PAW3395 Mouse Delux M800 PRO PAW3395 Wireless Gaming Mouse 1K Tri-Mode Connection 2600",
+                "Delux M900Pro Ergonomic Wireless Gaming Mouse 8K PAW3395 Magnetic RGB Charging Dock Rechar"
+              ]
+            }
+          },
+          "amazon_de": {
+            "raw": 2,
+            "after_category": 2,
+            "after_device": 2,
+            "after_excludes": 2,
+            "after_price_bounds": 2,
+            "after_panel_a_jury": 2,
+            "after_panel_b_risk": 2,
+            "after_vision_gate": 2,
+            "final_ranked": 2,
+            "drop_reasons": {},
+            "drop_samples": {}
+          }
+        },
+        "vision_gate_status": "SKIPPED_FAST_SCOUT",
+        "power_mode": "BATTERY_ECO",
+        "notes": []
+      },
+      "harvester_log_tail": [
+        "[apify] Balance: $2.64 / $5.00 remaining (used $2.36, resets 2026-12-18)",
+        "[relay] Local browser for DOM dump: C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (profile: C:\\omni-shopping-agent\\data\\chrome_profile)",
+        "[relay] Harvesting TASK-MOUSE-GAMING: Ігрова мишка під невелику праву долоню + Bluetooth (Ешелон 2-3, $35-$85): Zaopin Z2 Mini / Zaopin Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / Keychron M3 Mini / VXE R1 Pro / Attack Shark X3 ...",
+        "[relay]   -> 168 direct offers, 4 manual check link(s).",
+        "[verifier] TASK-MOUSE-GAMING: 139/168 verified (82.7% OK) | Link Bank reused: 0",
+        "[relay] Saved JSON: local_relay\\output\\latest_relay_result.json",
+        "[relay] Saved Link Bank: local_relay\\output\\link_bank.json",
+        "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
+        "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
+      ]
     }
   ],
-  "updated_at": "2026-12-03T10:45:51.373990+00:00"
+  "updated_at": "2026-12-03T11:37:07.864642+00:00"
 }
