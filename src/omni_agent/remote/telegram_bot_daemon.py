@@ -223,6 +223,55 @@ class TelegramRelayDaemon:
         async with httpx.AsyncClient(timeout=15.0, transport=self.transport) as client:
             await client.post(f"{self.api_base}/sendMessage", json=payload)
 
+    async def send_status_message(
+        self,
+        chat_id: int,
+        text: str,
+        *,
+        parse_mode: Optional[str] = "HTML",
+    ) -> Optional[int]:
+        if not self.bot_token or not text:
+            return None
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": text[:4000],
+            "disable_web_page_preview": True,
+        }
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        try:
+            async with httpx.AsyncClient(timeout=15.0, transport=self.transport) as client:
+                resp = await client.post(f"{self.api_base}/sendMessage", json=payload)
+                data = resp.json()
+                mid = ((data.get("result") or {}).get("message_id")) if isinstance(data, dict) else None
+                return int(mid) if mid is not None else None
+        except Exception:
+            return None
+
+    async def edit_message_text(
+        self,
+        chat_id: int,
+        message_id: Optional[int],
+        text: str,
+        *,
+        parse_mode: Optional[str] = "HTML",
+    ) -> None:
+        if not self.bot_token or not message_id or not text:
+            return
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "message_id": int(message_id),
+            "text": text[:4000],
+            "disable_web_page_preview": True,
+        }
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        try:
+            async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
+                await client.post(f"{self.api_base}/editMessageText", json=payload)
+        except Exception:
+            pass
+
     async def answer_callback(self, callback_id: str, text: str = "") -> None:
         if not self.bot_token or not callback_id:
             return
@@ -893,22 +942,23 @@ class TelegramRelayDaemon:
                 )
         rows.append(
             [
+                {"text": "⚡ Швидка розвідка", "callback_data": f"harvest_fast:{tid[:45]}"},
+                {"text": "🔬 Глибока (AI)", "callback_data": f"harvest:{tid[:50]}"},
+            ]
+        )
+        rows.append(
+            [
                 {"text": "🛒 Відмітити покупку", "callback_data": f"pickbuy_all:{tid[:34]}:all"},
                 {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
             ]
         )
         rows.append(
             [
-                {"text": "🔄 Оновити ціни", "callback_data": f"harvest:{tid[:50]}"},
                 {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
-            ]
-        )
-        rows.append(
-            [
-                {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
             ]
         )
+        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
 
     async def send_model_profile(
@@ -1284,8 +1334,27 @@ class TelegramRelayDaemon:
         override_pages: Optional[int] = None,
         custom_manifest_path: Optional[Path] = None,
         silent_no_change: bool = False,
+        fast_scout: bool = False,
     ) -> list[dict[str, Any]]:
+        import time as _time
+
         self._stop_requested = False
+        started_ts = _time.monotonic()
+        status_msg_id: Optional[int] = None
+        mode_tag = "⚡ Швидка розвідка" if fast_scout else "🔬 Глибока перевірка (AI)"
+        label_short = _esc(self._find_task_label(filter_task_id)[:55]) if filter_task_id else "усіх товарів"
+
+        async def _update_status(line: str) -> None:
+            nonlocal status_msg_id
+            if silent_no_change:
+                return
+            elapsed = round(_time.monotonic() - started_ts)
+            text = f"{mode_tag} · <b>{label_short}</b>\n{line}\n<i>Минуло: {elapsed} с</i>"
+            if status_msg_id is None:
+                status_msg_id = await self.send_status_message(chat_id, text, parse_mode="HTML")
+            else:
+                await self.edit_message_text(chat_id, status_msg_id, text, parse_mode="HTML")
+
         try:
             tasks_arg = custom_manifest_path or self.tasks_path
             selected_task: Optional[dict[str, Any]] = None
@@ -1310,10 +1379,15 @@ class TelegramRelayDaemon:
                 tasks_arg = tmp_manifest
 
             pages_n = (
-                max(1, min(5, int(override_pages)))
-                if override_pages is not None
-                else self._resolve_harvest_pages(selected_task)
+                1
+                if fast_scout
+                else (
+                    max(1, min(5, int(override_pages)))
+                    if override_pages is not None
+                    else self._resolve_harvest_pages(selected_task)
+                )
             )
+            await _update_status(f"⏳ [1/4] Збираю пропозиції по магазинах (стор.: {pages_n})…")
             cmd = [
                 sys.executable,
                 str(self.harvester_script),
@@ -1385,8 +1459,28 @@ class TelegramRelayDaemon:
             if self.run_ingest and latest_json.exists():
                 from omni_agent.storage.relay_ingest import ingest_relay_file
 
-                bundles = await ingest_relay_file(latest_json, db_path=self.db_path)
-                self._last_run_summary = f"✅ Оновлено ціни для {len(bundles)} товар(ів) о {now_str} (стор.: {pages_n})"
+                raw_count_hint = ""
+                try:
+                    raw_j = json.loads(latest_json.read_text(encoding="utf-8"))
+                    total_raw = sum(len(t.get("offers") or []) for t in (raw_j.get("tasks") or []))
+                    raw_count_hint = f" (зібрано {total_raw} проп.)"
+                except Exception:
+                    pass
+                await _update_status(f"📦 [2/4] Харвест завершено{raw_count_hint}. Запускаю фільтри й аналіз…")
+
+                bundles = await ingest_relay_file(
+                    latest_json,
+                    db_path=self.db_path,
+                    skip_local_ai=fast_scout,
+                    progress_callback=(None if silent_no_change else _update_status),
+                )
+                total_elapsed = round(_time.monotonic() - started_ts)
+                total_final = sum(len(b.get("ranked_offers") or []) for b in bundles)
+                await _update_status(f"✅ Готово за {total_elapsed} с! Відібрано {total_final} пропозицій.")
+                self._last_run_summary = (
+                    f"✅ {'Швидка розвідка' if fast_scout else 'Оновлено ціни'} для {len(bundles)} товар(ів) "
+                    f"о {now_str} (стор.: {pages_n}, {total_elapsed}с)"
+                )
                 if not silent_no_change:
                     for b in bundles[:6]:
                         await self.send_task_card(chat_id, b, max_offers=10)
@@ -1616,10 +1710,22 @@ class TelegramRelayDaemon:
             await self.send_tasks_menu(chat_id)
             return
 
+        if data.startswith("harvest_fast:"):
+            tid = data.split(":", 1)[1]
+            if self._harvest_task is not None and not self._harvest_task.done():
+                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
+                return
+            label = self._find_task_label(tid)
+            await self.answer_callback(callback_id, f"⚡ Швидка розвідка: {label[:35]}…")
+            self._harvest_task = asyncio.create_task(
+                self._run_harvest_background(chat_id, filter_task_id=tid, fast_scout=True)
+            )
+            return
+
         if data.startswith("harvest:"):
             tid = data.split(":", 1)[1]
             label = self._find_task_label(tid)
-            await self.answer_callback(callback_id, f"🔍 Шукаю {label[:40]}…")
+            await self.answer_callback(callback_id, f"🔬 Глибокий пошук: {label[:35]}…")
             reply = await self.handle_command(chat_id, f"/harvest {tid}")
             if reply:
                 await self.send_message(chat_id, reply, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)

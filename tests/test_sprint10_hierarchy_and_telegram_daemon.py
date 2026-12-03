@@ -339,11 +339,11 @@ async def test_telegram_daemon_friendly_errors_quick_add_and_delete(tmp_path: Pa
         transport=httpx.MockTransport(handler),
     )
 
-    # 1. Failing harvester (exit code 1) -> friendly Ukrainian message + retry button
+    # 1. Failing harvester (exit code 1) -> live progress message + friendly Ukrainian error + retry button
     await daemon._run_harvest_background(12345)
-    assert len(sent_messages) == 1
-    assert "немає товарів" in sent_messages[0]["text"].lower()
-    assert "inline_keyboard" in (sent_messages[0].get("reply_markup") or {})
+    assert len(sent_messages) >= 1
+    assert "немає товарів" in sent_messages[-1]["text"].lower()
+    assert "inline_keyboard" in (sent_messages[-1].get("reply_markup") or {})
 
     # 2. Plain text message -> offers one-tap quick add
     sent_messages.clear()

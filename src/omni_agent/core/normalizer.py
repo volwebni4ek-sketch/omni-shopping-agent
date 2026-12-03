@@ -228,16 +228,39 @@ _BUNDLE_KIT_INDICATORS: tuple[re.Pattern[str], ...] = (
 )
 
 
+_SCREEN_PROTECTOR_QUERY_HINTS = (
+    "скло",
+    "стекло",
+    "glass",
+    "panzerglas",
+    "schutzglas",
+    "szkło",
+    "screen protector",
+    "tempered",
+    "displayschutz",
+)
+_SCREEN_PROTECTOR_ACCESSORY_PATS = frozenset(
+    {
+        r"\bscreen protector\b",
+        r"\bprotective film\b",
+        r"\bfolia ochronna\b",
+    }
+)
+
+
 def is_accessory_or_part(title: str, canonical_query: str = "") -> bool:
     """Detect cables, mounts, bags, cases, brackets, screen protectors, power adapters, and spare parts."""
     if not title:
         return False
     t_low = title.lower()
     q_low = (canonical_query or "").lower()
+    query_wants_glass = any(h in q_low for h in _SCREEN_PROTECTOR_QUERY_HINTS)
 
     is_main_bundle = any(rx.search(t_low) for rx in _BUNDLE_KIT_INDICATORS)
 
     for pat in ACCESSORY_PATTERNS:
+        if query_wants_glass and pat in _SCREEN_PROTECTOR_ACCESSORY_PATS:
+            continue
         m = re.search(pat, t_low, flags=re.IGNORECASE)
         if m:
             matched_word = m.group(0)

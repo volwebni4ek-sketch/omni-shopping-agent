@@ -487,6 +487,8 @@ async def ingest_relay_bundle(
     include_used: bool = False,
     push_to_gsheets: bool = False,
     backup_to_drive: bool = False,
+    skip_local_ai: bool = False,
+    progress_callback: Optional[Any] = None,
 ) -> list[dict[str, Any]]:
     relay_bundle = (
         bundle_data
@@ -637,7 +639,12 @@ async def ingest_relay_bundle(
 
         # Panel A: Relevance Jury (5 jurors + Jev) when local AI is configured & power allows
         t_pa = _time.monotonic()
-        if local_ai_enabled and jev_allowed_by_power and offers:
+        is_eco_mode = power_profile is not None and getattr(power_profile.mode, "value", "") == "BATTERY_ECO"
+        if local_ai_enabled and jev_allowed_by_power and not skip_local_ai and offers:
+            if progress_callback is not None:
+                await progress_callback(
+                    f"🧠 [2/4] Панель A (релевантність): перевіряю {len(offers)} пропозицій…"
+                )
             try:
                 from omni_agent.core.jury_verifier import EnsembleJuryVerifier
 
@@ -647,13 +654,13 @@ async def ingest_relay_bundle(
                     "min_budget_uah": r_task.min_budget_uah,
                     "min_budget_by_channel": dict(r_task.min_budget_by_channel or {}),
                 }
-                max_jev_cand = int(_os.environ.get("OMNI_JEV_MAX_CANDIDATES", "40") or 40)
+                default_jev = 12 if is_eco_mode else int(_os.environ.get("OMNI_JEV_MAX_CANDIDATES", "40") or 40)
                 jury = EnsembleJuryVerifier(db_path=db_path)
                 jury_map = await jury.verify_offers(
                     offers,
                     task,
                     task_meta=task_meta,
-                    max_jev_calls=max(0, max_jev_cand),
+                    max_jev_calls=max(0, default_jev),
                 )
 
                 kept_after_jury: list[NormalizedOffer] = []
@@ -682,15 +689,20 @@ async def ingest_relay_bundle(
         # Panel B: Fraud & Risk Jury (4 deterministic jurors ALWAYS + Risk-Jev when local AI & power allow) + RALC
         t_pb = _time.monotonic()
         if offers:
+            if progress_callback is not None:
+                mode_lbl = "детерміновано" if (skip_local_ai or not local_ai_enabled) else "з Risk-Jev"
+                await progress_callback(
+                    f"🛡️ [3/4] Панель B (антифрод + RALC, {mode_lbl}): {len(offers)} пропозицій…"
+                )
             try:
                 from omni_agent.core.risk_jury import FraudRiskJury, RiskJevAdapter
 
                 risk_k = float(_os.environ.get("OMNI_RALC_RISK_K", "0.45") or 0.45)
-                max_risk_cand = int(_os.environ.get("OMNI_RISK_JEV_MAX_CANDIDATES", "30") or 30)
+                default_risk_cand = 10 if is_eco_mode else int(_os.environ.get("OMNI_RISK_JEV_MAX_CANDIDATES", "30") or 30)
                 eff_threads = power_profile.ollama_threads if power_profile is not None else 6
                 eff_keep_alive = power_profile.keep_alive if power_profile is not None else "2m"
                 risk_adapter = RiskJevAdapter(
-                    enabled=bool(local_ai_enabled and jev_allowed_by_power),
+                    enabled=bool(local_ai_enabled and jev_allowed_by_power and not skip_local_ai),
                     num_thread=eff_threads,
                     keep_alive=eff_keep_alive,
                     use_battery_guard=not allow_battery_ai,
@@ -704,7 +716,7 @@ async def ingest_relay_bundle(
                     offers,
                     task,
                     risk_aversion_k=risk_k,
-                    max_risk_jev_calls=max(0, max_risk_cand),
+                    max_risk_jev_calls=max(0, default_risk_cand),
                 )
                 kept_after_risk: list[NormalizedOffer] = []
                 for o in offers:
@@ -733,8 +745,8 @@ async def ingest_relay_bundle(
 
         # 100% Vision-Verified Refill Gate (Gemma 4 Vision) when local AI & power profile allow
         t_vis = _time.monotonic()
-        vision_gate_status = ""
-        if local_ai_enabled and offers:
+        vision_gate_status = "SKIPPED_FAST_SCOUT" if skip_local_ai else ""
+        if local_ai_enabled and not skip_local_ai and offers:
             if not (ai_allowed_by_power and vision_allowed_by_power):
                 vision_gate_status = "PAUSED_BATTERY"
                 for o in offers[:10]:
@@ -742,6 +754,10 @@ async def ingest_relay_bundle(
                     o.specs["vision_gate_status"] = "PAUSED_BATTERY"
             else:
                 try:
+                    if progress_callback is not None:
+                        await progress_callback(
+                            f"👁️ [4/4] Gemma 4 Vision перевіряє фото й характеристики Топ-10…"
+                        )
                     # Free gemma4:e2b (~4.6 GB) before loading gemma4:e4b (~6.6 GB) to avoid swap on 16GB laptops
                     jev_m = (_os.environ.get("OMNI_JEV_MODEL") or "gemma4:e2b").strip()
                     vis_m = (_os.environ.get("OMNI_VISION_MODEL") or "gemma4:e4b").strip()
@@ -842,6 +858,21 @@ async def ingest_relay_bundle(
             push_to_gsheets=push_to_gsheets,
             backup_to_drive=backup_to_drive,
         )
+        # Capture StatisticalFunnelEngine prune & quarantine reasons so there is never a blind spot
+        funnel_audit = res.get("funnel_audit") or {}
+        for po in (funnel_audit.get("pruned_offers") or []):
+            pch = str(po.get("channel") or "").lower()
+            preason = str(po.get("prune_reason") or "pruned")[:48]
+            ptitle = str(po.get("title") or "")
+            if pch:
+                tracker.record_drop(pch, f"funnel:{preason}", ptitle)
+        for qo in (funnel_audit.get("quarantine_offers") or []):
+            qch = str(qo.get("channel") or "").lower()
+            qreason = str(qo.get("prune_reason") or "quarantine")[:48]
+            qtitle = str(qo.get("title") or "")
+            if qch:
+                tracker.record_drop(qch, f"quarantine:{qreason}", qtitle)
+
         for ch_k, cnt in _Counter(str(o.get("channel") or "").lower() for o in (res.get("ranked_offers") or [])).items():
             tracker.record_stage(ch_k, "final_ranked", cnt)
         tracker.set_timing("total_ingest_s", round(_time.monotonic() - t_ingest_start, 2))
@@ -869,6 +900,8 @@ async def ingest_relay_file(
     include_used: bool = False,
     push_to_gsheets: bool = False,
     backup_to_drive: bool = False,
+    skip_local_ai: bool = False,
+    progress_callback: Optional[Any] = None,
 ) -> list[dict[str, Any]]:
     relay_path = Path(path)
     raw = json.loads(relay_path.read_text(encoding="utf-8"))
@@ -881,4 +914,6 @@ async def ingest_relay_file(
         include_used=include_used,
         push_to_gsheets=push_to_gsheets,
         backup_to_drive=backup_to_drive,
+        skip_local_ai=skip_local_ai,
+        progress_callback=progress_callback,
     )

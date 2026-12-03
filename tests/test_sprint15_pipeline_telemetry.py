@@ -187,3 +187,17 @@ def test_matches_positive_category_guard_rejects_ambiguous_case_and_allows_other
     # Other categories bypass the screen_protector positive keyword guard
     assert matches_positive_category_guard(nillkin_case, "phone_case") is True
     assert matches_positive_category_guard("Anker 737 Power Bank 24000mAh", "power_station") is True
+
+
+def test_is_accessory_or_part_allows_cross_language_screen_protectors() -> None:
+    from omni_agent.core.normalizer import is_accessory_or_part
+
+    uk_query = "Захисне скло iPhone 16 Pro (6.3, не Max)"
+    assert is_accessory_or_part("SmartDevil Tempered Glass Screen Protector for iPhone 16 Pro", uk_query) is False
+    assert is_accessory_or_part("WSKEN Protective Film Tempered Glass iPhone 16 Pro", uk_query) is False
+    assert is_accessory_or_part("Spigen Szkło Folia Ochronna iPhone 16 Pro", uk_query) is False
+    # Still blocks screen protectors when shopping for the phone itself
+    assert is_accessory_or_part("SmartDevil Tempered Glass Screen Protector for iPhone 16 Pro", "Apple iPhone 16 Pro 256GB") is True
+    # Still blocks cables/cases even when shopping for glass
+    assert is_accessory_or_part("USB-C Cable 100W for iPhone 16 Pro", uk_query) is True
+

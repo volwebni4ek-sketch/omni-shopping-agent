@@ -243,6 +243,103 @@
       ]
     },
     {
+      "task_id": "TASK-MOUSE-GAMING",
+      "raw_query": "Ігрова мишка під невелику праву долоню + Bluetooth (Tri-Mode, до $150): Zaopin Z2 Mini / Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / ASUS ROG Keris II Ace / Harpe Ace Mini / Attack Shark X3",
+      "canonical_mpns": [
+        "Zaopin Z2 Mini",
+        "Zaopin Z2",
+        "Zaopin Z1 Pro",
+        "Mchose L7",
+        "Keychron M2 Mini",
+        "Keris II Ace",
+        "Harpe Ace Mini",
+        "Attack Shark X3",
+        "Attack Shark R1",
+        "VXE R1 Pro",
+        "VXE MAD R"
+      ],
+      "queries_i18n": {
+        "uk": "ігрова мишка бездротова Bluetooth Zaopin Keychron ROG Keris II Ace",
+        "en": "Zaopin Z2 Mini Mchose L7 Keychron M2 Mini wireless gaming mouse",
+        "de": "ASUS ROG Keris II Ace Harpe Ace Mini Keychron M2 Mini Maus"
+      },
+      "search_queries": [
+        "Zaopin Z2 Mini wireless mouse",
+        "Zaopin Z1 Pro wireless mouse",
+        "Mchose L7 Pro wireless mouse",
+        "Keychron M2 Mini wireless mouse",
+        "ASUS ROG Keris II Ace",
+        "ASUS ROG Harpe Ace Mini",
+        "Attack Shark X3 wireless mouse"
+      ],
+      "channel_queries": {
+        "rozetka": [
+          "ASUS ROG Keris II Ace",
+          "ASUS ROG Harpe Ace Mini",
+          "Keychron M2 Mini",
+          "Attack Shark X3",
+          "VXE R1 Pro"
+        ],
+        "prom": [
+          "Zaopin Z2 Mini",
+          "Zaopin Z1 Pro",
+          "Keychron M2 Mini",
+          "ASUS ROG Keris II Ace",
+          "Attack Shark X3",
+          "VXE R1 Pro"
+        ],
+        "aliexpress": [
+          "Zaopin Z2 Mini wireless gaming mouse",
+          "Zaopin Z1 Pro PAW3395 mouse",
+          "Mchose L7 Pro wireless gaming mouse",
+          "Attack Shark X3 PAW3395 mouse",
+          "VXE R1 Pro wireless gaming mouse"
+        ],
+        "amazon_de": [
+          "ASUS ROG Keris II Ace",
+          "ASUS ROG Harpe Ace Mini",
+          "Keychron M2 Mini mouse"
+        ]
+      },
+      "exclude_keywords": [
+        "glides",
+        "skates",
+        "ніжки",
+        "ножки",
+        "grip tape",
+        "гріпси",
+        "наклейки",
+        "кабель",
+        "cable",
+        "dongle only",
+        "ресивер",
+        "приймач",
+        "чохол",
+        "case",
+        "килимок",
+        "mousepad",
+        "коврик"
+      ],
+      "category": "general",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "min_budget_uah": 800.0,
+      "max_budget_uah": 6500.0,
+      "target_price_uah": 2400.0,
+      "estimated_weight_kg": 0.25,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "rozetka",
+        "prom",
+        "aliexpress",
+        "amazon_de"
+      ]
+    },
+    {
       "task_id": "TASK-CUTTERS-011",
       "raw_query": "Бокорізи / кусачки для електроніки (Knipex 78 61 125 / LAOA / Tsunoda) та кабелеріз (Knipex 95 11 160 / LAOA)",
       "canonical_mpns": [
