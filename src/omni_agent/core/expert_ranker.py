@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import re
+from typing import Any
+
+
+# (regex_pattern, display_brand, base_score, short_uk_verdict)
+_SCREEN_PROTECTOR_BRANDS: tuple[tuple[re.Pattern[str], str, float, str], ...] = (
+    (re.compile(r"\bflolab\b", re.I), "FLOLAB", 95.0, "Еталон преміуму: топ AR-антиблік, олеофобка, сканер без затримок"),
+    (re.compile(r"\bwhitestone\b", re.I), "Whitestone Dome", 94.0, "Преміум UV/клейове скло: ідеальна прозорість і робота ультразвуку"),
+    (re.compile(r"\bspigen\b", re.I), "Spigen", 92.0, "Еталон якості: рамка авто-поклейки EZ Fit, топова олеофобка"),
+    (re.compile(r"\btorras\b", re.I), "TORRAS", 92.0, "Преміум-клас: міцне загартоване скло, точна рамка, чудова олеофобка"),
+    (re.compile(r"\bzagg\b", re.I), "ZAGG", 91.0, "Флагманський бренд США: висока ударостійкість, преміум-покриття"),
+    (re.compile(r"\bbelkin\b", re.I), "Belkin", 90.0, "Офіційний партнер Apple: ідеальна геометрія, тонке й прозоре"),
+    (re.compile(r"\bblueo\b", re.I), "Blueo", 86.0, "Сильний преміум-мідл: якісне алюмосилікатне скло, часто з AR"),
+    (re.compile(r"\bbenks\b", re.I), "Benks", 86.0, "Міцний преміум-мідл: скло Corning/алюмосилікат, гарна олеофобка"),
+    (re.compile(r"\bhoda\b", re.I), "Hoda", 85.0, "Тайванський преміум-мідл: якісний AR-шар і сумісність зі сканером"),
+    (re.compile(r"\besr\b", re.I), "ESR", 85.0, "Надійний бренд: зручна рамка, міцні краї, гарне співвідношення"),
+    (re.compile(r"\bringke\b", re.I), "Ringke", 85.0, "Корейський бренд: Easy Slide рамка, тонкі чорні рамки, стабільне"),
+    (re.compile(r"\bdbrand\b", re.I), "dbrand", 86.0, "Преміум-клас: Prism 2.0 із простою поклейкою та міцними краями"),
+    (re.compile(r"\bpanzerglass\b", re.I), "PanzerGlass", 84.0, "Європейський бренд: висока ударостійкість, але інколи товстіше"),
+    (re.compile(r"\bamfilm\b", re.I), "amFilm", 84.0, "Хіт Amazon: рамка OneTouch, стабільна якість, часто 2–3 шт"),
+    (re.compile(r"\bwsken\b", re.I), "WSKEN", 83.0, "Добротний Китай-преміум: авто-рамка з пиловидаленням, гарна олеофобка"),
+    (re.compile(r"\bultraglass\b", re.I), "UltraGlass", 83.0, "Хіт Amazon: висока міцність, зручний бокс для поклейки"),
+    (re.compile(r"\bsmartdevil\b", re.I), "SmartDevil", 77.0, "Народний хіт Ali: гарне скло й рамка, але олеофобка слабша за Spigen"),
+    (re.compile(r"\bnillkin\b", re.I), "Nillkin", 76.0, "Перевірений класичний Китай: H+Pro/CP+Pro міцні, без вау-олеофобки"),
+    (re.compile(r"\bibywind\b", re.I), "Ibywind", 75.0, "Добрий бюджетний хіт: є рамка, часто 2 шт, стабільний ультразвук"),
+    (re.compile(r"\b3mk\b", re.I), "3mk", 74.0, "Польський бренд: непогане гібридне/загартоване скло, середній клас"),
+    (re.compile(r"\bugreen\b", re.I), "Ugreen", 72.0, "Акуратний базовий мідл: чесне скло без переплати"),
+    (re.compile(r"\bbaseus\b", re.I), "Baseus", 70.0, "Базовий мас-маркет: нормальне на старті, олеофобка сходить за 2–3 міс"),
+    (re.compile(r"\bmocolo\b", re.I), "Mocolo", 64.0, "Бюджетний Китай: прийнятне за свою ціну, але крихкі краї"),
+    (re.compile(r"\bt[\-\s]?max\b", re.I), "T-Max", 62.0, "Бюджетне UV-скло: потребує акуратної поклейки, середня олеофобка"),
+    (re.compile(r"\barmorstandart\b", re.I), "ArmorStandart", 58.0, "Локальний OEM-бюджет: базовий захист, посередня олеофобка"),
+    (re.compile(r"\bhoco\b", re.I), "Hoco", 58.0, "Базовий бюджет: швидко збирає відбитки, тонке загартування"),
+    (re.compile(r"\bbecover\b", re.I), "BeCover", 56.0, "Локальний OEM-бюджет: базове скло без преміум-покриття"),
+    (re.compile(r"\bremax\b", re.I), "Remax", 56.0, "Бюджетний клас: базовий захист, олеофобка швидко затирається"),
+    (re.compile(r"\bmakefuture\b", re.I), "MakeFuture", 56.0, "Локальний OEM-бюджет: прийнятне як тимчасовий варіант"),
+    (re.compile(r"\bdeexe\b", re.I), "Deexe", 55.0, "Локальний OEM-бюджет: базове скло, часто бувають відклеювання країв"),
+    (re.compile(r"\bgelius\b", re.I), "Gelius", 55.0, "Локальний OEM-бюджет: базовий захист, середня якість"),
+    (re.compile(r"\b2e\b", re.I), "2E", 55.0, "Бюджетний OEM: базове скло без просунутого олеофобного шару"),
+    (re.compile(r"\bcolorway\b", re.I), "ColorWay", 54.0, "Бюджетний OEM: базове скло, швидше затирається"),
+)
+
+_GAMING_MOUSE_MODELS: tuple[tuple[re.Pattern[str], str, float, str], ...] = (
+    (re.compile(r"\bwlmouse\b", re.I), "WLmouse", 94.0, "Флагман магнієвий: ультралегка ~39г, топ-сенсор, преміум-збірка"),
+    (re.compile(r"\bzaopin\s+z2\s*mini\b", re.I), "Zaopin Z2 Mini", 93.0, "Топ міні-ерго під праву руку: PAW3395, hot-swap свічі, Tri-Mode BT"),
+    (re.compile(r"\bmchose\s+l7\b", re.I), "Mchose L7 Pro", 92.0, "Ультралегкий компакт (~39г): PAW3395/3950, Tri-Mode BT, топ-начинка"),
+    (re.compile(r"\bharpe\s+ace\s+mini\b", re.I), "ROG Harpe Ace Mini", 92.0, "Преміум компакт (49г): топ-сенсор AimPoint Pro, Tri-Mode BT"),
+    (re.compile(r"\bkeris\s+ii\s+ace\b", re.I), "ROG Keris II Ace", 91.0, "Преміум ерго (54г): опто-свічі, AimPoint Pro, Tri-Mode BT"),
+    (re.compile(r"\blamzu\b", re.I), "Lamzu", 92.0, "Еталон ентузіаст-мишок: топова збірка, PAW3395/3950, легка вага"),
+    (re.compile(r"\bpulsar\b", re.I), "Pulsar", 92.0, "Корейський топ: чудова форма для малої долоні (Mini), висока якість"),
+    (re.compile(r"\bzaopin\s+z2\b", re.I), "Zaopin Z2", 88.0, "Ерго під праву руку з hot-swap свічами і BT, але трохи більша за Mini"),
+    (re.compile(r"\bvxe\s+mad\s*r\b", re.I), "VXE MAD R", 87.0, "Ультралегка (~36г): PAW3395/3950, опто-свічі, але перевір наявність BT"),
+    (re.compile(r"\bkeychron\s+m2\s*mini\b", re.I), "Keychron M2 Mini", 86.0, "Надійне міні-ерго (50г): PAW3395, Tri-Mode BT, офіційна гарантія"),
+    (re.compile(r"\bzaopin\s+z1\s*pro\b", re.I), "Zaopin Z1 Pro", 86.0, "Хіт для малої долоні (~46г яйце): PAW3395, Tri-Mode BT, топ-збірка"),
+    (re.compile(r"\bkeychron\s+m3\s*mini\b", re.I), "Keychron M3 Mini", 85.0, "Компактна симетрія (~55г): PAW3395, Tri-Mode BT, стабільна прошивка"),
+    (re.compile(r"\bincott\s+g23\b", re.I), "Incott G23", 85.0, "Hot-swap свічі + PAW3395: крута збірка, але розмір ближче до середнього"),
+    (re.compile(r"\bvxe\s+r1\s*pro\b", re.I), "VXE R1 Pro", 84.0, "Народний хіт (48г): PAW3395, гарне покриття (уточни BT — у Pro часто 2.4G)"),
+    (re.compile(r"\brazer\s+orochi\s+v2\b", re.I), "Razer Orochi V2", 81.0, "Класика для малої долоні + BT, але на батарейці AA/AAA (~65–72г)"),
+    (re.compile(r"\bdarmoshark\s+m3s\b", re.I), "Darmoshark M3s", 81.0, "Компактна (54г): PAW3395, Tri-Mode BT, гарний баланс ціни"),
+    (re.compile(r"\battack\s+shark\s+x3\b", re.I), "Attack Shark X3", 77.0, "Топ ціна/вага (49г, PAW3395, BT), але простіше покриття й софт"),
+    (re.compile(r"\bvxe\s+r1\b", re.I), "VXE R1", 76.0, "Бюджетний хіт (51г): PAW3395 + BT (у R1 SE+ сенсор простіший 3395 SE)"),
+    (re.compile(r"\bajazz\b", re.I), "Ajazz", 75.0, "Бюджетний Китай із PAW3395: хороші спеки, але плаває контроль якості"),
+    (re.compile(r"\battack\s+shark\s+r1\b", re.I), "Attack Shark R1", 74.0, "Бюджетне праве ерго + BT, але простіший сенсор PAW3311"),
+    (re.compile(r"\blogitech\s+g305\b", re.I), "Logitech G305", 74.0, "Надійна класика, але важкувата (~99г) і без Bluetooth"),
+    (re.compile(r"\bhator\b", re.I), "Hator", 66.0, "Локальний бренд з гарантією, але зазвичай важча і простіша збірка"),
+    (re.compile(r"\bredragon\b", re.I), "Redragon", 60.0, "Базовий бюджет: важка, простіший сенсор"),
+    (re.compile(r"\bbloody\b|\ba4tech\b", re.I), "Bloody / A4Tech", 55.0, "Застарілий мас-маркет: важка, слабкий сенсор для сучасних ігор"),
+)
+
+
+def _score_to_tier(score: float) -> tuple[str, str]:
+    if score >= 88.0:
+        return "S", "🏆 S-клас"
+    if score >= 79.0:
+        return "A", "🥇 A-клас"
+    if score >= 68.0:
+        return "B", "🥈 B-клас"
+    if score >= 52.0:
+        return "C", "🥉 C-клас"
+    return "D", "⚪ D-клас"
+
+
+def _detect_expert_domain(category: str, raw_query: str, title: str) -> str:
+    cat = (category or "").strip().lower()
+    if cat == "screen_protector":
+        return "screen_protector"
+    if cat in {"gaming_mouse", "mouse"}:
+        return "gaming_mouse"
+    combined = f"{cat} {raw_query} {title}".lower()
+    if any(
+        k in combined
+        for k in (
+            "захисне скло",
+            "защитное стекло",
+            "скло для",
+            "стекло для",
+            "screen protector",
+            "tempered glass",
+            "panzerglas",
+            "schutzglas",
+            "glas.tr",
+            "ez fit",
+            "easy slide",
+            "aluminacore",
+            "whitestone dome",
+            "smartdevil",
+            "ibywind",
+        )
+    ):
+        return "screen_protector"
+    if any(k in combined for k in ("мишк", "мышк", "gaming mouse", "wireless mouse", "zaopin", "mchose", "vxe r1", "attack shark", "keychron m2", "keychron m3", "paw3395")):
+        return "gaming_mouse"
+    return "general"
+
+
+def evaluate_offer_expertise(
+    title: str,
+    *,
+    category: str = "",
+    raw_query: str = "",
+    base_quality_score: float = 0.0,
+) -> dict[str, Any]:
+    """
+    Price-independent expert quality & brand ranking for an offer.
+    Returns expert_score (0..100), expert_tier (S/A/B/C/D), expert_badge,
+    expert_brand, and a concise Ukrainian explanation (expert_summary_uk).
+    """
+    t = (title or "").strip()
+    t_low = t.lower()
+    domain = _detect_expert_domain(category, raw_query, t)
+
+    if domain == "screen_protector":
+        brand = "Ноунейм"
+        score = 44.0
+        summary = "Невідомий бренд — високий ризик слабкої олеофобки або відклеювання"
+        for rx, b_name, b_score, b_desc in _SCREEN_PROTECTOR_BRANDS:
+            if rx.search(t):
+                brand = b_name
+                score = b_score
+                summary = b_desc
+                break
+
+        bonuses: list[str] = []
+        if re.search(r"\b(?:ez\s*fit|easy\s*slide|onetouch|auto[\-\s]?align|рамк\w*|applicator|alignment)\b", t_low):
+            score += 3.0
+            bonuses.append("рамка")
+        if re.search(r"\b(?:ar\b|anti[\-\s]?reflect|антиблік|антиблик)\b", t_low):
+            score += 3.0
+            bonuses.append("AR-антиблік")
+        if re.search(r"\b(?:ultrasonic|ультразвук|aluminacore|corning|sapphire)\b", t_low):
+            score += 2.0
+            bonuses.append("преміум-скло")
+        if re.search(r"\b(?:2[\-\s]?(?:pack|pcs|шт)|3[\-\s]?(?:pack|pcs|шт))\b", t_low):
+            score += 1.5
+            bonuses.append("2+ шт")
+        if brand == "Ноунейм" and re.search(r"\b(?:9d|10d|11d|21d|100d|999d)\b", t_low):
+            score -= 4.0
+
+        score = round(max(10.0, min(99.0, score)), 1)
+        tier, badge = _score_to_tier(score)
+        if bonuses:
+            summary = f"{summary} (+{', '.join(bonuses[:2])})"
+        return {
+            "expert_domain": domain,
+            "expert_score": score,
+            "expert_tier": tier,
+            "expert_badge": badge,
+            "expert_brand": brand,
+            "expert_summary_uk": summary,
+        }
+
+    if domain == "gaming_mouse":
+        brand = "Невідома модель"
+        score = 48.0
+        summary = "Модель поза перевіреним списком — уточни сенсор, вагу та Bluetooth"
+        for rx, b_name, b_score, b_desc in _GAMING_MOUSE_MODELS:
+            if rx.search(t):
+                brand = b_name
+                score = b_score
+                summary = b_desc
+                break
+
+        bonuses = []
+        if re.search(r"\bpaw\s*3950\b", t_low):
+            score += 3.5
+            bonuses.append("PAW3950")
+        elif re.search(r"\bpaw\s*3395\b", t_low):
+            score += 2.0
+            bonuses.append("PAW3395")
+        if re.search(r"\b(?:bluetooth|tri[\-\s]?mode|3[\-\s]?mode)\b", t_low):
+            score += 1.5
+            bonuses.append("BT Tri-Mode")
+        if re.search(r"\b(?:hot[\-\s]?swap|hotswap)\b", t_low):
+            score += 1.5
+            bonuses.append("hot-swap")
+
+        score = round(max(10.0, min(99.0, score)), 1)
+        tier, badge = _score_to_tier(score)
+        if bonuses:
+            summary = f"{summary} (+{', '.join(bonuses[:2])})"
+        return {
+            "expert_domain": domain,
+            "expert_score": score,
+            "expert_tier": tier,
+            "expert_badge": badge,
+            "expert_brand": brand,
+            "expert_summary_uk": summary,
+        }
+
+    # Universal fallback based on DomainSpecScorer quality_score
+    q_val = float(base_quality_score or 0.0)
+    score = round(max(10.0, min(99.0, q_val if q_val > 0 else 65.0)), 1)
+    tier, badge = _score_to_tier(score)
+    tier_desc = {
+        "S": "Топовий рівень якості та характеристик у категорії",
+        "A": "Високий клас: надійний бренд і сильні характеристики",
+        "B": "Збалансований середній клас",
+        "C": "Базовий бюджетний варіант",
+        "D": "Мінімальний клас — перевір відгуки перед покупкою",
+    }[tier]
+    return {
+        "expert_domain": "general",
+        "expert_score": score,
+        "expert_tier": tier,
+        "expert_badge": badge,
+        "expert_brand": "",
+        "expert_summary_uk": tier_desc,
+    }

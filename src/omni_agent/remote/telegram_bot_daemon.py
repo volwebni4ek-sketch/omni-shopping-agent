@@ -536,12 +536,36 @@ class TelegramRelayDaemon:
         if traps:
             meta_bits.append("пастка: " + ", ".join(str(t) for t in traps[:2]))
 
+        # Price-independent expert quality/brand badge + short Ukrainian explanation
+        exp_badge = str(specs.get("expert_badge") or "")
+        exp_score = specs.get("expert_score")
+        exp_summary = str(specs.get("expert_summary_uk") or "")
+        if not exp_badge or exp_score is None:
+            try:
+                from omni_agent.core.expert_ranker import evaluate_offer_expertise
+
+                exp = evaluate_offer_expertise(
+                    str(off.get("title") or ""),
+                    base_quality_score=float(off.get("quality_score") or 0.0),
+                )
+                exp_badge = str(exp.get("expert_badge") or "")
+                exp_score = exp.get("expert_score")
+                if not exp_summary and exp.get("expert_domain") in {"screen_protector", "gaming_mouse"}:
+                    exp_summary = str(exp.get("expert_summary_uk") or "")
+            except Exception:
+                pass
+        if exp_badge and exp_score is not None:
+            meta_bits.insert(0, f"{exp_badge} ({round(float(exp_score))}/100)")
+
         prefix = MEDALS.get(idx, f"{idx}. ")
         link_part = f'<a href="{_esc(url)}">{_esc(title)}</a>' if url.startswith("http") else _esc(title)
-        return (
+        out = (
             f"{prefix}<b>{_fmt_uah(landed)}</b>{disc_badge} — {link_part}\n"
             f"   {_esc(' · '.join(meta_bits))}"
         )
+        if exp_summary:
+            out += f"\n   <i>💡 {_esc(exp_summary[:105])}</i>"
+        return out
 
     @staticmethod
     def _sort_offers_by_mode(offers: list[dict[str, Any]], sort_mode: str = "ralc") -> list[dict[str, Any]]:
@@ -560,6 +584,24 @@ class TelegramRelayDaemon:
             v = sp.get("risk_score")
             return float(v) if v is not None else 0.5
 
+        def _expert(o: dict[str, Any]) -> float:
+            sp = o.get("specs") or {}
+            v = sp.get("expert_score")
+            if v is not None:
+                return float(v)
+            try:
+                from omni_agent.core.expert_ranker import evaluate_offer_expertise
+
+                exp = evaluate_offer_expertise(
+                    str(o.get("title") or ""),
+                    base_quality_score=float(o.get("quality_score") or 0.0),
+                )
+                return float(exp.get("expert_score") or 0.0)
+            except Exception:
+                return float(o.get("quality_score") or 0.0)
+
+        if mode == "expert":
+            return sorted(offers, key=lambda o: (-_expert(o), _landed(o)))
         if mode == "price":
             return sorted(offers, key=lambda o: (_landed(o), _risk(o), -float(o.get("topsis_score") or 0.0)))
         if mode == "safe":
@@ -600,6 +642,7 @@ class TelegramRelayDaemon:
     def _build_sort_mode_row(callback_prefix: str, active_sort: str = "ralc") -> list[dict[str, str]]:
         mode = (active_sort or "ralc").strip().lower()
         specs_btn = [
+            ("expert", "🏆 Експерт"),
             ("ralc", "⚖️ RALC"),
             ("safe", "🛡️ Безпечні"),
             ("price", "💸 Мін. ціна"),
@@ -918,9 +961,41 @@ class TelegramRelayDaemon:
         rows.append([{"text": "🛍 Мої товари", "callback_data": "tasks"}])
         return {"inline_keyboard": rows}
 
+    @staticmethod
+    def _build_channel_harvest_rows(
+        tid: str,
+        channels: list[str] | None = None,
+    ) -> list[list[dict[str, str]]]:
+        """Build compact per-channel manual harvest buttons (callback: harvest_ch:<ch>:<tid>)."""
+        short_ch_labels = {
+            "rozetka": "🔎 Rozetka",
+            "prom": "🔎 Prom",
+            "aliexpress": "🔎 Ali",
+            "amazon_de": "🔎 AmzDE",
+            "hotline": "🔎 Hotline",
+            "olx": "🔎 OLX",
+            "idealo_de": "🔎 Idealo",
+        }
+        chs = [str(c).strip().lower() for c in (channels or []) if str(c).strip()]
+        if not chs:
+            chs = ["rozetka", "prom", "aliexpress", "amazon_de"]
+        btns: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for ch in chs:
+            if ch in seen:
+                continue
+            seen.add(ch)
+            lbl = short_ch_labels.get(ch, f"🔎 {ch[:10]}")
+            btns.append({"text": lbl, "callback_data": f"harvest_ch:{ch[:10]}:{tid[:40]}"})
+        rows: list[list[dict[str, str]]] = []
+        for i in range(0, len(btns), 3):
+            rows.append(btns[i : i + 3])
+        return rows
+
     @classmethod
     def _build_task_card_buttons(cls, bundle: dict[str, Any]) -> dict[str, Any]:
-        tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
+        task_dict = bundle.get("task") or {}
+        tid = str(bundle.get("task_id") or task_dict.get("task_id") or "")
         ranked = bundle.get("ranked_offers") or []
         groups = cls._group_offers_by_model(bundle)
         rows: list[list[dict[str, str]]] = []
@@ -940,12 +1015,15 @@ class TelegramRelayDaemon:
                         {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
                     ]
                 )
+        if ranked:
+            rows.append([{"text": "🏆 Експертний рейтинг (поза ціною)", "callback_data": f"chart_all:{tid[:30]}:all:expert"}])
         rows.append(
             [
                 {"text": "⚡ Швидка розвідка", "callback_data": f"harvest_fast:{tid[:45]}"},
                 {"text": "🔬 Глибока (AI)", "callback_data": f"harvest:{tid[:50]}"},
             ]
         )
+        rows.extend(cls._build_channel_harvest_rows(tid, task_dict.get("channels")))
         rows.append(
             [
                 {"text": "🛒 Відмітити покупку", "callback_data": f"pickbuy_all:{tid[:34]}:all"},
@@ -1000,7 +1078,12 @@ class TelegramRelayDaemon:
         prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in offs]
         med = self._calc_median(prices)
         ch_title = "усі канали" if ch_clean == "all" else CHANNEL_LABELS.get(ch_clean, ch_clean.upper())
-        sort_labels = {"ralc": "⚖️ оптимальний RALC", "safe": "🛡️ мінімум ризику", "price": "💸 мін. ціна"}
+        sort_labels = {
+            "expert": "🏆 експертний рейтинг (поза ціною)",
+            "ralc": "⚖️ оптимальний RALC",
+            "safe": "🛡️ мінімум ризику",
+            "price": "💸 мін. ціна",
+        }
         sort_title = sort_labels.get(sort_clean, "⚖️ оптимальний RALC")
         name = str(model_group.get("display_name") or "Модель")
 
@@ -1047,7 +1130,12 @@ class TelegramRelayDaemon:
         prices = [float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) for o in sorted_offs]
         med = self._calc_median(prices)
         ch_title = "усі канали" if ch_clean == "all" else CHANNEL_LABELS.get(ch_clean, ch_clean.upper())
-        sort_labels = {"ralc": "⚖️ оптимальний RALC", "safe": "🛡️ мінімум ризику", "price": "💸 мін. ціна"}
+        sort_labels = {
+            "expert": "🏆 експертний рейтинг (поза ціною)",
+            "ralc": "⚖️ оптимальний RALC",
+            "safe": "🛡️ мінімум ризику",
+            "price": "💸 мін. ціна",
+        }
         sort_title = sort_labels.get(sort_clean, "⚖️ оптимальний RALC")
 
         shown = sorted_offs[:max_offers]
@@ -1122,12 +1210,12 @@ class TelegramRelayDaemon:
         inline_rows: list[list[dict[str, str]]] = []
         lines = [
             f"🛍 <b>Ваші товари ({len(tasks)})</b>",
-            "Натисніть на товар, щоб подивитися фото й найкращі ціни, або 🔄 — щоб оновити його ціни:\n",
+            "Натисніть на товар, щоб відкрити картку й експертний рейтинг, <b>⚡</b> — швидка розвідка (~40 с), <b>🔬</b> — глибокий AI-пошук:\n",
         ]
         for idx, t in enumerate(tasks[:15], start=1):
             tid = str(t.get("task_id") or "")
             raw_q = str(t.get("raw_query") or tid)
-            short_label = raw_q[:30] + ("…" if len(raw_q) > 30 else "")
+            short_label = raw_q[:24] + ("…" if len(raw_q) > 24 else "")
             bundle = self._get_bundle_from_db(tid)
             if bundle and (bundle.get("ranked_offers") or []):
                 top = bundle["ranked_offers"][0]
@@ -1141,17 +1229,19 @@ class TelegramRelayDaemon:
 
             inline_rows.append(
                 [
-                    {"text": btn_text[:60], "callback_data": f"show:{tid[:52]}"},
-                    {"text": "🔄", "callback_data": f"harvest:{tid[:50]}"},
+                    {"text": btn_text[:46], "callback_data": f"show:{tid[:52]}"},
+                    {"text": "⚡", "callback_data": f"harvest_fast:{tid[:45]}"},
+                    {"text": "🔬", "callback_data": f"harvest:{tid[:50]}"},
                 ]
             )
 
         inline_rows.append(
             [
-                {"text": "🔍 Оновити всі ціни", "callback_data": "harvest_all"},
-                {"text": "➕ Додати товар", "callback_data": "add_prompt"},
+                {"text": "⚡ Швидка (усі)", "callback_data": "harvest_fast_all"},
+                {"text": "🔬 Глибока AI (усі)", "callback_data": "harvest_all"},
             ]
         )
+        inline_rows.append([{"text": "➕ Додати товар", "callback_data": "add_prompt"}])
         await self.send_message(
             chat_id,
             "\n".join(lines),
@@ -1335,13 +1425,16 @@ class TelegramRelayDaemon:
         custom_manifest_path: Optional[Path] = None,
         silent_no_change: bool = False,
         fast_scout: bool = False,
+        only_channel: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         import time as _time
 
         self._stop_requested = False
         started_ts = _time.monotonic()
         status_msg_id: Optional[int] = None
-        mode_tag = "⚡ Швидка розвідка" if fast_scout else "🔬 Глибока перевірка (AI)"
+        ch_clean = (only_channel or "").strip().lower()
+        ch_tag = f" ({CHANNEL_LABELS.get(ch_clean, ch_clean.upper())})" if ch_clean else ""
+        mode_tag = ("⚡ Швидка розвідка" if fast_scout else "🔬 Глибока перевірка (AI)") + ch_tag
         label_short = _esc(self._find_task_label(filter_task_id)[:55]) if filter_task_id else "усіх товарів"
 
         async def _update_status(line: str) -> None:
@@ -1369,11 +1462,15 @@ class TelegramRelayDaemon:
                             reply_markup=MAIN_MENU_KEYBOARD,
                         )
                     return []
-                selected_task = matched[0]
-                tmp_manifest = self.output_dir / f"_tg_{filter_task_id}.json"
+                task_payload = dict(matched[0])
+                if ch_clean:
+                    task_payload["channels"] = [ch_clean]
+                selected_task = task_payload
+                suffix = f"_{ch_clean}" if ch_clean else ""
+                tmp_manifest = self.output_dir / f"_tg_{filter_task_id}{suffix}.json"
                 self.output_dir.mkdir(parents=True, exist_ok=True)
                 tmp_manifest.write_text(
-                    json.dumps({"manifest_version": "1.0", "tasks": matched}, ensure_ascii=False, indent=2),
+                    json.dumps({"manifest_version": "1.0", "tasks": [task_payload]}, ensure_ascii=False, indent=2),
                     encoding="utf-8",
                 )
                 tasks_arg = tmp_manifest
@@ -1387,7 +1484,8 @@ class TelegramRelayDaemon:
                     else self._resolve_harvest_pages(selected_task)
                 )
             )
-            await _update_status(f"⏳ [1/4] Збираю пропозиції по магазинах (стор.: {pages_n})…")
+            ch_hint = CHANNEL_LABELS.get(ch_clean, ch_clean.upper()) if ch_clean else "магазинах"
+            await _update_status(f"⏳ [1/4] Збираю пропозиції на {_esc(ch_hint)} (стор.: {pages_n})…")
             cmd = [
                 sys.executable,
                 str(self.harvester_script),
@@ -1550,8 +1648,18 @@ class TelegramRelayDaemon:
                 await self.send_message(chat_id, reply, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
+        if data == "harvest_fast_all":
+            if self._harvest_task is not None and not self._harvest_task.done():
+                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
+                return
+            await self.answer_callback(callback_id, "⚡ Швидка розвідка по всіх товарах…")
+            self._harvest_task = asyncio.create_task(
+                self._run_harvest_background(chat_id, filter_task_id=None, fast_scout=True)
+            )
+            return
+
         if data == "harvest_all":
-            await self.answer_callback(callback_id, "🔍 Шукаю найкращі ціни…")
+            await self.answer_callback(callback_id, "🔬 Глибока AI-перевірка всіх товарів…")
             reply = await self.handle_command(chat_id, "/harvest")
             if reply:
                 await self.send_message(chat_id, reply, parse_mode="HTML", reply_markup=MAIN_MENU_KEYBOARD)
@@ -1626,23 +1734,32 @@ class TelegramRelayDaemon:
             else:
                 task_obj = self._get_task_from_manifest(tid)
                 header = self._format_task_settings_html(task_obj) if task_obj else f"🛍 <b>{_esc(self._find_task_label(tid))}</b>"
+                unharvested_rows: list[list[dict[str, str]]] = [
+                    [
+                        {"text": "⚡ Швидка розвідка", "callback_data": f"harvest_fast:{tid[:45]}"},
+                        {"text": "🔬 Глибока (AI)", "callback_data": f"harvest:{tid[:50]}"},
+                    ],
+                ]
+                unharvested_rows.extend(
+                    self._build_channel_harvest_rows(tid, (task_obj or {}).get("channels"))
+                )
+                unharvested_rows.extend(
+                    [
+                        [
+                            {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
+                            {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
+                        ],
+                        [
+                            {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
+                            {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
+                        ],
+                    ]
+                )
                 await self.send_message(
                     chat_id,
-                    f"{header}\n\n🔎 Ще не перевіряли ціни. Можете одразу запустити пошук або змінити вимоги 👇",
+                    f"{header}\n\n🔎 Ще не перевіряли ціни. Оберіть швидку розвідку, глибокий AI-пошук або конкретний канал 👇",
                     parse_mode="HTML",
-                    reply_markup={
-                        "inline_keyboard": [
-                            [
-                                {"text": "🔍 Знайти ціни", "callback_data": f"harvest:{tid[:50]}"},
-                                {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
-                            ],
-                            [
-                                {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
-                                {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
-                            ],
-                            [{"text": "⬅️ До списку товарів", "callback_data": "tasks"}],
-                        ]
-                    },
+                    reply_markup={"inline_keyboard": unharvested_rows},
                 )
             return
 
@@ -1708,6 +1825,27 @@ class TelegramRelayDaemon:
             self._awaiting_report_chats.pop(chat_id, None)
             await self.answer_callback(callback_id, "Скасовано")
             await self.send_tasks_menu(chat_id)
+            return
+
+        if data.startswith("harvest_ch:"):
+            parts = data.split(":", 2)
+            if len(parts) == 3:
+                _, ch_req, tid = parts
+                if self._harvest_task is not None and not self._harvest_task.done():
+                    await self.answer_callback(callback_id, "⏳ Пошук уже триває")
+                    return
+                ch_label = CHANNEL_LABELS.get(ch_req.lower(), ch_req.upper())
+                await self.answer_callback(callback_id, f"🔎 Сканую {ch_label}…")
+                self._harvest_task = asyncio.create_task(
+                    self._run_harvest_background(
+                        chat_id,
+                        filter_task_id=tid,
+                        fast_scout=True,
+                        only_channel=ch_req,
+                    )
+                )
+            else:
+                await self.answer_callback(callback_id, "Некоректний канал")
             return
 
         if data.startswith("harvest_fast:"):

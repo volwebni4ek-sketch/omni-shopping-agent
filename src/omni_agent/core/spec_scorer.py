@@ -531,13 +531,28 @@ class DomainSpecScorer:
 
     @classmethod
     def score_offer(cls, offer: NormalizedOffer, task: ShoppingTask) -> NormalizedOffer:
+        from omni_agent.core.expert_ranker import evaluate_offer_expertise
+
         q = cls.compute_quality_score(offer, task)
+        exp = evaluate_offer_expertise(
+            offer.title,
+            category=task.category,
+            raw_query=task.raw_query,
+            base_quality_score=q,
+        )
+        if exp["expert_domain"] in {"screen_protector", "gaming_mouse"}:
+            q = float(exp["expert_score"])
         eff_q = round(q * offer.condition.factor, 1)
         ch = cls.compute_channel_score(offer, urgency_days=task.urgency_days)
 
         offer.quality_score = q
         offer.effective_quality_score = eff_q
         offer.channel_score = ch
+        offer.specs["expert_score"] = exp["expert_score"]
+        offer.specs["expert_tier"] = exp["expert_tier"]
+        offer.specs["expert_badge"] = exp["expert_badge"]
+        offer.specs["expert_brand"] = exp["expert_brand"]
+        offer.specs["expert_summary_uk"] = exp["expert_summary_uk"]
         return offer
 
     @classmethod
