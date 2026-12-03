@@ -2061,7 +2061,10 @@ def harvest_aliexpress(
     seen_urls: set[str] = set()
 
     profile_dir = _resolve_chrome_profile_dir() if (use_chrome and chrome_path) else None
-    for page in range(1, eff_pages + 1):
+    # When using a logged-in Chrome profile, stay strictly on page 1 (40-60 items/query)
+    # and use slow human-paced 12-20s intervals so we never stress the user's session.
+    ali_pages = 1 if profile_dir else eff_pages
+    for page in range(1, ali_pages + 1):
         if page >= 2:
             _sleep_before_next_page("aliexpress", page_delay_sec)
 
@@ -2069,9 +2072,16 @@ def harvest_aliexpress(
         with _ALIEXPRESS_LOCK:
             if page_delay_sec is None:
                 now = time.monotonic()
-                wait_s = (_ALIEXPRESS_LAST_TS + random.uniform(4.5, 6.5)) - now
-                if wait_s > 0:
-                    time.sleep(wait_s)
+                if profile_dir:
+                    d_min = float(os.environ.get("OMNI_ALI_SLOW_DELAY_MIN", "12") or 12)
+                    d_max = float(os.environ.get("OMNI_ALI_SLOW_DELAY_MAX", "20") or 20)
+                    delay_target = random.uniform(min(d_min, d_max), max(d_min, d_max))
+                else:
+                    delay_target = random.uniform(5.5, 8.5)
+                if _ALIEXPRESS_LAST_TS > 0.0:
+                    wait_s = (_ALIEXPRESS_LAST_TS + delay_target) - now
+                    if wait_s > 0:
+                        time.sleep(wait_s)
             _ALIEXPRESS_LAST_TS = time.monotonic()
 
             # Prefer the user's logged-in local Chrome profile (real UA account prices + fewer x5sec blocks)
