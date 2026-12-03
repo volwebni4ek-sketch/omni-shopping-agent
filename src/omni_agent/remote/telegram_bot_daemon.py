@@ -162,6 +162,7 @@ class TelegramRelayDaemon:
         self._last_bg_tick_ts: float = 0.0
         self._last_power_poll_ts: float = 0.0
         self._power_reader: Any = None
+        self._last_harvester_log_tail: list[str] = []
 
     def _load_offset(self) -> int:
         try:
@@ -1347,6 +1348,12 @@ class TelegramRelayDaemon:
             out_text, _ = await asyncio.to_thread(self._active_proc.communicate)
             rc = self._active_proc.returncode
             self._active_proc = None
+            try:
+                from omni_agent.core.pipeline_telemetry import sanitize_harvester_log_tail
+
+                self._last_harvester_log_tail = sanitize_harvester_log_tail(out_text or "", max_lines=25)
+            except Exception:
+                self._last_harvester_log_tail = []
 
             if rc != 0:
                 friendly_msg, detail = _diagnose_harvest_error(rc, out_text, stopped_by_user=self._stop_requested)
@@ -1905,6 +1912,15 @@ class TelegramRelayDaemon:
         purchase_log_path = self.tasks_path.parent / "purchase_log.json"
         inbox_path = self.tasks_path.parent / "agent_inbox.json"
 
+        pipeline_funnel = None
+        try:
+            from omni_agent.core.pipeline_telemetry import load_latest_trace_for_task
+
+            log_file = self.db_path.parent / "logs" / "pipeline_runs.jsonl"
+            pipeline_funnel = load_latest_trace_for_task(task_id, log_path=log_file)
+        except Exception:
+            pipeline_funnel = None
+
         report = build_task_diagnostic_snapshot(
             task_id=task_id,
             user_note=user_note,
@@ -1912,6 +1928,8 @@ class TelegramRelayDaemon:
             bundle=bundle,
             last_run_summary=self._last_run_summary,
             purchase_log_path=purchase_log_path,
+            pipeline_funnel=pipeline_funnel,
+            harvester_log_tail=list(self._last_harvester_log_tail or []),
         )
         append_inbox_report(inbox_path, report)
 

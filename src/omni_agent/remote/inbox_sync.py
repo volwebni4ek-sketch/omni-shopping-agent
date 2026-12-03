@@ -17,6 +17,8 @@ def build_task_diagnostic_snapshot(
     bundle: Optional[dict[str, Any]],
     last_run_summary: str = "",
     purchase_log_path: Optional[Path] = None,
+    pipeline_funnel: Optional[dict[str, Any]] = None,
+    harvester_log_tail: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """Build a compact diagnostic snapshot of a task + harvest results for cloud agent review."""
     ranked = (bundle or {}).get("ranked_offers") or []
@@ -79,7 +81,7 @@ def build_task_diagnostic_snapshot(
         except Exception:
             pass
 
-    return {
+    snapshot = {
         "report_id": f"REP-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{task_id[:16]}",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "task_id": task_id,
@@ -93,6 +95,11 @@ def build_task_diagnostic_snapshot(
         "manual_links": compact_manual,
         "purchases_logged": purchases_count,
     }
+    if pipeline_funnel:
+        snapshot["pipeline_funnel"] = pipeline_funnel
+    if harvester_log_tail:
+        snapshot["harvester_log_tail"] = list(harvester_log_tail[-25:])
+    return snapshot
 
 
 def append_inbox_report(inbox_path: Path, report: dict[str, Any], max_reports: int = 25) -> None:

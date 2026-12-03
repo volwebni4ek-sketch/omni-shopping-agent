@@ -504,11 +504,25 @@ async def ingest_relay_bundle(
     results: list[dict[str, Any]] = []
     seen_global_offer_ids: set[str] = set()
     for r_task in relay_bundle.tasks:
+        import time as _time
+        from collections import Counter as _Counter
+        from omni_agent.core.pipeline_telemetry import (
+            FunnelTracker,
+            append_pipeline_trace,
+            matches_positive_category_guard,
+        )
+
+        t_ingest_start = _time.monotonic()
         task = relay_task_to_shopping_task(r_task)
+        tracker = FunnelTracker(task_id=task.task_id, raw_query=task.raw_query)
+
         raw_offers = [
             relay_offer_to_normalized_offer(ro, task, landed_engine=engine)
             for ro in r_task.offers
         ]
+        for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in raw_offers).items():
+            tracker.record_stage(ch_k, "raw", cnt)
+
         excludes = list(r_task.exclude_keywords or [])
         device_aliases: list[str] = []
         if r_task.target_device_id:
@@ -520,43 +534,67 @@ async def ingest_relay_bundle(
         variant_excludes = [kw for kw in excludes if not _is_product_hard_exclude(kw)]
         min_by_ch = {str(k).lower(): float(v) for k, v in (r_task.min_budget_by_channel or {}).items() if v}
 
+        after_cat_cnt: dict[str, int] = {}
+        after_dev_cnt: dict[str, int] = {}
+        after_exc_cnt: dict[str, int] = {}
         deduped: dict[str, NormalizedOffer] = {}
         for o in raw_offers:
             if o.offer_id in deduped:
                 continue
             ch_key = str(o.channel or "").lower()
-            if device_aliases and not _matches_device_aliases(o.title, device_aliases):
+            if not matches_positive_category_guard(o.title, task.category):
+                tracker.record_drop(ch_key, f"category_guard:{task.category}", o.title)
                 continue
+            after_cat_cnt[ch_key] = after_cat_cnt.get(ch_key, 0) + 1
+
+            if device_aliases and not _matches_device_aliases(o.title, device_aliases):
+                tracker.record_drop(ch_key, "device_alias_missing", o.title)
+                continue
+            after_dev_cnt[ch_key] = after_dev_cnt.get(ch_key, 0) + 1
+
             if hard_excludes and _matches_exclude_keywords(o.title, hard_excludes):
+                tracker.record_drop(ch_key, "hard_exclude", o.title)
                 continue
             if variant_excludes and _matches_exclude_keywords(o.title, variant_excludes):
-                # AliExpress sells screen protectors/accessories as multi-SKU cards
-                # (e.g. "For Pixel 10 Pro / 10 Pro XL" or "For iPhone 16 Pro / 16 Pro Max").
-                # Keep them if our exact standalone device variant is explicitly listed!
                 if ch_key == "aliexpress" and device_aliases and _has_standalone_device_alias(o.title, device_aliases):
                     o.specs["multi_sku_select_model"] = True
                 else:
+                    tracker.record_drop(ch_key, "variant_exclude", o.title)
                     continue
+            after_exc_cnt[ch_key] = after_exc_cnt.get(ch_key, 0) + 1
+
             min_floor = min_by_ch.get(ch_key, r_task.min_budget_uah)
             if (
                 min_floor
                 and min_floor > 0
                 and o.landed_cost.realistic_landed_uah < min_floor
             ):
+                tracker.record_drop(ch_key, f"min_floor<{int(min_floor)}", o.title)
                 continue
             if (
                 task.max_budget_uah
                 and task.max_budget_uah > 0
                 and o.landed_cost.realistic_landed_uah > task.max_budget_uah * 2.5
             ):
+                tracker.record_drop(ch_key, "max_ceiling", o.title)
                 continue
             if o.offer_id in seen_global_offer_ids:
                 o = o.model_copy(update={"offer_id": f"{task.task_id}__{o.offer_id}"})
             deduped[o.offer_id] = o
             seen_global_offer_ids.add(o.offer_id)
+
+        for ch_k, cnt in after_cat_cnt.items():
+            tracker.record_stage(ch_k, "after_category", cnt)
+        for ch_k, cnt in after_dev_cnt.items():
+            tracker.record_stage(ch_k, "after_device", cnt)
+        for ch_k, cnt in after_exc_cnt.items():
+            tracker.record_stage(ch_k, "after_excludes", cnt)
+
         offers = list(deduped.values())
         if ua_only:
             offers = [o for o in offers if o.route_country.upper() == "UA"]
+        for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in offers).items():
+            tracker.record_stage(ch_k, "after_price_bounds", cnt)
 
         # Sprint 13/14 Dual-Panel Jury (Panel A Relevance + Panel B Fraud/Risk + RALC)
         # + 100% Vision-Verified Refill Gate, governed by BlackoutPowerManager (strict fail-open)
@@ -598,6 +636,7 @@ async def ingest_relay_bundle(
         )
 
         # Panel A: Relevance Jury (5 jurors + Jev) when local AI is configured & power allows
+        t_pa = _time.monotonic()
         if local_ai_enabled and jev_allowed_by_power and offers:
             try:
                 from omni_agent.core.jury_verifier import EnsembleJuryVerifier
@@ -624,6 +663,7 @@ async def ingest_relay_bundle(
                         kept_after_jury.append(o)
                         continue
                     if dec.verdict == "REJECT":
+                        tracker.record_drop(str(o.channel or "").lower(), f"jury:{dec.rule_triggered}", o.title)
                         continue
                     o.specs["jury_verdict"] = dec.verdict
                     o.specs["jury_p_match"] = round(dec.p_match, 3)
@@ -635,8 +675,12 @@ async def ingest_relay_bundle(
                     offers = kept_after_jury
             except Exception:
                 pass
+        tracker.set_timing("panel_a_s", round(_time.monotonic() - t_pa, 2))
+        for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in offers).items():
+            tracker.record_stage(ch_k, "after_panel_a_jury", cnt)
 
         # Panel B: Fraud & Risk Jury (4 deterministic jurors ALWAYS + Risk-Jev when local AI & power allow) + RALC
+        t_pb = _time.monotonic()
         if offers:
             try:
                 from omni_agent.core.risk_jury import FraudRiskJury, RiskJevAdapter
@@ -676,16 +720,23 @@ async def ingest_relay_bundle(
                     o.specs["risk_flags"] = list(r_dec.flags or [])
                     o.specs["requires_browser_check"] = bool(r_dec.requires_browser_check)
                     if r_dec.verdict == "FRAUD_REJECT":
+                        tracker.record_drop(str(o.channel or "").lower(), f"risk:{r_dec.rule_triggered}", o.title)
                         continue
                     kept_after_risk.append(o)
                 if kept_after_risk:
                     offers = kept_after_risk
             except Exception:
                 pass
+        tracker.set_timing("panel_b_s", round(_time.monotonic() - t_pb, 2))
+        for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in offers).items():
+            tracker.record_stage(ch_k, "after_panel_b_risk", cnt)
 
         # 100% Vision-Verified Refill Gate (Gemma 4 Vision) when local AI & power profile allow
+        t_vis = _time.monotonic()
+        vision_gate_status = ""
         if local_ai_enabled and offers:
             if not (ai_allowed_by_power and vision_allowed_by_power):
+                vision_gate_status = "PAUSED_BATTERY"
                 for o in offers[:10]:
                     o.specs["vision_verified"] = False
                     o.specs["vision_gate_status"] = "PAUSED_BATTERY"
@@ -739,12 +790,13 @@ async def ingest_relay_bundle(
                         slots_needed=slots_needed,
                         allow_used=include_used,
                     )
-
-                    rejected_ids = {r.offer_id for r in gate_res.rejected}
+                    vision_gate_status = gate_res.vision_status
+                    rej_by_id = {r.offer_id: r.reason for r in gate_res.rejected}
                     accepted_ids = set(gate_res.accepted_offer_ids)
                     kept_after_vision: list[NormalizedOffer] = []
                     for o in offers:
-                        if o.offer_id in rejected_ids:
+                        if o.offer_id in rej_by_id:
+                            tracker.record_drop(str(o.channel or "").lower(), f"vision:{rej_by_id[o.offer_id]}", o.title)
                             continue
                         vv = gate_res.verdicts_by_offer_id.get(o.offer_id)
                         if vv is not None:
@@ -763,6 +815,9 @@ async def ingest_relay_bundle(
                 except Exception:
                     # Strict fail-open: never block harvest ingestion if local AI runtime errors
                     pass
+        tracker.set_timing("vision_s", round(_time.monotonic() - t_vis, 2))
+        for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in offers).items():
+            tracker.record_stage(ch_k, "after_vision_gate", cnt)
 
         ua_new_prices = [
             o.landed_cost.realistic_landed_uah
@@ -787,6 +842,18 @@ async def ingest_relay_bundle(
             push_to_gsheets=push_to_gsheets,
             backup_to_drive=backup_to_drive,
         )
+        for ch_k, cnt in _Counter(str(o.get("channel") or "").lower() for o in (res.get("ranked_offers") or [])).items():
+            tracker.record_stage(ch_k, "final_ranked", cnt)
+        tracker.set_timing("total_ingest_s", round(_time.monotonic() - t_ingest_start, 2))
+        try:
+            log_file = Path(db_path).parent / "logs" / "pipeline_runs.jsonl"
+            trace = tracker.build_trace(
+                vision_gate_status=vision_gate_status,
+                power_mode=(power_profile.mode.value if power_profile is not None else ""),
+            )
+            append_pipeline_trace(trace, log_path=log_file)
+        except Exception:
+            pass
         results.append(res)
 
     return results
