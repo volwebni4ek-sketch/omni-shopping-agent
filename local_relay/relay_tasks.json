@@ -244,47 +244,43 @@
     },
     {
       "task_id": "TASK-MOUSE-GAMING",
-      "raw_query": "Ігрова мишка під невелику праву долоню + Bluetooth (Tri-Mode, до $150): Zaopin Z2 Mini / Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / ASUS ROG Keris II Ace / Harpe Ace Mini / Attack Shark X3",
+      "raw_query": "Ігрова мишка під невелику праву долоню + Bluetooth (Ешелон 2-3, $35-$85): Zaopin Z2 Mini / Zaopin Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / Keychron M3 Mini / VXE R1 Pro / Attack Shark X3",
       "canonical_mpns": [
         "Zaopin Z2 Mini",
-        "Zaopin Z2",
         "Zaopin Z1 Pro",
         "Mchose L7",
         "Keychron M2 Mini",
-        "Keris II Ace",
-        "Harpe Ace Mini",
-        "Attack Shark X3",
-        "Attack Shark R1",
+        "Keychron M3 Mini",
         "VXE R1 Pro",
-        "VXE MAD R"
+        "Attack Shark X3"
       ],
       "queries_i18n": {
-        "uk": "ігрова мишка бездротова Bluetooth Zaopin Keychron ROG Keris II Ace",
-        "en": "Zaopin Z2 Mini Mchose L7 Keychron M2 Mini wireless gaming mouse",
-        "de": "ASUS ROG Keris II Ace Harpe Ace Mini Keychron M2 Mini Maus"
+        "uk": "ігрова мишка бездротова Bluetooth Zaopin Keychron M2 Mini VXE R1 Pro Attack Shark X3",
+        "en": "Zaopin Z2 Mini Z1 Pro Mchose L7 Keychron M2 Mini wireless gaming mouse Bluetooth",
+        "de": "Keychron M2 Mini M3 Mini Zaopin wireless gaming Maus"
       },
       "search_queries": [
         "Zaopin Z2 Mini wireless mouse",
         "Zaopin Z1 Pro wireless mouse",
         "Mchose L7 Pro wireless mouse",
         "Keychron M2 Mini wireless mouse",
-        "ASUS ROG Keris II Ace",
-        "ASUS ROG Harpe Ace Mini",
+        "Keychron M3 Mini wireless mouse",
+        "VXE R1 Pro wireless mouse",
         "Attack Shark X3 wireless mouse"
       ],
       "channel_queries": {
         "rozetka": [
-          "ASUS ROG Keris II Ace",
-          "ASUS ROG Harpe Ace Mini",
           "Keychron M2 Mini",
+          "Keychron M3 Mini",
           "Attack Shark X3",
-          "VXE R1 Pro"
+          "VXE R1 Pro",
+          "Zaopin Z1 Pro"
         ],
         "prom": [
           "Zaopin Z2 Mini",
           "Zaopin Z1 Pro",
           "Keychron M2 Mini",
-          "ASUS ROG Keris II Ace",
+          "Keychron M3 Mini",
           "Attack Shark X3",
           "VXE R1 Pro"
         ],
@@ -292,13 +288,13 @@
           "Zaopin Z2 Mini wireless gaming mouse",
           "Zaopin Z1 Pro PAW3395 mouse",
           "Mchose L7 Pro wireless gaming mouse",
-          "Attack Shark X3 PAW3395 mouse",
-          "VXE R1 Pro wireless gaming mouse"
+          "VXE R1 Pro wireless gaming mouse",
+          "Attack Shark X3 PAW3395 mouse"
         ],
         "amazon_de": [
-          "ASUS ROG Keris II Ace",
-          "ASUS ROG Harpe Ace Mini",
-          "Keychron M2 Mini mouse"
+          "Keychron M2 Mini wireless mouse",
+          "Keychron M3 Mini wireless mouse",
+          "Attack Shark X3 mouse"
         ]
       },
       "exclude_keywords": [
@@ -325,9 +321,9 @@
         "brand_new",
         "open_box"
       ],
-      "min_budget_uah": 800.0,
-      "max_budget_uah": 6500.0,
-      "target_price_uah": 2400.0,
+      "min_budget_uah": 1100.0,
+      "max_budget_uah": 4000.0,
+      "target_price_uah": 2200.0,
       "estimated_weight_kg": 0.25,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
