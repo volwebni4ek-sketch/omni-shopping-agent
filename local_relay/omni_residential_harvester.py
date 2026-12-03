@@ -955,7 +955,7 @@ def parse_rozetka_goods(
             continue
 
         seen_ids.add(item_id)
-        price_pcs = str(item.get("price_pcs") or f"{int(price_val) if price_val.is_integer() else price_val} ₴")
+        price_pcs = f"{int(price_val) if price_val.is_integer() else price_val} ₴"
         href = str(item.get("href") or f"https://rozetka.com.ua/ua/p{item_id}/").strip()
         if href.startswith("/"):
             href = f"https://rozetka.com.ua{href}"

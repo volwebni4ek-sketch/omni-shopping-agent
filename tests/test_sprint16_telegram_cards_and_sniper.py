@@ -95,7 +95,7 @@ def test_offer_line_and_multi_model_blockquote_cards_tiers_and_expandable(
     assert "🏆 <b>S-КЛАС</b>" in html
     assert "🥇 <b>A-КЛАС</b>" in html
     assert "🥈 <b>B-КЛАС</b>" in html
-    assert "<blockquote><b><u>1. ZAOPIN Z2 MINI</u></b>" in html
+    assert '<blockquote><b><u>1. <a href="https://example.com/o1">ZAOPIN Z2 MINI</a></u></b>' in html
     assert "SEO PROMO 2026" not in html
     assert "<code>2 150 ₴</code>" in html
     assert "<code>93/100</code>" in html
@@ -392,3 +392,113 @@ async def test_wide_scout_flag_and_chrome_hub_diag(
     diag_chrome = await daemon._build_local_ai_diag_html()
     assert "Chrome-профіль:" in diag_chrome
     assert "CDP активний" in diag_chrome
+
+
+@pytest.mark.asyncio
+async def test_html_splitter_prevents_broken_blockquote_and_falls_back_on_400(tmp_path: Path) -> None:
+    cards = [
+        f'<blockquote><b><u>{i}. <a href="https://www.aliexpress.com/item/{1005000 + i}.html">Zaopin Z2 Mini Wireless Gaming Mouse</a></u></b>\n'
+        f"💰 <code>2 150 ₴</code> · 🏆 S-клас <code>93/100</code>\n"
+        f"<i>💡 Топ міні-ерго під праву руку з hot-swap свічами і Tri-Mode Bluetooth</i></blockquote>"
+        for i in range(1, 22)
+    ]
+    big_html = "🏆 <b>Топ-20</b>\n\n" + "\n\n".join(cards)
+    assert len(big_html) > 4000
+
+    chunks = TelegramRelayDaemon._split_telegram_html(big_html, limit=3850)
+    assert len(chunks) >= 2
+    for ch in chunks:
+        assert len(ch) <= 3850
+        assert ch.count("<blockquote") == ch.count("</blockquote>")
+        assert ch.count("<a ") == ch.count("</a>")
+
+    # Verify plain-text fallback when Telegram returns 400 on HTML parse error
+    payloads: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        payloads.append(body)
+        if body.get("parse_mode") == "HTML":
+            return httpx.Response(400, json={"ok": False, "description": "Bad Request: can't parse entities"})
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 99}})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tmp_path / "t.json",
+        harvester_script=tmp_path / "noop.py",
+        output_dir=tmp_path / "out",
+        db_path=tmp_path / "hub.db",
+        use_chrome=False,
+        run_ingest=False,
+        transport=httpx.MockTransport(handler),
+    )
+    await daemon.send_message(12345, "<blockquote><b>Test</b></blockquote>", parse_mode="HTML")
+    assert len(payloads) == 2
+    assert payloads[0].get("parse_mode") == "HTML"
+    assert "parse_mode" not in payloads[1]
+    assert "Test" in payloads[1]["text"]
+
+
+def test_tier_cards_have_links_sa_expanded_by_default_and_collapsible_all() -> None:
+    offers = [
+        _make_offer("o1", "c_z2m", "Zaopin Z2 Mini", "prom", 2919.0, expert_score=93, expert_tier="S", expert_badge="🏆 S-клас", expert_summary_uk="Топ ерго"),
+        _make_offer("o2", "c_m2m", "Keychron M2 Mini", "prom", 2490.0, expert_score=86, expert_tier="A", expert_badge="🥇 A-клас", expert_summary_uk="Надійний BT"),
+        _make_offer("o3", "c_x3", "Attack Shark X3", "prom", 1769.0, expert_score=77, expert_tier="B", expert_badge="🥈 B-клас", expert_summary_uk="Топ ціна/вага"),
+    ]
+    bundle = {
+        "task_id": "TASK-MOUSE-GAMING",
+        "task": {"task_id": "TASK-MOUSE-GAMING", "raw_query": "Ігрова мишка Bluetooth", "channels": ["aliexpress", "prom"]},
+        "ranked_offers": offers,
+        "canonical_products": [
+            {"canonical_id": "c_z2m", "display_name": "Zaopin Z2 Mini"},
+            {"canonical_id": "c_m2m", "display_name": "Keychron M2 Mini"},
+            {"canonical_id": "c_x3", "display_name": "Attack Shark X3"},
+        ],
+    }
+    default_html = TelegramRelayDaemon.format_task_results_html(bundle, collapse_all_tiers=False)
+    # Direct links present inside tier cards
+    assert '<a href="https://example.com/o1">' in default_html
+    assert '<a href="https://example.com/o2">' in default_html
+    assert '<a href="https://example.com/o3">' in default_html
+    # S and A are expanded (<blockquote>), while B is collapsed (<blockquote expandable>)
+    assert "🏆 <b>S-КЛАС</b>\n<blockquote>" in default_html
+    assert "🥇 <b>A-КЛАС</b>\n<blockquote>" in default_html
+    assert "<blockquote expandable>🥈 <b>B-КЛАС</b>" in default_html
+
+    collapsed_html = TelegramRelayDaemon.format_task_results_html(bundle, collapse_all_tiers=True)
+    assert "<blockquote expandable>🏆 <b>S-КЛАС</b>" in collapsed_html
+    assert "<blockquote expandable>🥇 <b>A-КЛАС</b>" in collapsed_html
+
+    kb_default = TelegramRelayDaemon._build_task_card_buttons(bundle, collapse_all_tiers=False)["inline_keyboard"]
+    cbs_def = [b["callback_data"] for r in kb_default for b in r]
+    assert f"tiers_view:{bundle['task_id']}:col" in cbs_def
+    assert f"expand_tiers:{bundle['task_id']}" in cbs_def
+
+
+def test_rozetka_zero_price_pcs_and_dlya_smartfona_regression() -> None:
+    from omni_agent.core.models import ShoppingTask, VerificationStatus
+    from omni_agent.storage.relay_ingest import _matches_exclude_keywords, relay_offer_to_normalized_offer
+
+    task = ShoppingTask(task_id="T-RZ", raw_query="Захисне скло Google Pixel 10 Pro", category="screen_protector")
+    off = relay_offer_to_normalized_offer(
+        {
+            "offer_id": "rozetka_12345",
+            "channel": "rozetka",
+            "route_country": "UA",
+            "title": "Захисне скло для смартфона Google Pixel 10 Pro Spigen EZ Fit",
+            "url": "https://rozetka.com.ua/ua/p12345/",
+            "price_raw": 699.0,
+            "currency": "UAH",
+            "raw_price_snippet": "0",
+        },
+        task,
+    )
+    assert off.verification_status == VerificationStatus.VERIFIED
+    assert off.is_grounded is True
+
+    # "для смартфона" must NOT trigger "смартфон" exclude, while real phone listing MUST trigger it
+    assert _matches_exclude_keywords("Захисне скло для смартфона Google Pixel 10 Pro", ["смартфон", "телефон"]) is False
+    assert _matches_exclude_keywords("Смартфон Google Pixel 10 Pro 256GB Obsidian", ["смартфон", "телефон"]) is True
+
+

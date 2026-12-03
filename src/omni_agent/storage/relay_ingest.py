@@ -192,7 +192,7 @@ def relay_offer_to_normalized_offer(
         specs["location"] = ro.location
 
     raw_snippet = (ro.raw_price_snippet or "").strip()
-    if not raw_snippet and ro.price_raw > 0:
+    if (not raw_snippet or re.fullmatch(r"0+(?:[.,]0+)?(?:\s*(?:₴|грн\.?|uah|usd|eur|\$|€))?", raw_snippet, re.IGNORECASE)) and ro.price_raw > 0:
         raw_snippet = f"{int(ro.price_raw) if float(ro.price_raw).is_integer() else ro.price_raw} {currency}"
 
     grounded, _ = ComplianceManager.verify_price_grounding(ro.price_raw, raw_snippet)
@@ -463,16 +463,25 @@ def _matches_exclude_keywords(title: str, excludes: list[str]) -> bool:
     if not title or not excludes:
         return False
     low_title = title.lower()
+    # Strip compatibility prepositional phrases ("для смартфона", "на телефон", "for smartphone")
+    # so accessory listings aren't falsely excluded as being the phone itself.
+    compat_stripped = re.sub(
+        r"\b(?:для|на|до|під|for)\s+(?:смартфон\w*|телефон\w*|smartphone\w*|phone\w*)",
+        " ",
+        low_title,
+        flags=re.IGNORECASE,
+    )
     for kw in excludes:
         k = str(kw or "").strip().lower()
         if not k:
             continue
+        target = compat_stripped if k in {"смартфон", "телефон", "smartphone", "phone"} else low_title
         if len(k) <= 3 and k.isascii():
             # Word-boundary match for short tokens like "xl", "9a", "10a"
-            if re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", low_title):
+            if re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", target):
                 return True
         else:
-            if k in low_title:
+            if k in target:
                 return True
     return False
 

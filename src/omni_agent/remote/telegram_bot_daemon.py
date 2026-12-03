@@ -202,6 +202,75 @@ class TelegramRelayDaemon:
     def is_authorized(self, chat_id: int) -> bool:
         return bool(self.allowed_chat_ids) and chat_id in self.allowed_chat_ids
 
+    @staticmethod
+    def _strip_html_tags(text: str) -> str:
+        plain = re.sub(r"<[^>]+>", "", text or "")
+        return (
+            plain.replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", '"')
+        )
+
+    @staticmethod
+    def _split_telegram_html(text: str, limit: int = 3850) -> list[str]:
+        """Split long Telegram HTML messages strictly on paragraph/card boundaries so tags never break."""
+        if not text:
+            return []
+        if len(text) <= limit:
+            return [text]
+
+        # Split into top-level blocks separated by blank lines (never cutting inside <blockquote>...</blockquote>)
+        blocks: list[str] = []
+        buf: list[str] = []
+        in_quote = False
+        for line in text.splitlines():
+            low = line.lower()
+            if "<blockquote" in low:
+                in_quote = True
+            if not line.strip() and not in_quote:
+                if buf:
+                    blocks.append("\n".join(buf))
+                    buf = []
+                continue
+            buf.append(line)
+            if "</blockquote>" in low:
+                in_quote = False
+        if buf:
+            blocks.append("\n".join(buf))
+
+        chunks: list[str] = []
+        cur = ""
+        for blk in blocks:
+            candidate = f"{cur}\n\n{blk}" if cur else blk
+            if len(candidate) <= limit:
+                cur = candidate
+            else:
+                if cur:
+                    chunks.append(cur)
+                if len(blk) <= limit:
+                    cur = blk
+                else:
+                    # Single block > limit: fall back to safe plain-text split on lines
+                    plain_blk = TelegramRelayDaemon._strip_html_tags(blk)
+                    for i in range(0, len(plain_blk), limit):
+                        chunks.append(plain_blk[i : i + limit])
+                    cur = ""
+        if cur:
+            chunks.append(cur)
+        return chunks or [text[:limit]]
+
+    def _log_telegram_error(self, endpoint: str, status_code: int, body: str) -> None:
+        try:
+            msg = f"{datetime.now(timezone.utc).isoformat()} [{endpoint}] HTTP {status_code}: {body[:260]}"
+            self._last_telegram_error = msg
+            log_path = Path(self.db_path).parent / "logs" / "telegram_errors.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(msg + "\n")
+        except Exception:
+            pass
+
     async def send_message(
         self,
         chat_id: int,
@@ -212,17 +281,46 @@ class TelegramRelayDaemon:
     ) -> None:
         if not self.bot_token or not text:
             return
-        payload: dict[str, Any] = {
-            "chat_id": chat_id,
-            "text": text[:4000],
-            "disable_web_page_preview": True,
-        }
-        if parse_mode:
-            payload["parse_mode"] = parse_mode
-        if reply_markup is not None:
-            payload["reply_markup"] = reply_markup
+        chunks = (
+            self._split_telegram_html(text, limit=3850)
+            if (parse_mode or "").upper() == "HTML"
+            else [text[i : i + 3900] for i in range(0, len(text), 3900)]
+        )
         async with httpx.AsyncClient(timeout=15.0, transport=self.transport) as client:
-            await client.post(f"{self.api_base}/sendMessage", json=payload)
+            for idx, chunk in enumerate(chunks):
+                is_last = idx == len(chunks) - 1
+                payload: dict[str, Any] = {
+                    "chat_id": chat_id,
+                    "text": chunk,
+                    "disable_web_page_preview": True,
+                }
+                if parse_mode:
+                    payload["parse_mode"] = parse_mode
+                if is_last and reply_markup is not None:
+                    payload["reply_markup"] = reply_markup
+                resp = await client.post(f"{self.api_base}/sendMessage", json=payload)
+                ok_flag = True
+                if resp.status_code >= 400:
+                    ok_flag = False
+                else:
+                    try:
+                        rj = resp.json()
+                        if isinstance(rj, dict) and rj.get("ok") is False:
+                            ok_flag = False
+                    except Exception:
+                        pass
+                if not ok_flag:
+                    self._log_telegram_error("sendMessage", resp.status_code, resp.text or "")
+                    if parse_mode:
+                        # Retry as clean plain text so message is never silently dropped
+                        fallback_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": self._strip_html_tags(chunk)[:3950],
+                            "disable_web_page_preview": True,
+                        }
+                        if is_last and reply_markup is not None:
+                            fallback_payload["reply_markup"] = reply_markup
+                        await client.post(f"{self.api_base}/sendMessage", json=fallback_payload)
 
     async def send_status_message(
         self,
@@ -234,9 +332,14 @@ class TelegramRelayDaemon:
     ) -> Optional[int]:
         if not self.bot_token or not text:
             return None
+        safe_text = (
+            self._split_telegram_html(text, limit=3850)[0]
+            if (parse_mode or "").upper() == "HTML"
+            else text[:3950]
+        )
         payload: dict[str, Any] = {
             "chat_id": chat_id,
-            "text": text[:4000],
+            "text": safe_text,
             "disable_web_page_preview": True,
         }
         if parse_mode:
@@ -247,6 +350,8 @@ class TelegramRelayDaemon:
             async with httpx.AsyncClient(timeout=15.0, transport=self.transport) as client:
                 resp = await client.post(f"{self.api_base}/sendMessage", json=payload)
                 data = resp.json()
+                if resp.status_code >= 400 or (isinstance(data, dict) and data.get("ok") is False):
+                    self._log_telegram_error("sendStatus", resp.status_code, resp.text or "")
                 res = data.get("result") if isinstance(data, dict) else None
                 mid = res.get("message_id") if isinstance(res, dict) else None
                 return int(mid) if mid is not None else None
@@ -264,10 +369,15 @@ class TelegramRelayDaemon:
     ) -> None:
         if not self.bot_token or not message_id or not text:
             return
+        safe_text = (
+            self._split_telegram_html(text, limit=3850)[0]
+            if (parse_mode or "").upper() == "HTML"
+            else text[:3950]
+        )
         payload: dict[str, Any] = {
             "chat_id": chat_id,
             "message_id": int(message_id),
-            "text": text[:4000],
+            "text": safe_text,
             "disable_web_page_preview": True,
         }
         if parse_mode:
@@ -276,7 +386,9 @@ class TelegramRelayDaemon:
             payload["reply_markup"] = reply_markup
         try:
             async with httpx.AsyncClient(timeout=10.0, transport=self.transport) as client:
-                await client.post(f"{self.api_base}/editMessageText", json=payload)
+                resp = await client.post(f"{self.api_base}/editMessageText", json=payload)
+                if resp.status_code >= 400:
+                    self._log_telegram_error("editMessageText", resp.status_code, resp.text or "")
         except Exception:
             pass
 
@@ -852,7 +964,13 @@ class TelegramRelayDaemon:
         return best_exp
 
     @classmethod
-    def format_task_results_html(cls, bundle: dict[str, Any], max_offers: int = 10) -> str:
+    def format_task_results_html(
+        cls,
+        bundle: dict[str, Any],
+        max_offers: int = 10,
+        *,
+        collapse_all_tiers: bool = False,
+    ) -> str:
         task = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task.get("task_id") or "")
         query = str(task.get("raw_query") or tid)
@@ -896,7 +1014,7 @@ class TelegramRelayDaemon:
         lines.append("")
         lines.append(
             f"📊 Знайдено <b>{len(groups)}</b> моделей ({len(ranked)} пропозицій).\n"
-            "Оберіть модель, 🎯 <b>Снайпер</b> або «🏆 Експертний рейтинг» кнопками нижче 👇"
+            "Натисніть на назву моделі для перегляду товару, або оберіть 🎯 <b>Снайпер</b> / чарт нижче 👇"
         )
         lines.append("")
 
@@ -927,11 +1045,17 @@ class TelegramRelayDaemon:
             )
         )
 
-        sab_items = [item for item in enriched if item[3] in {"S", "A", "B"}]
-        cd_items = [item for item in enriched if item[3] in {"C", "D"}]
-
-        visible_items = sab_items[:6]
-        overflow_items = sab_items[6:] + cd_items
+        def _model_title_html(idx_num: int, g_obj: dict[str, Any], max_len: int = 44) -> str:
+            clean_name = cls._clean_model_name(str(g_obj.get("display_name") or "Модель"), max_len=max_len)
+            best_url = ""
+            for off in g_obj.get("offers") or []:
+                u = str(off.get("url") or "").strip()
+                if u.startswith("http"):
+                    best_url = u
+                    break
+            if best_url:
+                return f'<b><u>{idx_num}. <a href="{_esc(best_url)}">{_esc(clean_name.upper())}</a></u></b>'
+            return f"<b><u>{idx_num}. {_esc(clean_name.upper())}</u></b>"
 
         tier_headers = {
             "S": "🏆 <b>S-КЛАС</b>",
@@ -939,16 +1063,73 @@ class TelegramRelayDaemon:
             "B": "🥈 <b>B-КЛАС</b>",
         }
 
+        sa_items = [item for item in enriched if item[3] in {"S", "A"}]
+        b_items = [item for item in enriched if item[3] == "B"]
+        cd_items = [item for item in enriched if item[3] in {"C", "D"}]
+
+        visible_sa = sa_items[:6]
+        overflow_items = sa_items[6:] + cd_items
+
         disp_idx = 0
-        for tier_code in ("S", "A", "B"):
-            tier_bucket = [it for it in visible_items if it[3] == tier_code]
+        # Tier S and Tier A: expanded by default (collapsed only when collapse_all_tiers=True)
+        for tier_code in ("S", "A"):
+            tier_bucket = [it for it in visible_sa if it[3] == tier_code]
             if not tier_bucket:
                 continue
-            lines.append(tier_headers[tier_code])
-            for _orig_idx, g, exp, _t in tier_bucket:
+            if collapse_all_tiers:
+                t_lines = [f"{tier_headers[tier_code]} ({len(tier_bucket)})"]
+                for _orig_idx, g, exp, _t in tier_bucket:
+                    disp_idx += 1
+                    min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
+                    exp_badge = str(exp.get("expert_badge") or "")
+                    exp_score = exp.get("expert_score")
+                    score_part = (
+                        f" · {_esc(exp_badge)} <code>{round(float(exp_score))}/100</code>"
+                        if exp_badge and exp_score is not None
+                        else ""
+                    )
+                    t_lines.append(
+                        f"{_model_title_html(disp_idx, g, max_len=36)} · "
+                        f"<code>{min_s}</code> ({len(g['offers'])} шт.){score_part}"
+                    )
+                    if exp.get("expert_summary_uk"):
+                        t_lines.append(f"<i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
+                lines.append("<blockquote expandable>" + "\n".join(t_lines) + "</blockquote>")
+                lines.append("")
+            else:
+                lines.append(tier_headers[tier_code])
+                for _orig_idx, g, exp, _t in tier_bucket:
+                    disp_idx += 1
+                    min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
+                    med_s = f" · медіана <code>{_fmt_uah(g['median_uah'])}</code>" if g["median_uah"] > 0 else ""
+                    exp_badge = str(exp.get("expert_badge") or "")
+                    exp_score = exp.get("expert_score")
+                    score_part = (
+                        f" · {_esc(exp_badge)} <code>{round(float(exp_score))}/100</code>"
+                        if exp_badge and exp_score is not None
+                        else ""
+                    )
+                    g_chs = cls._channel_counts(g.get("offers") or [])
+                    ch_hint = (
+                        " · " + ", ".join(f"{CHANNEL_LABELS.get(c, c.upper())}({n})" for c, n in g_chs[:2])
+                        if g_chs
+                        else ""
+                    )
+                    card_lines = [
+                        _model_title_html(disp_idx, g),
+                        f"💰 від <code>{min_s}</code>{med_s} · {len(g['offers'])} шт.{_esc(ch_hint)}{score_part}",
+                    ]
+                    if exp.get("expert_summary_uk"):
+                        card_lines.append(f"<i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
+                    lines.append("<blockquote>" + "\n".join(card_lines) + "</blockquote>")
+                lines.append("")
+
+        # Tier B: collapsed by default (<blockquote expandable>)
+        if b_items:
+            b_lines = [f"{tier_headers['B']} ({len(b_items)} мод.)"]
+            for _orig_idx, g, exp, _t in b_items[:6]:
                 disp_idx += 1
                 min_s = _fmt_uah(g["min_uah"]) if g["min_uah"] > 0 else "—"
-                med_s = f" · медіана <code>{_fmt_uah(g['median_uah'])}</code>" if g["median_uah"] > 0 else ""
                 exp_badge = str(exp.get("expert_badge") or "")
                 exp_score = exp.get("expert_score")
                 score_part = (
@@ -956,16 +1137,18 @@ class TelegramRelayDaemon:
                     if exp_badge and exp_score is not None
                     else ""
                 )
-                clean_name = cls._clean_model_name(str(g.get("display_name") or "Модель"))
-                card_lines = [
-                    f"<b><u>{disp_idx}. {_esc(clean_name.upper())}</u></b>",
-                    f"💰 від <code>{min_s}</code>{med_s} · {len(g['offers'])} шт.{score_part}",
-                ]
+                b_lines.append(
+                    f"{_model_title_html(disp_idx, g, max_len=36)} · "
+                    f"<code>{min_s}</code> ({len(g['offers'])} шт.){score_part}"
+                )
                 if exp.get("expert_summary_uk"):
-                    card_lines.append(f"<i>💡 {_esc(str(exp['expert_summary_uk'])[:105])}</i>")
-                lines.append("<blockquote>" + "\n".join(card_lines) + "</blockquote>")
+                    b_lines.append(f"<i>💡 {_esc(str(exp['expert_summary_uk'])[:95])}</i>")
+            if len(b_items) > 6:
+                b_lines.append(f"<i>… та ще {len(b_items) - 6} моделей B-класу</i>")
+            lines.append("<blockquote expandable>" + "\n".join(b_lines) + "</blockquote>")
             lines.append("")
 
+        # Tier C/D & overflow: collapsed by default (<blockquote expandable>)
         if overflow_items:
             ov_lines = [f"📦 <b>C/D-клас та інші моделі ({len(overflow_items)})</b>"]
             for _orig_idx, g, exp, _t in overflow_items[:8]:
@@ -978,9 +1161,8 @@ class TelegramRelayDaemon:
                     if exp_badge and exp_score is not None
                     else ""
                 )
-                clean_name = cls._clean_model_name(str(g.get("display_name") or "Модель"), max_len=36)
                 ov_lines.append(
-                    f"<b><u>{disp_idx}. {_esc(clean_name.upper())}</u></b> · "
+                    f"{_model_title_html(disp_idx, g, max_len=36)} · "
                     f"<code>{min_s}</code> ({len(g['offers'])} шт.){score_part}"
                 )
                 if disp_idx == 1 and exp.get("expert_summary_uk"):
@@ -1161,7 +1343,12 @@ class TelegramRelayDaemon:
         return rows
 
     @classmethod
-    def _build_task_card_buttons(cls, bundle: dict[str, Any]) -> dict[str, Any]:
+    def _build_task_card_buttons(
+        cls,
+        bundle: dict[str, Any],
+        *,
+        collapse_all_tiers: bool = False,
+    ) -> dict[str, Any]:
         task_dict = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task_dict.get("task_id") or "")
         ranked = bundle.get("ranked_offers") or []
@@ -1184,6 +1371,20 @@ class TelegramRelayDaemon:
                         {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
                     ]
                 )
+        if len(groups) > 1:
+            collapse_btn = (
+                {"text": "🔼 Розгорнути S і A", "callback_data": f"tiers_view:{tid[:44]}:def"}
+                if collapse_all_tiers
+                else {"text": "🔽 Згорнути всі тири", "callback_data": f"tiers_view:{tid[:44]}:col"}
+            )
+            rows.append(
+                [
+                    collapse_btn,
+                    {"text": "➕ Розширити тири", "callback_data": f"expand_tiers:{tid[:44]}"},
+                ]
+            )
+        elif ranked:
+            rows.append([{"text": "➕ Розширити тири (ще моделі)", "callback_data": f"expand_tiers:{tid[:44]}"}])
         if len(groups) >= 1:
             rows.append([{"text": "🎯 Обрати моделі й канали (Снайпер)", "callback_data": f"sniper_open:{tid[:45]}"}])
         if ranked:
@@ -1424,11 +1625,22 @@ class TelegramRelayDaemon:
         rows.append([{"text": "🛍 Мої товари", "callback_data": "tasks"}])
         await self.send_message(chat_id, "\n".join(lines), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
 
-    async def send_task_card(self, chat_id: int, bundle: dict[str, Any], max_offers: int = 10) -> None:
+    async def send_task_card(
+        self,
+        chat_id: int,
+        bundle: dict[str, Any],
+        max_offers: int = 10,
+        *,
+        collapse_all_tiers: bool = False,
+    ) -> None:
         """Send ONE clean overview message (no multi-message spam); user drills down on demand via buttons."""
         groups = self._group_offers_by_model(bundle)
-        body_html = self.format_task_results_html(bundle, max_offers=max_offers)
-        inline_kb = self._build_task_card_buttons(bundle)
+        body_html = self.format_task_results_html(
+            bundle,
+            max_offers=max_offers,
+            collapse_all_tiers=collapse_all_tiers,
+        )
+        inline_kb = self._build_task_card_buttons(bundle, collapse_all_tiers=collapse_all_tiers)
 
         if len(groups) <= 1:
             photo_url, model_label = self._pick_bundle_hero_photo(bundle)
@@ -1715,6 +1927,7 @@ class TelegramRelayDaemon:
         silent_no_change: bool = False,
         fast_scout: bool = False,
         only_channel: Optional[str] = None,
+        wide_scout: Optional[bool] = None,
     ) -> list[dict[str, Any]]:
         import time as _time
 
@@ -1722,8 +1935,12 @@ class TelegramRelayDaemon:
         started_ts = _time.monotonic()
         status_msg_id: Optional[int] = None
         ch_clean = (only_channel or "").strip().lower()
+        use_wide_scout = (fast_scout and not ch_clean) if wide_scout is None else bool(wide_scout)
         ch_tag = f" ({CHANNEL_LABELS.get(ch_clean, ch_clean.upper())})" if ch_clean else ""
-        mode_tag = ("⚡ Швидка розвідка" if fast_scout else "🔬 Глибока перевірка (AI)") + ch_tag
+        if fast_scout and not use_wide_scout and not ch_clean:
+            mode_tag = "➕ Розширення тирів (бренди)"
+        else:
+            mode_tag = ("⚡ Швидка розвідка" if fast_scout else "🔬 Глибока перевірка (AI)") + ch_tag
         label_short = _esc(self._find_task_label(filter_task_id)[:55]) if filter_task_id else "усіх товарів"
 
         async def _update_status(line: str) -> None:
@@ -1793,7 +2010,7 @@ class TelegramRelayDaemon:
                 "--pages",
                 str(pages_n),
             ]
-            if fast_scout and only_channel is None:
+            if use_wide_scout:
                 cmd.append("--wide-scout")
             if self.use_chrome:
                 cmd.append("--chrome")
@@ -1881,6 +2098,45 @@ class TelegramRelayDaemon:
                 if not silent_no_change:
                     for b in bundles[:6]:
                         await self.send_task_card(chat_id, b, max_offers=10)
+                        b_ranked = b.get("ranked_offers") or []
+                        if not b_ranked:
+                            continue
+                        if ch_clean:
+                            # Single-channel manual scan -> immediately roll out Top-10 of that channel
+                            await self.send_all_models_chart(
+                                chat_id,
+                                b,
+                                channel=ch_clean,
+                                sort_mode="ralc",
+                                max_offers=10,
+                            )
+                        elif not fast_scout:
+                            # Detailed / Sniper search -> automatically roll out Top-10 overall + Top-10 per scanned channel
+                            await self.send_all_models_chart(
+                                chat_id,
+                                b,
+                                channel="all",
+                                sort_mode="ralc",
+                                max_offers=10,
+                            )
+                            present_order = [c for c, _ in self._channel_counts(b_ranked)]
+                            scanned_chs = [
+                                str(c).strip().lower()
+                                for c in ((selected_task or {}).get("channels") or (b.get("task") or {}).get("channels") or [])
+                                if str(c).strip()
+                            ]
+                            ordered_chs = [c for c in scanned_chs if c in present_order] + [
+                                c for c in present_order if c not in scanned_chs
+                            ]
+                            if len(ordered_chs) >= 2:
+                                for scanned_ch in ordered_chs:
+                                    await self.send_all_models_chart(
+                                        chat_id,
+                                        b,
+                                        channel=scanned_ch,
+                                        sort_mode="ralc",
+                                        max_offers=10,
+                                    )
             else:
                 self._last_run_summary = f"✅ Пошук цін завершено о {now_str}"
                 if not silent_no_change:
@@ -2248,6 +2504,48 @@ class TelegramRelayDaemon:
                     )
                     return
             await self.send_message(chat_id, "😕 Дані не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("tiers_view:"):
+            parts = data.split(":", 2)
+            if len(parts) == 3:
+                _, tid, mode = parts
+                collapse_all = mode == "col"
+                await self.answer_callback(
+                    callback_id,
+                    "🔽 Згортаю всі тири…" if collapse_all else "🔼 Розгортаю S і A…",
+                )
+                bundle = self._get_bundle_from_db(tid)
+                if bundle is not None:
+                    body_html = self.format_task_results_html(
+                        bundle, max_offers=10, collapse_all_tiers=collapse_all
+                    )
+                    kb = self._build_task_card_buttons(bundle, collapse_all_tiers=collapse_all)
+                    if message_id:
+                        await self.edit_message_text(
+                            chat_id, message_id, body_html, parse_mode="HTML", reply_markup=kb
+                        )
+                    else:
+                        await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=kb)
+                    return
+            await self.answer_callback(callback_id, "Дані не знайдено")
+            return
+
+        if data.startswith("expand_tiers:"):
+            tid = data.split(":", 1)[1]
+            if self._harvest_task is not None and not self._harvest_task.done():
+                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
+                return
+            label = self._find_task_label(tid)
+            await self.answer_callback(callback_id, f"➕ Розширюю тири по брендах: {label[:32]}…")
+            self._harvest_task = asyncio.create_task(
+                self._run_harvest_background(
+                    chat_id,
+                    filter_task_id=tid,
+                    fast_scout=True,
+                    wide_scout=False,
+                )
+            )
             return
 
         if data.startswith("show:"):
