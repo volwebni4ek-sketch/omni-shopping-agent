@@ -802,12 +802,35 @@ class TelegramRelayDaemon:
     def _group_offers_by_model(cls, bundle: dict[str, Any]) -> list[dict[str, Any]]:
         """Group offers into separate per-model buckets sorted by landed price WITH shipping."""
         ranked = bundle.get("ranked_offers") or []
+        task = bundle.get("task") or {}
+        cat = str(task.get("category") or "").strip().lower()
+        raw_q = str(task.get("raw_query") or "")
         cps = bundle.get("canonical_products") or []
         cp_by_id = {str(cp.get("canonical_id") or ""): cp for cp in cps if cp.get("canonical_id")}
 
         buckets: dict[str, list[dict[str, Any]]] = {}
+        brand_label_by_key: dict[str, str] = {}
         for off in ranked:
             cid = str(off.get("canonical_id") or "").strip() or "_other"
+            if cat == "screen_protector":
+                sp = off.get("specs") or {}
+                b_name = str(sp.get("expert_brand") or "").strip()
+                if not b_name:
+                    try:
+                        from omni_agent.core.expert_ranker import evaluate_offer_expertise
+
+                        exp = evaluate_offer_expertise(
+                            str(off.get("title") or ""),
+                            category=cat,
+                            raw_query=raw_q,
+                            base_quality_score=float(off.get("quality_score") or 0.0),
+                        )
+                        b_name = str(exp.get("expert_brand") or "").strip()
+                    except Exception:
+                        b_name = ""
+                if b_name and b_name.lower() not in {"ноунейм", "невідома модель", "unknown"}:
+                    cid = f"brand_{re.sub(r'[^a-z0-9]+', '_', b_name.lower()).strip('_')}"
+                    brand_label_by_key[cid] = b_name
             buckets.setdefault(cid, []).append(off)
 
         groups: list[dict[str, Any]] = []
@@ -821,7 +844,7 @@ class TelegramRelayDaemon:
                 ),
             )
             cp = cp_by_id.get(cid) or {}
-            name = str(cp.get("display_name") or "").strip()
+            name = brand_label_by_key.get(cid) or str(cp.get("display_name") or "").strip()
             if not name:
                 name = str(sorted_offs[0].get("title") or "Модель")[:42] if cid != "_other" else "Інші пропозиції"
             photo = str(cp.get("primary_image_url") or "").strip()

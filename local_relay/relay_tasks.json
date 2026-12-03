@@ -159,14 +159,16 @@
           "захисне скло ESR iPhone 16 Pro",
           "захисне скло Ringke iPhone 16 Pro",
           "захисне скло Nillkin iPhone 16 Pro",
-          "захисне скло Benks iPhone 16 Pro"
+          "захисне скло Benks iPhone 16 Pro",
+          "захисне скло Blueo iPhone 16 Pro"
         ],
         "prom": [
           "захисне скло Spigen EZ Fit iPhone 16 Pro",
           "захисне скло ESR Armorite iPhone 16 Pro",
           "захисне скло Ringke iPhone 16 Pro",
           "захисне скло Nillkin iPhone 16 Pro",
-          "захисне скло Benks iPhone 16 Pro"
+          "захисне скло Benks iPhone 16 Pro",
+          "захисне скло TORRAS iPhone 16 Pro"
         ],
         "aliexpress": [
           "SmartDevil iPhone 16 Pro tempered glass",
@@ -174,18 +176,22 @@
           "Benks iPhone 16 Pro tempered glass",
           "Nillkin iPhone 16 Pro tempered glass",
           "ESR Armorite iPhone 16 Pro glass",
-          "Blueo iPhone 16 Pro AR tempered glass"
+          "Blueo iPhone 16 Pro AR tempered glass",
+          "TORRAS iPhone 16 Pro tempered glass"
         ],
         "amazon_de": [
           "Spigen Glas.tR EZ Fit iPhone 16 Pro",
           "ESR Armorite iPhone 16 Pro",
           "TORRAS iPhone 16 Pro Panzerglas",
+          "FLOLAB iPhone 16 Pro Panzerglas",
           "Ringke Easy Slide iPhone 16 Pro"
         ]
       },
       "exclude_keywords": [
         "Pro Max",
         "16 Pro Max",
+        "17 Pro Max",
+        "17 Air",
         "Max",
         "Plus",
         "16 Plus",
@@ -196,7 +202,7 @@
         "iPhone 15",
         "iPhone 14",
         "iPhone 13",
-        "iPhone 17",
+        "OnePlus",
         "Optik",
         "на камеру",
         "для камери",
