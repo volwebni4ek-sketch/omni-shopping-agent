@@ -689,31 +689,37 @@ class DeviceConflictJuror:
         reasons: list[str] = []
 
         dev_alias_matched = False
-        is_ali_multi_sku = False
+        is_multi_sku = False
         dev_entry = _load_device_entry(task_ctx.get("target_device_id"), self.devices_path)
         if dev_entry is not None:
             aliases = [str(x).strip() for x in (dev_entry.get("compatible_aliases") or []) if str(x).strip()]
             must_exclude = [str(x).strip() for x in (dev_entry.get("must_exclude") or []) if str(x).strip()]
 
-            if str(offer.channel or "").lower() == "aliexpress" and aliases:
+            if aliases:
                 from omni_agent.storage.relay_ingest import _has_standalone_device_alias
 
                 if _has_standalone_device_alias(offer.title, aliases):
-                    is_ali_multi_sku = True
+                    is_multi_sku = True
 
             excluded_hits = _matches_exclude_keywords(offer.title, must_exclude)
-            if excluded_hits and not is_ali_multi_sku:
+            if excluded_hits and not is_multi_sku:
                 p_junk = max(p_junk, 0.99)
                 confidence = max(confidence, 0.99)
                 flags.extend([f"DEVICE_MUST_EXCLUDE:{h}" for h in excluded_hits])
                 reasons.append(f"заборонена модель/варіант пристрою: {', '.join(excluded_hits)}")
-            elif excluded_hits and is_ali_multi_sku:
-                flags.append("ALIEXPRESS_MULTI_SKU_SELECT_MODEL")
+            elif excluded_hits and is_multi_sku:
+                # Soft advisory vote only: listing explicitly includes target model alongside other variants
+                p_junk = max(p_junk, 0.22)
+                confidence = min(confidence, 0.55)
+                flags.append("MULTI_SKU_SOFT_WARNING")
+                if str(offer.channel or "").lower() == "aliexpress":
+                    flags.append("ALIEXPRESS_MULTI_SKU_SELECT_MODEL")
+                reasons.append(f"мульти-SKU (перевірити варіант, є сусідні моделі: {', '.join(excluded_hits[:3])})")
 
             if aliases:
                 if _matches_device_aliases(offer.title, aliases):
                     dev_alias_matched = True
-                    confidence = max(confidence, 0.95)
+                    confidence = max(confidence, 0.95) if not excluded_hits else confidence
                 else:
                     p_junk = max(p_junk, 0.985)
                     confidence = max(confidence, 0.96)
@@ -721,16 +727,42 @@ class DeviceConflictJuror:
                     reasons.append(f"відсутній сумісний аліас пристрою ({task_ctx['target_device_id']})")
 
         task_excludes = list(task_ctx.get("exclude_keywords") or [])
-        if is_ali_multi_sku:
-            from omni_agent.storage.relay_ingest import _is_product_hard_exclude
+        from omni_agent.storage.relay_ingest import _is_product_hard_exclude
 
-            task_excludes = [kw for kw in task_excludes if _is_product_hard_exclude(kw)]
-        task_ex_hits = _matches_exclude_keywords(offer.title, task_excludes)
-        if task_ex_hits:
+        hard_task_excludes = [kw for kw in task_excludes if _is_product_hard_exclude(kw)]
+        soft_task_excludes = [kw for kw in task_excludes if not _is_product_hard_exclude(kw)]
+
+        hard_ex_hits = _matches_exclude_keywords(offer.title, hard_task_excludes)
+        if hard_ex_hits:
             p_junk = max(p_junk, 0.99)
             confidence = max(confidence, 0.98)
-            flags.extend([f"EXCLUDE_KEYWORD:{h}" for h in task_ex_hits])
-            reasons.append(f"стоп-слово задачі: {', '.join(task_ex_hits)}")
+            flags.extend([f"EXCLUDE_KEYWORD:{h}" for h in hard_ex_hits])
+            reasons.append(f"стоп-слово типу товару: {', '.join(hard_ex_hits)}")
+
+        soft_ex_hits = _matches_exclude_keywords(offer.title, soft_task_excludes)
+        if soft_ex_hits:
+            t_low_s = (offer.title or "").strip().lower()
+            starts_with_soft = any(t_low_s.startswith(str(kw).strip().lower()) for kw in soft_task_excludes if str(kw).strip())
+            has_mpn_match = bool(
+                not dev_entry
+                and task_ctx.get("canonical_mpns")
+                and not starts_with_soft
+                and any(
+                    str(m).strip().lower() in t_low_s
+                    for m in (task_ctx.get("canonical_mpns") or [])
+                    if len(str(m).strip()) >= 3
+                )
+            )
+            if is_multi_sku or has_mpn_match:
+                p_junk = max(p_junk, 0.22)
+                confidence = min(confidence, 0.55)
+                flags.extend([f"SOFT_VARIANT_OVERLAP:{h}" for h in soft_ex_hits[:3]])
+                reasons.append(f"м'який сигнал варіантів ({', '.join(soft_ex_hits[:3])}) — передано журі/AI")
+            else:
+                p_junk = max(p_junk, 0.99)
+                confidence = max(confidence, 0.98)
+                flags.extend([f"EXCLUDE_KEYWORD:{h}" for h in soft_ex_hits])
+                reasons.append(f"стоп-слово задачі: {', '.join(soft_ex_hits)}")
 
         # Hard technical conflicts from vectorizer.py
         task_ref = self._build_task_ref_offer(task_ctx)

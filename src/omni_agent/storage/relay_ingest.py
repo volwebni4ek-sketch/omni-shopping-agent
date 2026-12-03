@@ -567,8 +567,30 @@ async def ingest_relay_bundle(
                 tracker.record_drop(ch_key, "hard_exclude", o.title)
                 continue
             if variant_excludes and _matches_exclude_keywords(o.title, variant_excludes):
-                if ch_key == "aliexpress" and device_aliases and _has_standalone_device_alias(o.title, device_aliases):
+                has_standalone_target = bool(
+                    device_aliases and _has_standalone_device_alias(o.title, device_aliases)
+                )
+                title_low_stripped = (o.title or "").strip().lower()
+                starts_with_variant_ex = any(
+                    title_low_stripped.startswith(str(kw).strip().lower())
+                    for kw in variant_excludes
+                    if str(kw).strip()
+                )
+                has_canonical_mpn = bool(
+                    not device_aliases
+                    and task.canonical_mpns
+                    and not starts_with_variant_ex
+                    and any(
+                        str(mpn).strip().lower() in title_low_stripped
+                        for mpn in task.canonical_mpns
+                        if len(str(mpn).strip()) >= 3
+                    )
+                )
+                if has_standalone_target:
                     o.specs["multi_sku_select_model"] = True
+                    o.specs["soft_variant_warning"] = True
+                elif has_canonical_mpn:
+                    o.specs["soft_variant_warning"] = True
                 else:
                     tracker.record_drop(ch_key, "variant_exclude", o.title)
                     continue

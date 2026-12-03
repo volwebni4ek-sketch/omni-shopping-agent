@@ -201,3 +201,93 @@ def test_is_accessory_or_part_allows_cross_language_screen_protectors() -> None:
     # Still blocks cables/cases even when shopping for glass
     assert is_accessory_or_part("USB-C Cable 100W for iPhone 16 Pro", uk_query) is True
 
+
+def test_soft_variant_stop_words_pass_multi_sku_and_bundles_across_all_channels() -> None:
+    from omni_agent.core.condition_grader import ConditionGrader
+    from omni_agent.core.jury_verifier import DeviceConflictJuror
+    from omni_agent.core.models import (
+        ChannelTrustTier,
+        LandedCostResult,
+        NormalizedOffer,
+        ShoppingTask,
+    )
+
+    def _offer(channel: str, title: str, url: str = "https://rozetka.com.ua/ua/p123/") -> NormalizedOffer:
+        return NormalizedOffer(
+            offer_id="o1",
+            task_id="T1",
+            channel=channel,
+            route_country="UA",
+            trust_tier=ChannelTrustTier.TIER_1_OFFICIAL,
+            title=title,
+            url=url,
+            price_raw=500.0,
+            currency="UAH",
+            condition=ConditionGrader.grade(title),
+            landed_cost=LandedCostResult(
+                route_country="UA",
+                item_price_raw=500.0,
+                currency="UAH",
+                base_landed_uah=500.0,
+                realistic_landed_uah=500.0,
+            ),
+        )
+
+    juror = DeviceConflictJuror()
+    glass_task = ShoppingTask(
+        task_id="TASK-GLASS-IPHONE16PRO",
+        raw_query="Захисне скло iPhone 16 Pro",
+        category="screen_protector",
+    )
+    meta = {
+        "target_device_id": "DEV-PHONE-IPHONE16PRO",
+        "exclude_keywords": ["Pro Max", "Max", "Privacy", "чохол"],
+    }
+
+    # 1. Rozetka/OLX multi-SKU listing containing BOTH iPhone 16 Pro AND Pro Max -> soft advisory vote, NOT 0.99 veto!
+    v_multi = juror.evaluate(
+        _offer("rozetka", "Захисне скло Spigen Glas.tR EZ Fit для iPhone 16 Pro / 16 Pro Max"),
+        glass_task,
+        task_meta=meta,
+    )
+    assert v_multi.p_junk <= 0.30
+    assert "MULTI_SKU_SOFT_WARNING" in v_multi.flags
+
+    # 2. Max-only listing (no standalone iPhone 16 Pro) -> still hard-rejected!
+    v_max_only = juror.evaluate(
+        _offer("rozetka", "Захисне скло Spigen Glas.tR EZ Fit для iPhone 16 Pro Max"),
+        glass_task,
+        task_meta=meta,
+    )
+    assert v_max_only.p_junk >= 0.95
+
+    # 3. Hard product exclude (Privacy / чохол) -> still hard-rejected even if iPhone 16 Pro is present!
+    v_privacy = juror.evaluate(
+        _offer("aliexpress", "Spigen Privacy Glass for iPhone 16 Pro / 16 Pro Max"),
+        glass_task,
+        task_meta=meta,
+    )
+    assert v_privacy.p_junk >= 0.95
+
+    # 4. Mouse bundle with 4K receiver -> soft advisory vote; standalone receiver -> still hard-rejected!
+    mouse_task = ShoppingTask(
+        task_id="TASK-MOUSE-GAMING",
+        raw_query="Ігрова мишка VXE R1 Pro",
+        canonical_mpns=["VXE R1 Pro"],
+        category="general",
+    )
+    mouse_meta = {"exclude_keywords": ["ресивер", "чохол"]}
+    v_bundle = juror.evaluate(
+        _offer("prom", "Ігрова миша VGN VXE R1 Pro PAW3395 бездротова чорна + 4К ресивер"),
+        mouse_task,
+        task_meta=mouse_meta,
+    )
+    assert v_bundle.p_junk <= 0.30
+    v_dongle = juror.evaluate(
+        _offer("prom", "Ресивер (донгл) VGN 4К для мишок VXE R1 Pro"),
+        mouse_task,
+        task_meta=mouse_meta,
+    )
+    assert v_dongle.p_junk >= 0.95
+
+
