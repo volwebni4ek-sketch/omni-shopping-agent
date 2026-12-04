@@ -452,6 +452,12 @@ def test_archived_tasks_never_reappear_in_load_tasks_manifest(tmp_path: Path) ->
     ids = [t["task_id"] for t in loaded["tasks"]]
     assert ids == ["TASK-MOUSE-GAMING"]
 
+    # Unarchive restores the task back into active relay_tasks.json
+    assert daemon._unarchive_task("TASK-GLASS-IPHONE16PRO") is True
+    loaded_after = daemon._load_tasks_manifest()
+    assert "TASK-GLASS-IPHONE16PRO" in [t["task_id"] for t in loaded_after["tasks"]]
+
+
 
 
 

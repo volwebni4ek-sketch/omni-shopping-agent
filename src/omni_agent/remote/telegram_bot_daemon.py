@@ -3077,26 +3077,24 @@ class TelegramRelayDaemon:
                 ranked = (bundle or {}).get("ranked_offers") or []
                 ch_clean = (ch or "all").strip().lower()
                 filtered = ranked if ch_clean == "all" else [o for o in ranked if str(o.get("channel") or "").lower() == ch_clean]
-                sorted_offs = sorted(
-                    filtered,
-                    key=lambda o: float((o.get("landed_cost") or {}).get("realistic_landed_uah") or 1e9),
-                )
+                sorted_offs = self._sort_offers_by_mode(filtered, sort_mode="ralc")
                 btn_rows: list[list[dict[str, str]]] = []
-                buf: list[dict[str, str]] = []
-                for r_idx, off in enumerate(sorted_offs[:10], start=1):
+                preview_lines = ["🛒 <b>Оберіть конкретний лот, який ви купили:</b>\n"]
+                for r_idx, off in enumerate(sorted_offs[:8], start=1):
                     oid = str(off.get("offer_id") or "")
-                    if oid and len(oid) <= 48:
-                        buf.append({"text": f"#{r_idx}", "callback_data": f"dec:APPROVE:{oid}"})
-                        if len(buf) == 5:
-                            btn_rows.append(buf)
-                            buf = []
-                if buf:
-                    btn_rows.append(buf)
-                btn_rows.append([{"text": "✍️ Вписати покупку вручну", "callback_data": f"manualbuy:{tid[:46]}"}])
+                    if not oid or len(oid) > 48:
+                        continue
+                    title_short = self._compact_task_label(str(off.get("title") or oid), max_len=28)
+                    p_uah = round(float((off.get("landed_cost") or {}).get("realistic_landed_uah") or 0))
+                    ch_short = CHANNEL_LABELS.get(str(off.get("channel") or "").lower(), str(off.get("channel") or "")).split()[0]
+                    btn_label = f"{r_idx}. {title_short} · {_fmt_uah(p_uah)} ({ch_short})"
+                    btn_rows.append([{"text": btn_label[:60], "callback_data": f"dec:APPROVE:{oid}"}])
+                    preview_lines.append(f"{r_idx}. <b>{_esc(title_short)}</b> — <code>{_fmt_uah(p_uah)}</code> ({_esc(ch_short)})")
+                btn_rows.append([{"text": "✍️ Інший товар / своє посилання (вручну)", "callback_data": f"manualbuy:{tid[:46]}"}])
                 btn_rows.append([{"text": "⬅️ Назад", "callback_data": f"show:{tid[:52]}"}])
                 await self.send_message(
                     chat_id,
-                    "🛒 <b>Який лот ви купили?</b>\nОберіть номер із чарту або впишіть покупку вручну (якщо брали напряму в додатку AliExpress / магазині) 👇",
+                    "\n".join(preview_lines) + "\n\n<i>Натисніть потрібний лот нижче або впишіть покупку вручну 👇</i>",
                     parse_mode="HTML",
                     reply_markup={"inline_keyboard": btn_rows},
                 )
@@ -3115,7 +3113,7 @@ class TelegramRelayDaemon:
             await self.send_message(
                 chat_id,
                 f"✍️ <b>Записати покупку вручну</b>\n📦 {_esc(label[:90])}\n\n"
-                "Напишіть модель, магазин і ціну (наприклад: <i>«Vgate vLinker BM+, AliExpress, $22»</i>):",
+                "Напишіть модель, магазин і ціну (або просто скиньте посилання):",
                 parse_mode="HTML",
                 reply_markup={"inline_keyboard": [[{"text": "❌ Скасувати", "callback_data": "tasks"}]]},
             )
@@ -3134,27 +3132,44 @@ class TelegramRelayDaemon:
                         offs = groups[idx].get("offers") or []
                         ch_clean = (ch or "all").strip().lower()
                         filtered = offs if ch_clean == "all" else [o for o in offs if str(o.get("channel") or "").lower() == ch_clean]
+                        sorted_offs = self._sort_offers_by_mode(filtered, sort_mode="ralc")
                         btn_rows: list[list[dict[str, str]]] = []
-                        buf: list[dict[str, str]] = []
-                        for r_idx, off in enumerate(filtered[:10], start=1):
+                        preview_lines = ["🛒 <b>Оберіть конкретний лот, який ви купили:</b>\n"]
+                        for r_idx, off in enumerate(sorted_offs[:8], start=1):
                             oid = str(off.get("offer_id") or "")
-                            if oid and len(oid) <= 48:
-                                buf.append({"text": f"#{r_idx}", "callback_data": f"dec:APPROVE:{oid}"})
-                                if len(buf) == 5:
-                                    btn_rows.append(buf)
-                                    buf = []
-                        if buf:
-                            btn_rows.append(buf)
-                        btn_rows.append([{"text": "✍️ Вписати покупку вручну", "callback_data": f"manualbuy:{tid[:46]}"}])
+                            if not oid or len(oid) > 48:
+                                continue
+                            title_short = self._compact_task_label(str(off.get("title") or oid), max_len=28)
+                            p_uah = round(float((off.get("landed_cost") or {}).get("realistic_landed_uah") or 0))
+                            ch_short = CHANNEL_LABELS.get(str(off.get("channel") or "").lower(), str(off.get("channel") or "")).split()[0]
+                            btn_label = f"{r_idx}. {title_short} · {_fmt_uah(p_uah)} ({ch_short})"
+                            btn_rows.append([{"text": btn_label[:60], "callback_data": f"dec:APPROVE:{oid}"}])
+                            preview_lines.append(f"{r_idx}. <b>{_esc(title_short)}</b> — <code>{_fmt_uah(p_uah)}</code> ({_esc(ch_short)})")
+                        btn_rows.append([{"text": "✍️ Інший товар / своє посилання (вручну)", "callback_data": f"manualbuy:{tid[:46]}"}])
                         btn_rows.append([{"text": "⬅️ Назад до чарту", "callback_data": f"mchart:{tid[:36]}:{idx}:{ch_clean[:10]}"}])
                         await self.send_message(
                             chat_id,
-                            "🛒 <b>Який номер із чарту ви купили?</b>\nНатисніть номер або впишіть вручну — я збережу в статистику назавжди 👇",
+                            "\n".join(preview_lines) + "\n\n<i>Натисніть потрібний лот нижче або впишіть покупку вручну 👇</i>",
                             parse_mode="HTML",
                             reply_markup={"inline_keyboard": btn_rows},
                         )
                         return
             await self.send_message(chat_id, "😕 Чарт не знайдено.", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("unarchive:"):
+            tid = data.split(":", 1)[1].strip()
+            restored = self._unarchive_task(tid)
+            await self.answer_callback(callback_id, "↩️ Повернуто в «Мої товари»" if restored else "Не знайдено в архіві")
+            if restored:
+                await self.send_message(
+                    chat_id,
+                    f"↩️ <b>Покупку скасовано</b> — задачу <code>{_esc(tid)}</code> повернуто в «Мої товари».",
+                    parse_mode="HTML",
+                    reply_markup={"inline_keyboard": [[{"text": "🛍 Мої товари", "callback_data": "tasks"}]]},
+                )
+            else:
+                await self.send_message(chat_id, "😕 Задачу не знайдено в архіві.", reply_markup=MAIN_MENU_KEYBOARD)
             return
 
         if data.startswith("dec:"):
@@ -3192,13 +3207,18 @@ class TelegramRelayDaemon:
                         if archived
                         else "📦 Запис збережено в <code>purchase_log.json</code> (/archive)."
                     )
+                    kb_rows = [[{"text": "🛍 Мої товари", "callback_data": "tasks"}]]
+                    if archived and offer_task_id:
+                        kb_rows.append(
+                            [{"text": "↩️ Помилка — скасувати й повернути задачу", "callback_data": f"unarchive:{offer_task_id[:50]}"}]
+                        )
                     await self.send_message(
                         chat_id,
                         f"🎉 <b>Покупку зафіксовано в статистиці!</b>\n"
                         f"🛒 {title_s}\n\n"
                         f"{arch_note}",
                         parse_mode="HTML",
-                        reply_markup={"inline_keyboard": [[{"text": "🛍 Мої товари", "callback_data": "tasks"}]]},
+                        reply_markup={"inline_keyboard": kb_rows},
                     )
                 else:
                     await self.answer_callback(callback_id, "👀 Додано у відстеження")
@@ -3270,6 +3290,59 @@ class TelegramRelayDaemon:
                 conn.close()
         except Exception:
             pass
+        return True
+
+    def _unarchive_task(self, task_id: str) -> bool:
+        """Restore an archived task back into active `relay_tasks.json` and remove its accidental purchase record."""
+        tid = (task_id or "").strip()
+        if not tid:
+            return False
+        archive_path = self.tasks_path.parent / "archived_tasks.json"
+        if not archive_path.exists():
+            return False
+        try:
+            arch_payload = json.loads(archive_path.read_text(encoding="utf-8"))
+        except Exception:
+            return False
+        arch_list = list(arch_payload.get("archived_tasks") or [])
+        restored_entry: Optional[dict[str, Any]] = None
+        remaining_arch: list[dict[str, Any]] = []
+        for entry in arch_list:
+            if str(entry.get("task_id") or "") == tid and restored_entry is None:
+                restored_entry = dict(entry)
+            else:
+                remaining_arch.append(entry)
+        if restored_entry is None:
+            return False
+
+        arch_payload["archived_tasks"] = remaining_arch
+        archive_path.write_text(json.dumps(arch_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        # Clean archive metadata before restoring to relay_tasks.json
+        for k in ("archived_at", "archive_reason", "purchased_title", "purchased_url"):
+            restored_entry.pop(k, None)
+
+        manifest = self._load_tasks_manifest(include_archived=True)
+        tasks = list(manifest.get("tasks") or [])
+        if not any(str(t.get("task_id") or "") == tid for t in tasks):
+            tasks.insert(0, restored_entry)
+            manifest["tasks"] = tasks
+            self._save_tasks_manifest(manifest)
+
+        # Also remove latest matching purchase_log entry for this task_id if present
+        plog_path = self.tasks_path.parent / "purchase_log.json"
+        if plog_path.exists():
+            try:
+                plog = json.loads(plog_path.read_text(encoding="utf-8"))
+                purchases = list(plog.get("purchases") or [])
+                for i in range(len(purchases) - 1, -1, -1):
+                    if str(purchases[i].get("task_id") or "") == tid:
+                        purchases.pop(i)
+                        break
+                plog["purchases"] = purchases
+                plog_path.write_text(json.dumps(plog, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                pass
         return True
 
     def _format_archive_html(self) -> str:
