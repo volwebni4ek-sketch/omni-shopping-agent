@@ -228,3 +228,35 @@ def evaluate_offer_expertise(
         "expert_brand": "",
         "expert_summary_uk": tier_desc,
     }
+
+
+def get_tier_legend_uk(category: str = "", raw_query: str = "") -> str:
+    """Return a concise Ukrainian explanation of S/A/B/C/D tier criteria & typical price ranges for this product."""
+    domain = _detect_expert_domain(category, raw_query, "")
+    if domain == "gaming_mouse":
+        return (
+            "🏆 <b>S-клас (~2 200–3 800 ₴):</b> топ-збірка, 39–55 г, PAW3395/3950, Tri-Mode BT, hot-swap або магній "
+            "(Zaopin Z2 Mini, Mchose L7 Pro, Lamzu, Pulsar)\n"
+            "🥇 <b>A-клас (~1 800–2 800 ₴):</b> перевірені хіти з PAW3395 і BT, стабільний софт "
+            "(Keychron M2/M3 Mini, Zaopin Z1 Pro, VXE R1 Pro)\n"
+            "🥈 <b>B-клас (~1 200–2 000 ₴):</b> топ ціна/вага (PAW3395 + BT), але простіше покриття й софт "
+            "(Attack Shark X3, VXE R1, Ajazz)\n"
+            "🥉 <b>C/D-клас (&lt;1 200 ₴):</b> важкі (&gt;75 г), старий сенсор або без BT (Bloody, Redragon, ноунейм)"
+        )
+    if domain == "screen_protector":
+        return (
+            "🏆 <b>S-клас (~700–1 500 ₴):</b> еталонна олеофобка, авто-рамка, AR / ідеальний ультразвук "
+            "(Spigen EZ Fit, FLOLAB, TORRAS, Whitestone)\n"
+            "🥇 <b>A-клас (~400–850 ₴):</b> міцний преміум-мідл з рамкою або AR "
+            "(Ringke Easy Slide, Benks, ESR Armorite, IMBZBK, Hoda, Blueo, WSKEN)\n"
+            "🥈 <b>B-клас (~280–500 ₴):</b> народний хіт Ali/UA, чесне скло без вау-олеофобки "
+            "(Nillkin H+/CP+ Pro, SmartDevil, Ibywind)\n"
+            "🥉 <b>C/D-клас (&lt;300 ₴):</b> OEM-бюджет або ноунейм «100D», швидко затирається (Hoco, Baseus, 2E)"
+        )
+    return (
+        "🏆 <b>S-клас (88+):</b> флагманські характеристики та топові бренди\n"
+        "🥇 <b>A-клас (79–87):</b> оптимальна золота середина за якістю\n"
+        "🥈 <b>B-клас (68–78):</b> добротний середній клас за помірну ціну\n"
+        "🥉 <b>C/D-клас (&lt;68):</b> базовий бюджет або неперевірені OEM-моделі"
+    )
+

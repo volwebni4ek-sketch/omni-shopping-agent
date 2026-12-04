@@ -173,6 +173,14 @@
           "Keychron M2 Mini wireless mouse",
           "Keychron M3 Mini wireless mouse",
           "Attack Shark X3 mouse"
+        ],
+        "hotline": [
+          "Keychron M2 Mini",
+          "Keychron M3 Mini",
+          "Attack Shark X3",
+          "VXE R1 Pro",
+          "Zaopin Z1 Pro",
+          "Zaopin Z2 Mini"
         ]
       },
       "exclude_keywords": [
@@ -208,6 +216,7 @@
       "require_local_pickup": false,
       "channels": [
         "rozetka",
+        "hotline",
         "prom",
         "aliexpress",
         "amazon_de"
@@ -311,37 +320,6 @@
       "channels": [
         "aliexpress",
         "prom"
-      ]
-    },
-    {
-      "task_id": "TASK-CRIMP-006",
-      "raw_query": "Гідравлічна обжимка силових наконечників YQK-70 (4-70 мм²)",
-      "canonical_mpns": [
-        "YQK-70"
-      ],
-      "queries_i18n": {
-        "uk": "Гідравлічний прес YQK-70",
-        "en": "YQK-70 hydraulic crimping tool 4-70mm2"
-      },
-      "search_queries": [
-        "YQK-70",
-        "YQK-70 hydraulic crimping tool"
-      ],
-      "category": "general",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box"
-      ],
-      "max_budget_uah": 2500.0,
-      "target_price_uah": 1400.0,
-      "estimated_weight_kg": 2.6,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": [
-        "prom",
-        "rozetka",
-        "aliexpress"
       ]
     },
     {

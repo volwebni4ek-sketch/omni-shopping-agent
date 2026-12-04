@@ -328,6 +328,40 @@
       "archive_reason": "purchased",
       "purchased_title": "Захисне скло Nillkin (H + PRO) на Apple iPhone 16 Pro (6.3\") (+ аплікатор) Прозорий",
       "purchased_url": "https://rozetka.com.ua/ua/458461369/p458461369/"
+    },
+    {
+      "task_id": "TASK-CRIMP-006",
+      "raw_query": "Гідравлічна обжимка силових наконечників YQK-70 (4-70 мм²)",
+      "canonical_mpns": [
+        "YQK-70"
+      ],
+      "queries_i18n": {
+        "uk": "Гідравлічний прес YQK-70",
+        "en": "YQK-70 hydraulic crimping tool 4-70mm2"
+      },
+      "search_queries": [
+        "YQK-70",
+        "YQK-70 hydraulic crimping tool"
+      ],
+      "category": "general",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "max_budget_uah": 2500.0,
+      "target_price_uah": 1400.0,
+      "estimated_weight_kg": 2.6,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "prom",
+        "rozetka",
+        "aliexpress"
+      ],
+      "archived_at": "2026-12-04T16:28:25.942114+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "Гідравлічна обжимка YQK-70 (Prom.ua, 1500 ₴)"
     }
   ]
 }

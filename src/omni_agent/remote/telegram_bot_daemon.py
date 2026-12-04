@@ -1202,6 +1202,24 @@ class TelegramRelayDaemon:
             lines.append("<blockquote expandable>" + "\n".join(ov_lines) + "</blockquote>")
             lines.append("")
 
+        try:
+            from omni_agent.core.expert_ranker import get_tier_legend_uk
+
+            legend_html = get_tier_legend_uk(
+                category=str(task.get("category") or ""),
+                raw_query=query,
+            )
+            if legend_html:
+                lines.append(
+                    "<blockquote expandable>"
+                    "ℹ️ <b>Чим відрізняються тири (критерії й ціни):</b>\n"
+                    f"{legend_html}"
+                    "</blockquote>"
+                )
+                lines.append("")
+        except Exception:
+            pass
+
         ml_block = cls._format_manual_links_html(bundle, present_chs)
         if ml_block:
             lines.append(ml_block)
@@ -2794,8 +2812,8 @@ class TelegramRelayDaemon:
                             {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
                         ],
                         [
+                            {"text": "🛒 Купив (вручну)", "callback_data": f"manualbuy:{tid[:50]}"},
                             {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
-                            {"text": "⬅️ До списку товарів", "callback_data": "tasks"},
                         ],
                     ]
                 )

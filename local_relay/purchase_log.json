@@ -65,6 +65,19 @@
       "landed_uah": 465.0,
       "decision": "BOUGHT",
       "notes": "Замовлено для Анни (iPhone 16 Pro 6.3\") на Rozetka з рамкою-аплікатором."
+    },
+    {
+      "purchase_id": "PUR-20261204-CRIMP-YQK70",
+      "purchased_at": "2026-12-04T16:28:25.942114+00:00",
+      "task_id": "TASK-CRIMP-006",
+      "model": "Гідравлічна обжимка YQK-70 (4–70 мм²)",
+      "title": "Гідравлічна обжимка для силових наконечників YQK-70",
+      "channel": "prom",
+      "price_raw": 1500.0,
+      "currency": "UAH",
+      "landed_uah": 1500.0,
+      "decision": "BOUGHT",
+      "notes": "Куплено на Prom.ua за 1500 грн (зафіксовано з репорту REP-20261204161924)."
     }
   ]
 }
