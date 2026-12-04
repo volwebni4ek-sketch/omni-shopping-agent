@@ -195,6 +195,139 @@
       "archived_at": "2026-12-02T11:38:39.817552+00:00",
       "archive_reason": "purchased",
       "purchased_title": "Електронне навантаження з монітором та вимірюванням опору"
+    },
+    {
+      "task_id": "TASK-GLASS-IPHONE16PRO",
+      "target_device_id": "DEV-PHONE-IPHONE16PRO",
+      "raw_query": "Захисне скло iPhone 16 Pro (6.3\" НЕ Max, для Анни): SmartDevil / WSKEN / Benks / Nillkin / ESR Armorite / Blueo AR / Spigen EZ Fit / TORRAS / Ringke",
+      "canonical_mpns": [
+        "AGL07921",
+        "Glas.tR EZ Fit",
+        "TORRAS",
+        "Armorite",
+        "ESR",
+        "Easy Slide",
+        "Benks",
+        "Nillkin",
+        "SmartDevil",
+        "WSKEN",
+        "Flolab",
+        "Blueo",
+        "Baseus"
+      ],
+      "queries_i18n": {
+        "uk": "захисне скло iPhone 16 Pro",
+        "en": "iPhone 16 Pro tempered glass screen protector",
+        "de": "iPhone 16 Pro Panzerglas"
+      },
+      "search_queries": [
+        "Spigen Glas.tR EZ Fit iPhone 16 Pro",
+        "ESR Armorite iPhone 16 Pro",
+        "TORRAS iPhone 16 Pro screen protector",
+        "Ringke Easy Slide iPhone 16 Pro",
+        "Nillkin iPhone 16 Pro tempered glass",
+        "SmartDevil iPhone 16 Pro glass",
+        "WSKEN iPhone 16 Pro tempered glass",
+        "Benks iPhone 16 Pro glass"
+      ],
+      "channel_queries": {
+        "rozetka": [
+          "захисне скло Spigen iPhone 16 Pro",
+          "захисне скло ESR iPhone 16 Pro",
+          "захисне скло Ringke iPhone 16 Pro",
+          "захисне скло Nillkin iPhone 16 Pro",
+          "захисне скло Benks iPhone 16 Pro",
+          "захисне скло Blueo iPhone 16 Pro"
+        ],
+        "prom": [
+          "захисне скло Spigen EZ Fit iPhone 16 Pro",
+          "захисне скло ESR Armorite iPhone 16 Pro",
+          "захисне скло Ringke iPhone 16 Pro",
+          "захисне скло Nillkin iPhone 16 Pro",
+          "захисне скло Benks iPhone 16 Pro",
+          "захисне скло TORRAS iPhone 16 Pro"
+        ],
+        "aliexpress": [
+          "SmartDevil iPhone 16 Pro tempered glass",
+          "WSKEN iPhone 16 Pro tempered glass",
+          "Benks iPhone 16 Pro tempered glass",
+          "Nillkin iPhone 16 Pro tempered glass",
+          "ESR Armorite iPhone 16 Pro glass",
+          "Blueo iPhone 16 Pro AR tempered glass",
+          "TORRAS iPhone 16 Pro tempered glass"
+        ],
+        "amazon_de": [
+          "Spigen Glas.tR EZ Fit iPhone 16 Pro",
+          "ESR Armorite iPhone 16 Pro",
+          "TORRAS iPhone 16 Pro Panzerglas",
+          "FLOLAB iPhone 16 Pro Panzerglas",
+          "Ringke Easy Slide iPhone 16 Pro"
+        ]
+      },
+      "exclude_keywords": [
+        "Pro Max",
+        "16 Pro Max",
+        "17 Pro Max",
+        "17 Air",
+        "Max",
+        "Plus",
+        "16 Plus",
+        "16e",
+        "6.9",
+        "6.7",
+        "6.1",
+        "iPhone 15",
+        "iPhone 14",
+        "iPhone 13",
+        "OnePlus",
+        "Optik",
+        "на камеру",
+        "для камери",
+        "camera lens",
+        "camera protector",
+        "чохол",
+        "чехол",
+        "case",
+        "смартфон",
+        "телефон",
+        "128GB",
+        "256GB",
+        "512GB",
+        "1TB",
+        "Privacy",
+        "Sichtschutz",
+        "Антишпіон",
+        "Антишпион",
+        "гідрогел",
+        "гидрогел",
+        "hydrogel",
+        "плівка",
+        "пленка"
+      ],
+      "category": "screen_protector",
+      "allowed_conditions": [
+        "brand_new"
+      ],
+      "min_budget_uah": 250.0,
+      "min_budget_by_channel": {
+        "aliexpress": 130.0
+      },
+      "max_budget_uah": 2200.0,
+      "target_price_uah": 650.0,
+      "estimated_weight_kg": 0.15,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "rozetka",
+        "prom",
+        "aliexpress",
+        "amazon_de"
+      ],
+      "archived_at": "2026-12-04T12:03:23.949779+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "Захисне скло Nillkin (H + PRO) на Apple iPhone 16 Pro (6.3\") (+ аплікатор) Прозорий",
+      "purchased_url": "https://rozetka.com.ua/ua/458461369/p458461369/"
     }
   ]
 }

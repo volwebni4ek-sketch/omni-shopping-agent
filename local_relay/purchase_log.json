@@ -50,6 +50,21 @@
       "channel": "aliexpress",
       "decision": "BOUGHT",
       "notes": "Замовлено на AliExpress (підтверджено користувачем у чаті)."
+    },
+    {
+      "purchase_id": "PUR-20261204-NILLKIN-IP16PRO",
+      "purchased_at": "2026-12-04T12:03:23.949779+00:00",
+      "task_id": "TASK-GLASS-IPHONE16PRO",
+      "offer_id": "rozetka_458461369",
+      "model": "Nillkin Amazing H+ PRO (iPhone 16 Pro 6.3\", + аплікатор)",
+      "title": "Захисне скло Nillkin (H + PRO) на Apple iPhone 16 Pro (6.3\") (+ аплікатор) Прозорий",
+      "channel": "rozetka",
+      "url": "https://rozetka.com.ua/ua/458461369/p458461369/",
+      "price_raw": 465.0,
+      "currency": "UAH",
+      "landed_uah": 465.0,
+      "decision": "BOUGHT",
+      "notes": "Замовлено для Анни (iPhone 16 Pro 6.3\") на Rozetka з рамкою-аплікатором."
     }
   ]
 }

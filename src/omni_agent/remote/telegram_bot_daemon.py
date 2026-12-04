@@ -1724,6 +1724,37 @@ class TelegramRelayDaemon:
 
         await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
 
+    @staticmethod
+    def _compact_task_label(raw_query: str, max_len: int = 34) -> str:
+        """Turn a long procurement query into a crisp, immediately recognizable button title."""
+        q = (raw_query or "").strip()
+        if not q:
+            return "Товар"
+        # Strip everything after ':' (model brand lists) and parenthetical notes
+        head = q.split(":", 1)[0].strip()
+        head = re.sub(r"\([^)]*\)", "", head).strip()
+        # Shorten common verbose Ukrainian/English prefixes
+        replacements = (
+            (r"^Захисне\s+скло\s+Google\s+", "Скло "),
+            (r"^Захисне\s+скло\s+", "Скло "),
+            (r"^Ігрова\s+мишка.*$", "Ігрова мишка BT"),
+            (r"^Бокорізи\s*/\s*кусачки.*$", "Бокорізи Knipex/LAOA"),
+            (r"^Гідравлічна\s+обжимка.*$", "Обжимка YQK-70"),
+            (r"^Unified\s+Memory\s+Mini-PC.*$", "AI Mini-PC 64–128GB"),
+            (r"^Smart\s+Home\s*&\s*Server.*$", "SmartHome (SLZB-06)"),
+            (r"^Wi-Fi\s+Mesh\s+система.*$", "Wi-Fi Mesh 2-pack"),
+            (r"^Тонометр\s+OMRON\s+M7.*$", "Тонометр OMRON M7"),
+            (r"^Мультиметр.*$", "Мультиметр + кліщі"),
+        )
+        for pat, rep in replacements:
+            if re.match(pat, head, re.IGNORECASE):
+                head = re.sub(pat, rep, head, flags=re.IGNORECASE).strip()
+                break
+        head = re.sub(r"\s+", " ", head).strip(" -–—,./")
+        if len(head) > max_len:
+            head = head[: max_len - 1].rstrip() + "…"
+        return head or q[:max_len]
+
     async def send_tasks_menu(self, chat_id: int) -> None:
         manifest = self._load_tasks_manifest()
         tasks = manifest.get("tasks") or []
@@ -1739,28 +1770,36 @@ class TelegramRelayDaemon:
         inline_rows: list[list[dict[str, str]]] = []
         lines = [
             f"🛍 <b>Ваші товари ({len(tasks)})</b>",
-            "Натисніть на товар, щоб відкрити картку й експертний рейтинг, <b>⚡</b> — швидка розвідка (~40 с), <b>🔬</b> — глибокий AI-пошук:\n",
+            "Натисніть на назву товару, щоб відкрити тири й ціни, або одразу запустіть <b>⚡ Швидку</b> / <b>🎯 Снайпер</b>:\n",
         ]
         for idx, t in enumerate(tasks[:15], start=1):
             tid = str(t.get("task_id") or "")
             raw_q = str(t.get("raw_query") or tid)
-            short_label = raw_q[:24] + ("…" if len(raw_q) > 24 else "")
+            short_label = self._compact_task_label(raw_q, max_len=34)
             bundle = self._get_bundle_from_db(tid)
-            if bundle and (bundle.get("ranked_offers") or []):
+            has_offers = bool(bundle and (bundle.get("ranked_offers") or []))
+            if has_offers:
                 top = bundle["ranked_offers"][0]
                 min_p = round(float((top.get("landed_cost") or {}).get("realistic_landed_uah") or 0))
                 offers_cnt = len(bundle["ranked_offers"])
-                btn_text = f"✅ {short_label} · {_fmt_uah(min_p)}"
-                lines.append(f"{idx}. <b>{_esc(raw_q)}</b> — від <b>{_fmt_uah(min_p)}</b> ({offers_cnt} проп.)")
+                btn_text = f"✅ {short_label} · {_fmt_uah(min_p)} ({offers_cnt})"
+                lines.append(f"{idx}. <b>{_esc(short_label)}</b> — від <code>{_fmt_uah(min_p)}</code> ({offers_cnt} проп.)")
             else:
                 btn_text = f"🔎 {short_label}"
-                lines.append(f"{idx}. <b>{_esc(raw_q)}</b> — <i>ще не перевіряли</i>")
+                lines.append(f"{idx}. <b>{_esc(short_label)}</b> — <i>ще не перевіряли</i>")
 
+            # Full-width title button (100% width so name is never crushed)
+            inline_rows.append([{"text": btn_text[:60], "callback_data": f"show:{tid[:52]}"}])
+            # Compact 2-button action pair right under the item
+            second_btn = (
+                {"text": "🎯 Снайпер", "callback_data": f"sniper_open:{tid[:45]}"}
+                if has_offers
+                else {"text": "🔬 Глибока", "callback_data": f"harvest:{tid[:50]}"}
+            )
             inline_rows.append(
                 [
-                    {"text": btn_text[:46], "callback_data": f"show:{tid[:52]}"},
-                    {"text": "⚡", "callback_data": f"harvest_fast:{tid[:45]}"},
-                    {"text": "🔬", "callback_data": f"harvest:{tid[:50]}"},
+                    {"text": "⚡ Швидка", "callback_data": f"harvest_fast:{tid[:45]}"},
+                    second_btn,
                 ]
             )
 

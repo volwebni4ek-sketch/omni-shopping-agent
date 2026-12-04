@@ -366,7 +366,10 @@ class StatisticalFunnelEngine:
             price = offer.landed_cost.realistic_landed_uah
             disc = offer.discount_vs_median_pct
             local_med = offer_ref_median.get(id(offer), reference_median)
-            suspicious_low = local_med > 0 and price < 0.25 * local_med
+            low_ratio = 0.12 if local_med < 2000.0 else 0.25
+            suspicious_low = local_med > 0 and price < low_ratio * local_med
+            if (task.category or "").lower() == "screen_protector" and price >= 120.0:
+                suspicious_low = False
 
             if suspicious_low:
                 offer.deal_badge = DealTierBadge.QUARANTINE_LOW_TRUST
