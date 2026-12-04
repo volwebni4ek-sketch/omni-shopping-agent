@@ -214,14 +214,27 @@ def sanitize_harvester_log_tail(raw_stdout: str, max_lines: int = 25) -> list[st
     return [_redact_secrets(line) for line in tail]
 
 
+GAMING_MOUSE_POSITIVE_KEYWORDS: tuple[str, ...] = (
+    "миш",
+    "мыш",
+    "mouse",
+    "maus",
+    "mysz",
+)
+
+
 def matches_positive_category_guard(title: str, category: str) -> bool:
     """
     Require explicit positive category evidence for high-false-positive categories.
 
     For ``screen_protector``, rejects phone cases/covers that omit the word ``case``
     unless the title explicitly includes a known glass/protector keyword.
+    For ``gaming_mouse``, rejects off-category hardware (dongles, batteries, chargers).
     """
-    if (category or "").strip().lower() == "screen_protector":
-        lowered = (title or "").lower()
+    cat = (category or "").strip().lower()
+    lowered = (title or "").lower()
+    if cat == "screen_protector":
         return any(kw in lowered for kw in SCREEN_PROTECTOR_POSITIVE_KEYWORDS)
+    if cat in {"gaming_mouse", "mouse"}:
+        return any(kw in lowered for kw in GAMING_MOUSE_POSITIVE_KEYWORDS)
     return True

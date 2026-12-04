@@ -750,14 +750,19 @@ class TelegramRelayDaemon:
             except Exception:
                 return float(o.get("quality_score") or 0.0)
 
+        def _value_ralc(o: dict[str, Any]) -> float:
+            # Quality-weighted RALC: penalizes D/C-tier junk so A/S/B models beat D-tier at similar prices
+            q = max(30.0, min(99.0, _expert(o)))
+            return _ralc(o) / ((q / 80.0) ** 1.35)
+
         if mode == "expert":
             return sorted(offers, key=lambda o: (-_expert(o), _landed(o)))
         if mode == "price":
             return sorted(offers, key=lambda o: (_landed(o), _risk(o), -float(o.get("topsis_score") or 0.0)))
         if mode == "safe":
-            return sorted(offers, key=lambda o: (_risk(o), _ralc(o), _landed(o)))
-        # default: optimal Risk-Adjusted Landed Cost (RALC)
-        return sorted(offers, key=lambda o: (_ralc(o), _landed(o), -float(o.get("topsis_score") or 0.0)))
+            return sorted(offers, key=lambda o: (_risk(o), _value_ralc(o), _landed(o)))
+        # default: Quality-Weighted Risk-Adjusted Landed Cost (RALC)
+        return sorted(offers, key=lambda o: (_value_ralc(o), _ralc(o), -float(o.get("topsis_score") or 0.0)))
 
     @staticmethod
     def _format_vision_banner(shown_offers: list[dict[str, Any]]) -> str:
@@ -815,11 +820,14 @@ class TelegramRelayDaemon:
         cps = bundle.get("canonical_products") or []
         cp_by_id = {str(cp.get("canonical_id") or ""): cp for cp in cps if cp.get("canonical_id")}
 
+        use_brand_grouping = cat in {"screen_protector", "gaming_mouse", "mouse"} or any(
+            k in raw_q.lower() for k in ("мишк", "мышк", "gaming mouse", "zaopin", "keychron m")
+        )
         buckets: dict[str, list[dict[str, Any]]] = {}
         brand_label_by_key: dict[str, str] = {}
         for off in ranked:
             cid = str(off.get("canonical_id") or "").strip() or "_other"
-            if cat == "screen_protector":
+            if use_brand_grouping:
                 sp = off.get("specs") or {}
                 b_name = str(sp.get("expert_brand") or "").strip()
                 if not b_name:

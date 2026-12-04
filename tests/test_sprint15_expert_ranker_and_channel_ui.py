@@ -314,3 +314,79 @@ async def test_targeted_tier_expansion_s_a_b(tmp_path: Path, monkeypatch: pytest
     assert written["tier_expansion_target"] == "S"
 
 
+def test_quality_weighted_ralc_ranks_ab_tier_above_similar_price_d_tier() -> None:
+    offers = [
+        {
+            "offer_id": "d_tier_junk",
+            "title": "Unknown Optical Wireless Mouse 2.4GHz 1600DPI",
+            "channel": "aliexpress",
+            "landed_cost": {"realistic_landed_uah": 1180.0},
+            "specs": {},
+        },
+        {
+            "offer_id": "a_tier_x3max",
+            "title": "ATTACK SHARK X3 MAX PAW3950 Tri-Mode Bluetooth Gaming Mouse",
+            "channel": "aliexpress",
+            "landed_cost": {"realistic_landed_uah": 1601.0},
+            "specs": {},
+        },
+        {
+            "offer_id": "b_tier_x3",
+            "title": "ATTACK SHARK X3 PAW3395 Tri-Mode Wireless Gaming Mouse",
+            "channel": "aliexpress",
+            "landed_cost": {"realistic_landed_uah": 1274.0},
+            "specs": {},
+        },
+    ]
+
+    by_ralc = TelegramRelayDaemon._sort_offers_by_mode(offers, sort_mode="ralc")
+    assert by_ralc[0]["offer_id"] in {"b_tier_x3", "a_tier_x3max"}
+    assert by_ralc[-1]["offer_id"] == "d_tier_junk"
+
+    by_price = TelegramRelayDaemon._sort_offers_by_mode(offers, sort_mode="price")
+    assert by_price[0]["offer_id"] == "d_tier_junk"
+
+
+def test_gaming_mouse_category_guard_and_brand_grouping() -> None:
+    from omni_agent.core.pipeline_telemetry import matches_positive_category_guard
+
+    assert matches_positive_category_guard("SONOFF Dongle-M Zigbee USB", "gaming_mouse") is False
+    assert matches_positive_category_guard("XIAOMI BN57 Battery 5000mAh", "gaming_mouse") is False
+    assert matches_positive_category_guard("Zaopin Z2 Mini Wireless Gaming Mouse", "gaming_mouse") is True
+    assert matches_positive_category_guard("Ігрова мишка Attack Shark X3", "gaming_mouse") is True
+
+    bundle = {
+        "task_id": "TASK-MOUSE-GAMING",
+        "task": {
+            "task_id": "TASK-MOUSE-GAMING",
+            "raw_query": "Ігрова мишка Bluetooth PAW3395",
+            "category": "gaming_mouse",
+        },
+        "canonical_products": [{"canonical_id": "c_3395", "display_name": "PAW3395"}],
+        "ranked_offers": [
+            {
+                "offer_id": "o1",
+                "canonical_id": "c_3395",
+                "title": "Zaopin Z2 Mini PAW3395 Wireless Gaming Mouse",
+                "channel": "aliexpress",
+                "landed_cost": {"realistic_landed_uah": 2862.0},
+                "specs": {},
+            },
+            {
+                "offer_id": "o2",
+                "canonical_id": "c_3395",
+                "title": "Attack Shark X3 PAW3395 Wireless Gaming Mouse",
+                "channel": "aliexpress",
+                "landed_cost": {"realistic_landed_uah": 1274.0},
+                "specs": {},
+            },
+        ],
+    }
+    groups = TelegramRelayDaemon._group_offers_by_model(bundle)
+    names = {g["display_name"] for g in groups}
+    assert "PAW3395" not in names
+    assert any("Zaopin" in n for n in names)
+    assert any("Attack Shark" in n for n in names)
+
+
+
