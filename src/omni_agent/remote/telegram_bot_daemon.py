@@ -164,6 +164,8 @@ class TelegramRelayDaemon:
         self._power_reader: Any = None
         self._last_harvester_log_tail: list[str] = []
         self._sniper_sessions: dict[int, dict[str, Any]] = {}
+        self._harvest_queue: list[dict[str, Any]] = []
+        self._current_harvest_label: str = ""
 
     def _load_offset(self) -> int:
         try:
@@ -2021,6 +2023,89 @@ class TelegramRelayDaemon:
 
         return "\n".join(lines)
 
+    def _enqueue_harvest(
+        self,
+        chat_id: int,
+        *,
+        filter_task_id: Optional[str] = None,
+        override_pages: Optional[int] = None,
+        custom_manifest_path: Optional[Path] = None,
+        silent_no_change: bool = False,
+        fast_scout: bool = False,
+        only_channel: Optional[str] = None,
+        wide_scout: Optional[bool] = None,
+        label: str = "",
+    ) -> tuple[int, bool]:
+        """
+        Enqueue a harvest job into the sequential FIFO queue.
+        Returns (queue_pos, already_queued):
+          - queue_pos == 0 -> started immediately
+          - queue_pos >= 1 -> queued behind active job(s)
+        """
+        ch_clean = (only_channel or "").strip().lower() or None
+        dedup_key = (
+            int(chat_id),
+            str(filter_task_id or ""),
+            bool(fast_scout),
+            ch_clean,
+            wide_scout,
+            str(custom_manifest_path or ""),
+        )
+        for idx, existing in enumerate(self._harvest_queue, start=1):
+            if existing.get("dedup_key") == dedup_key:
+                return idx, True
+
+        job_label = label.strip() or (
+            self._compact_task_label(self._find_task_label(filter_task_id), max_len=28)
+            if filter_task_id
+            else "усі товари"
+        )
+        if ch_clean:
+            job_label = f"{job_label} ({ch_clean})"
+        mode_icon = "⚡" if fast_scout else "🔬"
+        job = {
+            "dedup_key": dedup_key,
+            "chat_id": int(chat_id),
+            "filter_task_id": filter_task_id,
+            "override_pages": override_pages,
+            "custom_manifest_path": custom_manifest_path,
+            "silent_no_change": silent_no_change,
+            "fast_scout": fast_scout,
+            "only_channel": ch_clean,
+            "wide_scout": wide_scout,
+            "label": f"{mode_icon} {job_label}",
+        }
+        running = self._harvest_task is not None and not self._harvest_task.done()
+        self._harvest_queue.append(job)
+        if not running:
+            self._stop_requested = False
+            self._harvest_task = asyncio.create_task(self._drain_harvest_queue())
+            return 0, False
+        return len(self._harvest_queue), False
+
+    async def _drain_harvest_queue(self) -> None:
+        while self._harvest_queue and not self._stop_requested:
+            job = self._harvest_queue.pop(0)
+            self._current_harvest_label = str(job.get("label") or "")
+            try:
+                await self._run_harvest_background(
+                    job["chat_id"],
+                    filter_task_id=job["filter_task_id"],
+                    override_pages=job["override_pages"],
+                    custom_manifest_path=job["custom_manifest_path"],
+                    silent_no_change=job["silent_no_change"],
+                    fast_scout=job["fast_scout"],
+                    only_channel=job["only_channel"],
+                    wide_scout=job["wide_scout"],
+                )
+            except Exception:
+                pass
+            finally:
+                self._current_harvest_label = ""
+            if self._stop_requested:
+                self._harvest_queue.clear()
+                break
+
     async def _run_harvest_background(
         self,
         chat_id: int,
@@ -2423,9 +2508,6 @@ class TelegramRelayDaemon:
             if not session:
                 await self.answer_callback(callback_id, "Сесія снайпера застаріла. Відкрийте картку ще раз.")
                 return
-            if self._harvest_task is not None and not self._harvest_task.done():
-                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
-                return
             sel_m_idxs = sorted(i for i in (session.get("selected_models") or set()) if 0 <= i < len(session.get("models") or []))
             sel_channels = [c for c in (session.get("channels") or []) if c in (session.get("selected_channels") or set())]
             if not sel_m_idxs:
@@ -2478,18 +2560,27 @@ class TelegramRelayDaemon:
                 json.dumps({"manifest_version": "1.0", "tasks": [sniper_task]}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-            await self.answer_callback(
-                callback_id,
-                f"🔬 Запускаю снайпер ({len(selected_model_names)} мод. × {len(sel_channels)} кан.)…",
+            q_pos, dup = self._enqueue_harvest(
+                chat_id,
+                filter_task_id=tid,
+                custom_manifest_path=tmp_manifest,
+                fast_scout=False,
+                label=f"🎯 Снайпер: {self._compact_task_label(str(session.get('raw_query') or tid), max_len=24)}",
             )
-            self._harvest_task = asyncio.create_task(
-                self._run_harvest_background(
-                    chat_id,
-                    filter_task_id=tid,
-                    custom_manifest_path=tmp_manifest,
-                    fast_scout=False,
+            if q_pos == 0:
+                await self.answer_callback(
+                    callback_id,
+                    f"🔬 Запускаю снайпер ({len(selected_model_names)} мод. × {len(sel_channels)} кан.)…",
                 )
-            )
+            else:
+                note = "вже в черзі" if dup else "додано в чергу"
+                await self.answer_callback(callback_id, f"📋 Снайпер {note} (#{q_pos + 1})")
+                await self.send_message(
+                    chat_id,
+                    f"📋 <b>Снайпер {note} (#{q_pos + 1})</b>: {_esc(self._compact_task_label(str(session.get('raw_query') or tid)))}\n"
+                    f"<i>Запуститься автоматично після поточного пошуку.</i>",
+                    parse_mode="HTML",
+                )
             return
 
         if data == "diag_ai":
@@ -2534,13 +2625,17 @@ class TelegramRelayDaemon:
             return
 
         if data == "harvest_fast_all":
-            if self._harvest_task is not None and not self._harvest_task.done():
-                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
-                return
-            await self.answer_callback(callback_id, "⚡ Швидка розвідка по всіх товарах…")
-            self._harvest_task = asyncio.create_task(
-                self._run_harvest_background(chat_id, filter_task_id=None, fast_scout=True)
-            )
+            q_pos, dup = self._enqueue_harvest(chat_id, filter_task_id=None, fast_scout=True)
+            if q_pos == 0:
+                await self.answer_callback(callback_id, "⚡ Швидка розвідка по всіх товарах…")
+            else:
+                note = "вже в черзі" if dup else "додано в чергу"
+                await self.answer_callback(callback_id, f"📋 Швидка (усі) {note} (#{q_pos + 1})")
+                await self.send_message(
+                    chat_id,
+                    f"📋 <b>⚡ Швидка розвідка (усі) {note} (#{q_pos + 1})</b>",
+                    parse_mode="HTML",
+                )
             return
 
         if data == "harvest_all":
@@ -2654,19 +2749,24 @@ class TelegramRelayDaemon:
 
         if data.startswith("expand_tiers:"):
             tid = data.split(":", 1)[1]
-            if self._harvest_task is not None and not self._harvest_task.done():
-                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
-                return
-            label = self._find_task_label(tid)
-            await self.answer_callback(callback_id, f"➕ Розширюю тири по брендах: {label[:32]}…")
-            self._harvest_task = asyncio.create_task(
-                self._run_harvest_background(
-                    chat_id,
-                    filter_task_id=tid,
-                    fast_scout=True,
-                    wide_scout=False,
-                )
+            short_lbl = self._compact_task_label(self._find_task_label(tid), max_len=30)
+            q_pos, dup = self._enqueue_harvest(
+                chat_id,
+                filter_task_id=tid,
+                fast_scout=True,
+                wide_scout=False,
+                label=f"➕ Тири: {short_lbl}",
             )
+            if q_pos == 0:
+                await self.answer_callback(callback_id, f"➕ Розширюю тири: {short_lbl}…")
+            else:
+                note = "вже в черзі" if dup else "додано в чергу"
+                await self.answer_callback(callback_id, f"📋 {note} (#{q_pos + 1})")
+                await self.send_message(
+                    chat_id,
+                    f"📋 <b>➕ Розширення тирів {note} (#{q_pos + 1})</b>: {_esc(short_lbl)}",
+                    parse_mode="HTML",
+                )
             return
 
         if data.startswith("show:"):
@@ -2775,33 +2875,44 @@ class TelegramRelayDaemon:
             parts = data.split(":", 2)
             if len(parts) == 3:
                 _, ch_req, tid = parts
-                if self._harvest_task is not None and not self._harvest_task.done():
-                    await self.answer_callback(callback_id, "⏳ Пошук уже триває")
-                    return
                 ch_label = CHANNEL_LABELS.get(ch_req.lower(), ch_req.upper())
-                await self.answer_callback(callback_id, f"🔎 Сканую {ch_label}…")
-                self._harvest_task = asyncio.create_task(
-                    self._run_harvest_background(
-                        chat_id,
-                        filter_task_id=tid,
-                        fast_scout=True,
-                        only_channel=ch_req,
-                    )
+                short_lbl = self._compact_task_label(self._find_task_label(tid), max_len=24)
+                q_pos, dup = self._enqueue_harvest(
+                    chat_id,
+                    filter_task_id=tid,
+                    fast_scout=True,
+                    only_channel=ch_req,
+                    label=f"🔎 {ch_label}: {short_lbl}",
                 )
+                if q_pos == 0:
+                    await self.answer_callback(callback_id, f"🔎 Сканую {ch_label}…")
+                else:
+                    note = "вже в черзі" if dup else "додано в чергу"
+                    await self.answer_callback(callback_id, f"📋 {ch_label} {note} (#{q_pos + 1})")
+                    await self.send_message(
+                        chat_id,
+                        f"📋 <b>🔎 {_esc(ch_label)} ({_esc(short_lbl)}) {note} (#{q_pos + 1})</b>",
+                        parse_mode="HTML",
+                    )
             else:
                 await self.answer_callback(callback_id, "Некоректний канал")
             return
 
         if data.startswith("harvest_fast:"):
             tid = data.split(":", 1)[1]
-            if self._harvest_task is not None and not self._harvest_task.done():
-                await self.answer_callback(callback_id, "⏳ Пошук уже триває")
-                return
-            label = self._find_task_label(tid)
-            await self.answer_callback(callback_id, f"⚡ Швидка розвідка: {label[:35]}…")
-            self._harvest_task = asyncio.create_task(
-                self._run_harvest_background(chat_id, filter_task_id=tid, fast_scout=True)
-            )
+            short_lbl = self._compact_task_label(self._find_task_label(tid), max_len=30)
+            q_pos, dup = self._enqueue_harvest(chat_id, filter_task_id=tid, fast_scout=True)
+            if q_pos == 0:
+                await self.answer_callback(callback_id, f"⚡ Швидка розвідка: {short_lbl}…")
+            else:
+                note = "вже в черзі" if dup else "додано в чергу"
+                await self.answer_callback(callback_id, f"📋 {note} (#{q_pos + 1})")
+                await self.send_message(
+                    chat_id,
+                    f"📋 <b>⚡ Швидка розвідка {note} (#{q_pos + 1})</b>: {_esc(short_lbl)}\n"
+                    f"<i>Запуститься автоматично після поточного пошуку.</i>",
+                    parse_mode="HTML",
+                )
             return
 
         if data.startswith("harvest:"):
@@ -3365,7 +3476,16 @@ class TelegramRelayDaemon:
             running = self._harvest_task is not None and not self._harvest_task.done()
             manifest = self._load_tasks_manifest()
             t_count = len(manifest.get("tasks") or [])
-            state_line = "🔄 Зараз шукаю ціни…" if running else "🟢 На звʼязку, готовий до роботи"
+            if running:
+                cur_s = f" ({self._current_harvest_label})" if self._current_harvest_label else ""
+                state_line = f"🔄 Зараз шукаю ціни{cur_s}…"
+            else:
+                state_line = "🟢 На звʼязку, готовий до роботи"
+            queue_line = ""
+            if self._harvest_queue:
+                q_names = ", ".join(str(j.get("label") or "?") for j in self._harvest_queue[:5])
+                more_q = f" (+{len(self._harvest_queue) - 5})" if len(self._harvest_queue) > 5 else ""
+                queue_line = f"\n• 📋 У черзі ({len(self._harvest_queue)}): {q_names}{more_q}"
             power_line = ""
             try:
                 from omni_agent.core.power_manager import BlackoutPowerManager, read_system_power_status
@@ -3385,7 +3505,8 @@ class TelegramRelayDaemon:
                 pass
             return (
                 f"📊 Стан помічника\n\n"
-                f"• Робота: {state_line}\n"
+                f"• Робота: {state_line}"
+                f"{queue_line}\n"
                 f"• Товарів у списку: {t_count}\n"
                 f"• Останній пошук: {self._last_run_summary}"
                 f"{power_line}\n"
@@ -3425,15 +3546,17 @@ class TelegramRelayDaemon:
             return ""
 
         if cmd == "/harvest":
-            if self._harvest_task is not None and not self._harvest_task.done():
-                return "⏳ Пошук цін уже триває. Зачекайте кілька хвилин або натисніть «⏹ Зупинити»."
-            self._harvest_task = asyncio.create_task(
-                self._run_harvest_background(chat_id, filter_task_id=arg or None)
+            q_pos, dup = self._enqueue_harvest(chat_id, filter_task_id=arg or None, fast_scout=False)
+            label = self._compact_task_label(self._find_task_label(arg), max_len=36) if arg else "усіх ваших товарів"
+            if q_pos == 0:
+                if arg:
+                    return f"🔍 Шукаю найкращі ціни для <b>{_esc(label)}</b>…\nЩойно закінчу — надішлю фото, ціни й посилання."
+                return "🔍 Оновлюю ціни для всіх ваших товарів…\nЩойно закінчу — надішлю фото, найкращі пропозиції та каталог."
+            note = "вже в черзі" if dup else "додано в чергу"
+            return (
+                f"📋 <b>🔬 Глибокий пошук {note} (#{q_pos + 1})</b>: {_esc(label)}\n"
+                f"<i>Запуститься автоматично після завершення поточного пошуку. Перевірити чергу: /status</i>"
             )
-            if arg:
-                label = self._find_task_label(arg)
-                return f"🔍 Шукаю найкращі ціни для <b>{_esc(label)}</b>…\nЩойно закінчу — надішлю фото, ціни й посилання."
-            return "🔍 Оновлюю ціни для всіх ваших товарів…\nЩойно закінчу — надішлю фото, найкращі пропозиції та каталог."
 
         if cmd == "/update":
             try:
@@ -3487,10 +3610,19 @@ class TelegramRelayDaemon:
                 return f"😕 Не вдалося оновити: {exc}"
 
         if cmd == "/stop":
-            if self._active_proc is not None and self._active_proc.poll() is None:
+            cleared = len(self._harvest_queue)
+            self._harvest_queue.clear()
+            running = (self._active_proc is not None and self._active_proc.poll() is None) or (
+                self._harvest_task is not None and not self._harvest_task.done()
+            )
+            if running:
                 self._stop_requested = True
-                self._active_proc.terminate()
-                return "⏹ Зупиняю пошук цін…"
+                if self._active_proc is not None and self._active_proc.poll() is None:
+                    self._active_proc.terminate()
+                q_msg = f" (та очищено чергу: {cleared})" if cleared > 0 else ""
+                return f"⏹ Зупиняю пошук цін{q_msg}…"
+            if cleared > 0:
+                return f"⏹ Чергу пошуку очищено ({cleared})."
             return "ℹ️ Зараз пошук цін не виконується."
 
         # Plain text message that isn't a slash command: offer one-tap quick add!

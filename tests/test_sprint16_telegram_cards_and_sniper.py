@@ -502,3 +502,88 @@ def test_rozetka_zero_price_pcs_and_dlya_smartfona_regression() -> None:
     assert _matches_exclude_keywords("Смартфон Google Pixel 10 Pro 256GB Obsidian", ["смартфон", "телефон"]) is True
 
 
+@pytest.mark.asyncio
+async def test_fifo_harvest_queue_runs_sequentially_dedups_and_stops_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(
+        json.dumps(
+            {
+                "manifest_version": "1.0",
+                "tasks": [
+                    {"task_id": "T1", "raw_query": "Захисне скло Google Pixel 10 Pro"},
+                    {"task_id": "T2", "raw_query": "Ігрова мишка Bluetooth"},
+                    {"task_id": "T3", "raw_query": "Гідравлічна обжимка YQK-70"},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        harvester_script=tmp_path / "noop.py",
+        output_dir=tmp_path / "out",
+        db_path=tmp_path / "hub.db",
+        use_chrome=False,
+        run_ingest=False,
+        transport=httpx.MockTransport(handler),
+    )
+
+    gate = asyncio.Event()
+    executed: list[str] = []
+
+    async def fake_run(chat_id: int, filter_task_id: str | None = None, **kwargs: Any) -> list[dict[str, Any]]:
+        executed.append(str(filter_task_id or "ALL"))
+        if filter_task_id == "T1":
+            await gate.wait()
+        return []
+
+    monkeypatch.setattr(daemon, "_run_harvest_background", fake_run)
+
+    # Enqueue T1 (starts immediately), then T2, duplicate T2, and T3
+    p1, d1 = daemon._enqueue_harvest(12345, filter_task_id="T1", fast_scout=True)
+    assert (p1, d1) == (0, False)
+    await asyncio.sleep(0)  # Let T1 enter fake_run and block on gate
+
+    p2, d2 = daemon._enqueue_harvest(12345, filter_task_id="T2", fast_scout=True)
+    assert (p2, d2) == (1, False)
+    p2_dup, d2_dup = daemon._enqueue_harvest(12345, filter_task_id="T2", fast_scout=True)
+    assert (p2_dup, d2_dup) == (1, True)
+    p3, d3 = daemon._enqueue_harvest(12345, filter_task_id="T3", fast_scout=False)
+    assert (p3, d3) == (2, False)
+
+    # /status displays active job + 2 queued jobs
+    status_txt = await daemon.handle_command(12345, "/status")
+    assert "У черзі (2)" in status_txt
+
+    # Release gate -> runs T1 -> T2 -> T3 strictly in order
+    gate.set()
+    assert daemon._harvest_task is not None
+    await daemon._harvest_task
+    assert executed == ["T1", "T2", "T3"]
+    assert daemon._harvest_queue == []
+
+    # /stop clears queued jobs cleanly
+    gate.clear()
+    daemon._enqueue_harvest(12345, filter_task_id="T1", fast_scout=True)
+    await asyncio.sleep(0)
+    daemon._enqueue_harvest(12345, filter_task_id="T2", fast_scout=True)
+    stop_txt = await daemon.handle_command(12345, "/stop")
+    assert "очищено чергу: 1" in stop_txt
+    assert daemon._harvest_queue == []
+    gate.set()
+    await daemon._harvest_task
+
+
+
