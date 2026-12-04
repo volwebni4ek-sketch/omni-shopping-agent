@@ -446,10 +446,31 @@ class TelegramRelayDaemon:
                     files={"document": (file_path.name, fh, "text/html")},
                 )
 
-    def _load_tasks_manifest(self) -> dict[str, Any]:
+    def _load_archived_task_ids(self) -> set[str]:
+        archived_ids: set[str] = set()
+        archive_path = self.tasks_path.parent / "archived_tasks.json"
+        if archive_path.exists():
+            try:
+                payload = json.loads(archive_path.read_text(encoding="utf-8"))
+                for entry in payload.get("archived_tasks") or []:
+                    tid = str(entry.get("task_id") or "").strip()
+                    if tid:
+                        archived_ids.add(tid)
+            except Exception:
+                pass
+        return archived_ids
+
+    def _load_tasks_manifest(self, *, include_archived: bool = False) -> dict[str, Any]:
         if not self.tasks_path.exists():
             return {"manifest_version": "1.0", "tasks": []}
-        return json.loads(self.tasks_path.read_text(encoding="utf-8"))
+        data = json.loads(self.tasks_path.read_text(encoding="utf-8"))
+        if not include_archived:
+            archived_ids = self._load_archived_task_ids()
+            if archived_ids and isinstance(data.get("tasks"), list):
+                data["tasks"] = [
+                    t for t in data["tasks"] if str(t.get("task_id") or "").strip() not in archived_ids
+                ]
+        return data
 
     def _save_tasks_manifest(self, data: dict[str, Any]) -> None:
         self.tasks_path.parent.mkdir(parents=True, exist_ok=True)
@@ -713,6 +734,9 @@ class TelegramRelayDaemon:
             avail_q = specs.get("sku_avail_qty")
             stock_s = f" (залишок: {int(avail_q)})" if avail_q is not None and int(avail_q) > 0 else ""
             out += f"\n🎯 <b>Опція на сайті:</b> <code>{_esc(sku_label[:64])}</code>{_esc(stock_s)}"
+        omni_badge = str(specs.get("_omni_badge_uk") or "").strip()
+        if omni_badge:
+            out += f"\n📊 <b>{_esc(omni_badge)}</b>"
         if exp_summary:
             out += f"\n<i>💡 {_esc(exp_summary[:105])}</i>"
         return f"<blockquote>{out}</blockquote>"
@@ -751,7 +775,6 @@ class TelegramRelayDaemon:
                 return float(o.get("quality_score") or 0.0)
 
         def _value_ralc(o: dict[str, Any]) -> float:
-            # Quality-weighted RALC: penalizes D/C-tier junk so A/S/B models beat D-tier at similar prices
             q = max(30.0, min(99.0, _expert(o)))
             return _ralc(o) / ((q / 80.0) ** 1.35)
 
@@ -759,10 +782,29 @@ class TelegramRelayDaemon:
             return sorted(offers, key=lambda o: (-_expert(o), _landed(o)))
         if mode == "price":
             return sorted(offers, key=lambda o: (_landed(o), _risk(o), -float(o.get("topsis_score") or 0.0)))
+
+        # Compute diversified multi-factor OmniScore (market median + arbitrage + risk + trust + expert quality)
+        omni_scores: dict[int, float] = {}
+        try:
+            from omni_agent.core.pareto_topsis import compute_diversified_market_stats, score_offer_multifactor
+
+            mstats = compute_diversified_market_stats(offers)
+            for o in offers:
+                res = score_offer_multifactor(o, mstats)
+                omni_scores[id(o)] = float(res.get("omni_score") or 0.0)
+                badge = str(res.get("badge_uk") or "").strip()
+                if badge and isinstance(o.get("specs"), dict):
+                    o["specs"]["_omni_badge_uk"] = badge
+        except Exception:
+            omni_scores = {}
+
         if mode == "safe":
-            return sorted(offers, key=lambda o: (_risk(o), _value_ralc(o), _landed(o)))
-        # default: Quality-Weighted Risk-Adjusted Landed Cost (RALC)
-        return sorted(offers, key=lambda o: (_value_ralc(o), _ralc(o), -float(o.get("topsis_score") or 0.0)))
+            return sorted(offers, key=lambda o: (_risk(o), -omni_scores.get(id(o), 0.0), _value_ralc(o), _landed(o)))
+        # default: Unified Multi-Factor OmniScore (diversified median + quality + risk + trust + arbitrage)
+        return sorted(
+            offers,
+            key=lambda o: (-omni_scores.get(id(o), 0.0), _value_ralc(o), _ralc(o), -float(o.get("topsis_score") or 0.0)),
+        )
 
     @staticmethod
     def _format_vision_banner(shown_offers: list[dict[str, Any]]) -> str:
@@ -3657,12 +3699,31 @@ class TelegramRelayDaemon:
                 if proc.returncode != 0 and any(
                     k in out.lower() for k in ("would be overwritten", "local changes", "stash them")
                 ):
-                    # Preserve any custom TG-* tasks added via Telegram before stashing
+                    # Preserve custom TG-* tasks, local archived tasks, and purchase_log before stashing
                     custom_tg_tasks = [
                         t
                         for t in (self._load_tasks_manifest().get("tasks") or [])
                         if str(t.get("task_id") or "").startswith("TG-")
                     ]
+                    archive_path = self.tasks_path.parent / "archived_tasks.json"
+                    local_archived_entries: list[dict[str, Any]] = []
+                    if archive_path.exists():
+                        try:
+                            local_archived_entries = list(
+                                json.loads(archive_path.read_text(encoding="utf-8")).get("archived_tasks") or []
+                            )
+                        except Exception:
+                            local_archived_entries = []
+                    plog_path = self.tasks_path.parent / "purchase_log.json"
+                    local_purchases: list[dict[str, Any]] = []
+                    if plog_path.exists():
+                        try:
+                            local_purchases = list(
+                                json.loads(plog_path.read_text(encoding="utf-8")).get("purchases") or []
+                            )
+                        except Exception:
+                            local_purchases = []
+
                     subprocess.run(
                         ["git", "stash", "push", "-m", "omni-tg-autoupdate"],
                         capture_output=True,
@@ -3676,16 +3737,71 @@ class TelegramRelayDaemon:
                         timeout=30,
                     )
                     out = "\n".join(x for x in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if x)
-                    if proc.returncode == 0 and custom_tg_tasks:
-                        manifest = self._load_tasks_manifest()
-                        existing_ids = {str(t.get("task_id") or "") for t in (manifest.get("tasks") or [])}
-                        added_back = [t for t in custom_tg_tasks if str(t.get("task_id") or "") not in existing_ids]
-                        if added_back:
-                            manifest.setdefault("tasks", []).extend(added_back)
-                            self._save_tasks_manifest(manifest)
                     if proc.returncode == 0:
+                        # 1. Re-merge local archived_tasks.json
+                        if local_archived_entries:
+                            try:
+                                remote_arch = (
+                                    json.loads(archive_path.read_text(encoding="utf-8"))
+                                    if archive_path.exists()
+                                    else {"schema_version": "1.0", "archived_tasks": []}
+                                )
+                                arch_list = list(remote_arch.get("archived_tasks") or [])
+                                seen_arch_ids = {str(x.get("task_id") or "") for x in arch_list}
+                                added_arch = [
+                                    x for x in local_archived_entries if str(x.get("task_id") or "") not in seen_arch_ids
+                                ]
+                                if added_arch:
+                                    arch_list.extend(added_arch)
+                                    remote_arch["archived_tasks"] = arch_list
+                                    archive_path.write_text(
+                                        json.dumps(remote_arch, ensure_ascii=False, indent=2), encoding="utf-8"
+                                    )
+                            except Exception:
+                                pass
+                        # 2. Re-merge local purchase_log.json
+                        if local_purchases:
+                            try:
+                                remote_plog = (
+                                    json.loads(plog_path.read_text(encoding="utf-8"))
+                                    if plog_path.exists()
+                                    else {"schema_version": "1.0", "purchases": []}
+                                )
+                                p_list = list(remote_plog.get("purchases") or [])
+                                seen_p = {
+                                    (str(x.get("offer_id") or ""), str(x.get("purchased_at") or "")) for x in p_list
+                                }
+                                added_p = [
+                                    x
+                                    for x in local_purchases
+                                    if (str(x.get("offer_id") or ""), str(x.get("purchased_at") or "")) not in seen_p
+                                ]
+                                if added_p:
+                                    p_list.extend(added_p)
+                                    remote_plog["purchases"] = p_list
+                                    plog_path.write_text(
+                                        json.dumps(remote_plog, ensure_ascii=False, indent=2), encoding="utf-8"
+                                    )
+                            except Exception:
+                                pass
+                        # 3. Restore custom TG-* tasks and strip any archived task IDs from relay_tasks.json
+                        manifest = self._load_tasks_manifest(include_archived=True)
+                        archived_ids = self._load_archived_task_ids()
+                        orig_tasks = list(manifest.get("tasks") or [])
+                        filtered_tasks = [t for t in orig_tasks if str(t.get("task_id") or "") not in archived_ids]
+                        existing_ids = {str(t.get("task_id") or "") for t in filtered_tasks}
+                        added_back = [
+                            t
+                            for t in custom_tg_tasks
+                            if str(t.get("task_id") or "") not in existing_ids
+                            and str(t.get("task_id") or "") not in archived_ids
+                        ]
+                        if added_back or len(filtered_tasks) != len(orig_tasks):
+                            manifest["tasks"] = filtered_tasks + added_back
+                            self._save_tasks_manifest(manifest)
+
                         self._restart_requested = True
-                        return "✅ Завантажив оновлення (локальні правки збережено в резерв)! Перезапускаю бота на кілька секунд…"
+                        return "✅ Завантажив оновлення (покупки й архів збережено)! Перезапускаю бота на кілька секунд…"
 
                 if proc.returncode != 0:
                     return f"⚠️ Не вдалося оновити автоматично:\n{out[:500]}"

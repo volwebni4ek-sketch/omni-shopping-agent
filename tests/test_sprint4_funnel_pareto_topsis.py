@@ -241,11 +241,11 @@ def test_funnel_2d_jackpot_human_review_and_quarantine_matrix() -> None:
         raw_condition="Open Box",
         delivery_days=2,
     )
-    # -65% discount in TIER_3_UNVERIFIED -> 7,000 UAH -> QUARANTINE_LOW_TRUST
+    # -75% discount in TIER_3_UNVERIFIED -> 5,000 UAH -> QUARANTINE_LOW_TRUST
     quarantine = _make_offer(
         "q1",
         "LG 43SQ700S 4K IPS Новий",
-        7000.0,
+        5000.0,
         channel="telegram_unknown",
         route_country="UA",
         trust_tier=ChannelTrustTier.TIER_3_UNVERIFIED,

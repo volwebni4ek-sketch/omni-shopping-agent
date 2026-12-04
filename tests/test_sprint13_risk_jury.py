@@ -164,11 +164,11 @@ async def test_extreme_bait_and_switch_burner_spam_fraud_reject(tmp_path: Path) 
         _mk_offer("p2", "Spigen Glas.tR EZ Fit Pixel 10 Pro AGL08442", 950.0),
         _mk_offer("p3", "Spigen Glas.tR EZ Fit Pixel 10 Pro AGL08442", 1020.0),
     ]
-    # -60% below ~980 median -> ~390 UAH, burner store Shop99123456 with 0 orders, multi-brand SEO spam
+    # -80% below ~980 median -> ~190 UAH, burner store Shop99123456 with 0 orders, multi-brand SEO spam
     scam_offer = _mk_offer(
         "scam-1",
         "Tempered Glass iPhone 15 16 Samsung S24 S25 Pixel 9 10 Xiaomi Redmi Universal for all models",
-        380.0,
+        190.0,
         channel="aliexpress",
         route_country="CN",
         store_name="Shop99123456",
@@ -531,17 +531,17 @@ def test_seller_bait_title_jurors_and_voting_rules() -> None:
     assert "low_seller_rating" in v_low.flags
     assert v_low.p_risk >= 0.75
 
-    # BaitSwitchPriceJuror bands
+    # BaitSwitchPriceJuror bands (relaxed: -40% is a real deal, -70%..78% verify, >=78% extreme bait)
     bait_j = BaitSwitchPriceJuror()
-    normal_p = bait_j.evaluate(_mk_offer("b1", "Item", 800.0), task, cohort_median_uah=1000.0)
-    assert 0.05 <= normal_p.p_risk <= 0.25
+    normal_p = bait_j.evaluate(_mk_offer("b1", "Item", 600.0), task, cohort_median_uah=1000.0)
+    assert 0.05 <= normal_p.p_risk <= 0.20
     assert normal_p.flags == []
 
-    mod_p = bait_j.evaluate(_mk_offer("b2", "Item", 600.0), task, cohort_median_uah=1000.0)
-    assert 0.65 <= mod_p.p_risk <= 0.78
+    mod_p = bait_j.evaluate(_mk_offer("b2", "Item", 270.0), task, cohort_median_uah=1000.0)
+    assert 0.48 <= mod_p.p_risk <= 0.68
     assert "suspicious_low_price_bait" in mod_p.flags
 
-    ext_p = bait_j.evaluate(_mk_offer("b3", "Item", 450.0), task, cohort_median_uah=1000.0)
+    ext_p = bait_j.evaluate(_mk_offer("b3", "Item", 180.0), task, cohort_median_uah=1000.0)
     assert 0.85 <= ext_p.p_risk <= 0.95
     assert "extreme_bait_price_drop" in ext_p.flags
 

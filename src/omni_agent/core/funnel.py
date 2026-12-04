@@ -328,17 +328,19 @@ class StatisticalFunnelEngine:
                     for other in stage1_survivors
                 ) or (bool(offer.mpn_codes) and price > 1.8 * local_median)
 
-                if offer.effective_quality_score >= top_10_quality_cutoff and not has_equal_or_better_cheaper and not is_same_mpn_scalper:
+                expert_tier_up = str((offer.specs or {}).get("expert_tier") or "").upper()
+                is_premium_tier = expert_tier_up in {"S", "A"}
+                if (offer.effective_quality_score >= top_10_quality_cutoff or is_premium_tier) and not has_equal_or_better_cheaper and not is_same_mpn_scalper:
                     is_overpriced = False
-                elif has_equal_or_better_cheaper or is_same_mpn_scalper:
+                elif (has_equal_or_better_cheaper or is_same_mpn_scalper) and not (is_premium_tier and not is_same_mpn_scalper):
                     is_overpriced = True
                     overprice_reason = (
                         f"Завищена ціна ({round(price)} ₴ > межі IQR {round(local_upper_fence)} ₴ "
                         "за наявності рівноцінної/кращої дешевшої альтернативи)"
                     )
 
-            elif local_median > 0 and price > 1.8 * local_median:
-                # Exact same MPN priced > 1.8x median
+            elif local_median > 0 and price > 2.2 * local_median:
+                # Exact same MPN priced > 2.2x median
                 has_same_mpn_peer = any(
                     other is not offer and cls._shares_exact_mpn(offer, other)
                     for other in stage1_survivors
@@ -346,7 +348,7 @@ class StatisticalFunnelEngine:
                 if has_same_mpn_peer:
                     is_overpriced = True
                     overprice_reason = (
-                        f"Спекулятивна націнка для того ж MPN ({round(price)} ₴ > 1.8× медіани {round(local_median)} ₴)"
+                        f"Спекулятивна націнка для того ж MPN ({round(price)} ₴ > 2.2× медіани {round(local_median)} ₴)"
                     )
 
             if is_overpriced:
@@ -362,19 +364,21 @@ class StatisticalFunnelEngine:
         human_review_deals: list[NormalizedOffer] = []
         quarantine_offers: list[NormalizedOffer] = []
 
+        has_reliable_anchor = len(anchor_prices) >= 3
         for offer in stage2_survivors:
             price = offer.landed_cost.realistic_landed_uah
             disc = offer.discount_vs_median_pct
             local_med = offer_ref_median.get(id(offer), reference_median)
-            low_ratio = 0.12 if local_med < 2000.0 else 0.25
-            suspicious_low = local_med > 0 and price < low_ratio * local_med
+            # Only quarantine extreme -80% outliers (< 20% of median, or < 12% for cheap items < 2000 UAH)
+            low_ratio = 0.12 if local_med < 2000.0 else 0.20
+            suspicious_low = has_reliable_anchor and local_med > 0 and price < low_ratio * local_med
             if (task.category or "").lower() == "screen_protector" and price >= 120.0:
                 suspicious_low = False
 
             if suspicious_low:
                 offer.deal_badge = DealTierBadge.QUARANTINE_LOW_TRUST
                 offer.prune_reason = (
-                    f"Підозріло низька ціна ({round(price)} ₴ < 25% від медіани {round(local_med)} ₴)"
+                    f"Підозріло низька ціна ({round(price)} ₴ < {int(low_ratio * 100)}% від медіани {round(local_med)} ₴)"
                 )
                 quarantine_offers.append(offer)
                 continue
@@ -388,17 +392,22 @@ class StatisticalFunnelEngine:
                     offer.deal_badge = DealTierBadge.HUMAN_REVIEW_DEAL
                     human_review_deals.append(offer)
                     valid_candidates.append(offer)
-                else:
+                elif disc >= 70.0:
                     offer.deal_badge = DealTierBadge.QUARANTINE_LOW_TRUST
                     offer.prune_reason = (
-                        f"Знижка {disc:.1f}% у неперевіреному каналі (Tier 3) — потрібен ручний аудит"
+                        f"Екстремальна знижка {disc:.1f}% у неперевіреному каналі (Tier 3) — потрібен ручний аудит"
                     )
                     quarantine_offers.append(offer)
+                else:
+                    offer.deal_badge = DealTierBadge.HUMAN_REVIEW_DEAL
+                    human_review_deals.append(offer)
+                    valid_candidates.append(offer)
             else:
                 if offer.trust_tier == ChannelTrustTier.TIER_3_UNVERIFIED:
-                    offer.deal_badge = DealTierBadge.QUARANTINE_LOW_TRUST
-                    offer.prune_reason = "Неперевірений продавець (Tier 3) виключено з авто-переможців"
-                    quarantine_offers.append(offer)
+                    # Keep normal-priced Tier-3 offers in the spectrum for verification instead of blanket hiding
+                    offer.deal_badge = DealTierBadge.HUMAN_REVIEW_DEAL
+                    human_review_deals.append(offer)
+                    valid_candidates.append(offer)
                 else:
                     offer.deal_badge = DealTierBadge.STANDARD_VALID
                     valid_candidates.append(offer)

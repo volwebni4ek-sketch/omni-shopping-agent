@@ -700,23 +700,23 @@ class BaitSwitchPriceJuror:
         drop_pct = (median - landed) / median
 
         flags: list[str] = []
-        if drop_pct > 0.45:
-            p_risk = 0.85 + 0.10 * _clamp((drop_pct - 0.45) / 0.20)
+        if drop_pct >= 0.78:
+            p_risk = 0.85 + 0.10 * _clamp((drop_pct - 0.78) / 0.12)
             confidence = 0.90
             flags.append("extreme_bait_price_drop")
             reason_uk = (
                 f"Екстремальний ціновий демпінг (-{drop_pct:.0%} від медіани {median:.0f} ₴; "
                 "високий ризик bait-and-switch)"
             )
-        elif drop_pct >= 0.35:
-            p_risk = 0.65 + 0.13 * _clamp((drop_pct - 0.35) / 0.10)
-            confidence = 0.82
+        elif drop_pct >= 0.70:
+            p_risk = 0.48 + 0.20 * _clamp((drop_pct - 0.70) / 0.08)
+            confidence = 0.80
             flags.append("suspicious_low_price_bait")
-            reason_uk = f"Підозріло низька ціна (-{drop_pct:.0%} від медіани {median:.0f} ₴)"
-        elif drop_pct >= 0.10:
-            p_risk = 0.08 + 0.12 * _clamp((drop_pct - 0.10) / 0.20)
-            confidence = 0.82
-            reason_uk = f"Помірна знижка (-{drop_pct:.0%} від медіани {median:.0f} ₴)"
+            reason_uk = f"Підозріло низька ціна (-{drop_pct:.0%} від медіани {median:.0f} ₴ — потрібна верифікація)"
+        elif drop_pct >= 0.15:
+            p_risk = 0.06 + 0.12 * _clamp((drop_pct - 0.15) / 0.55)
+            confidence = 0.80
+            reason_uk = f"Вигідна знижка (-{drop_pct:.0%} від медіани {median:.0f} ₴)"
         else:
             p_risk = 0.05
             confidence = 0.82

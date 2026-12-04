@@ -389,4 +389,69 @@ def test_gaming_mouse_category_guard_and_brand_grouping() -> None:
     assert any("Attack Shark" in n for n in names)
 
 
+def test_multifactor_omniscore_rewards_real_deals_and_only_flags_extreme_bait() -> None:
+    from omni_agent.core.pareto_topsis import compute_diversified_market_stats, score_offer_multifactor
+
+    offers = [
+        {"offer_id": "ua1", "title": "Attack Shark X3 PAW3395 Mouse", "channel": "rozetka", "store_name": "Rozetka", "trust_tier": 1, "landed_cost": {"realistic_landed_uah": 1999.0}, "specs": {}},
+        {"offer_id": "ua2", "title": "Attack Shark X3 PAW3395 Mouse", "channel": "prom", "store_name": "ShopA", "trust_tier": 2, "landed_cost": {"realistic_landed_uah": 1950.0}, "specs": {}},
+        {"offer_id": "ua3", "title": "Attack Shark X3 PAW3395 Mouse", "channel": "prom", "store_name": "ShopB", "trust_tier": 2, "landed_cost": {"realistic_landed_uah": 1899.0}, "specs": {}},
+        {"offer_id": "ua4", "title": "Attack Shark X3 PAW3395 Mouse", "channel": "hotline", "store_name": "Hotline", "trust_tier": 1, "landed_cost": {"realistic_landed_uah": 2050.0}, "specs": {}},
+        {"offer_id": "ali_deal", "title": "Attack Shark X3 PAW3395 Mouse", "channel": "aliexpress", "store_name": "ChoiceStore", "trust_tier": 2, "orders_or_reviews": 500, "landed_cost": {"realistic_landed_uah": 1200.0}, "specs": {"sku_resolved": True}},
+        {"offer_id": "ali_bait", "title": "Attack Shark X3 PAW3395 Mouse", "channel": "aliexpress", "store_name": "Shop999", "trust_tier": 3, "orders_or_reviews": 0, "landed_cost": {"realistic_landed_uah": 290.0}, "specs": {}},
+    ]
+    stats = compute_diversified_market_stats(offers)
+    assert stats["unique_channels"] >= 3
+    assert stats["median_confidence"] >= 0.8
+
+    s_deal = score_offer_multifactor(offers[4], stats)
+    s_bait = score_offer_multifactor(offers[5], stats)
+    assert s_deal["is_extreme_bait"] is False
+    assert s_bait["is_extreme_bait"] is True
+    assert s_deal["omni_score"] > s_bait["omni_score"] + 20.0
+    assert "медіани" in s_deal["badge_uk"]
+
+
+def test_archived_tasks_never_reappear_in_load_tasks_manifest(tmp_path: Path) -> None:
+    tasks_file = tmp_path / "relay_tasks.json"
+    archive_file = tmp_path / "archived_tasks.json"
+    tasks_file.write_text(
+        json.dumps(
+            {
+                "manifest_version": "1.0",
+                "tasks": [
+                    {"task_id": "TASK-GLASS-IPHONE16PRO", "raw_query": "Скло iPhone 16 Pro"},
+                    {"task_id": "TASK-MOUSE-GAMING", "raw_query": "Ігрова мишка"},
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    archive_file.write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "archived_tasks": [{"task_id": "TASK-GLASS-IPHONE16PRO", "archive_reason": "purchased"}],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        harvester_script=tmp_path / "noop.py",
+        output_dir=tmp_path / "out",
+        db_path=tmp_path / "hub.db",
+        use_chrome=False,
+        run_ingest=False,
+    )
+    loaded = daemon._load_tasks_manifest()
+    ids = [t["task_id"] for t in loaded["tasks"]]
+    assert ids == ["TASK-MOUSE-GAMING"]
+
+
+
 

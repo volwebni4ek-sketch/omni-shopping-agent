@@ -444,6 +444,7 @@ def _dump_dom_with_chrome(
     url: str,
     timeout: float = 20.0,
     user_data_dir: Optional[str] = None,
+    virtual_time_budget_ms: int = 0,
 ) -> str:
     if not chrome_path:
         return ""
@@ -462,6 +463,8 @@ def _dump_dom_with_chrome(
         "--no-sandbox",
         "--disable-dev-shm-usage",
     ]
+    if virtual_time_budget_ms > 0:
+        cmd.append(f"--virtual-time-budget={int(virtual_time_budget_ms)}")
     if profile_dir:
         cmd.append(f"--user-data-dir={profile_dir}")
     cmd.extend(["--dump-dom", url])
@@ -1586,7 +1589,12 @@ def harvest_hotline(
     body = ""
     final_url = url
     if use_chrome and chrome_path:
-        body = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
+        body = _dump_dom_with_chrome(
+            chrome_path,
+            url,
+            timeout=max(25.0, timeout),
+            virtual_time_budget_ms=8000,
+        )
     if not body:
         try:
             sc, body, final_url = http_get(url, referer="https://hotline.ua/", timeout=timeout)
