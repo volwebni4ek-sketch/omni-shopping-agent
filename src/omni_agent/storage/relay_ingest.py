@@ -717,6 +717,64 @@ async def ingest_relay_bundle(
         for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in offers).items():
             tracker.record_stage(ch_k, "after_panel_a_jury", cnt)
 
+        # Phase-2 AliExpress SKU Price & Option Resolver (top-5 AliExpress offers when local Chrome profile exists)
+        sku_resolver_enabled = _os.environ.get("OMNI_ENABLE_SKU_RESOLVER", "1").strip().lower() not in (
+            "0", "false", "no", "off"
+        )
+        prof_dir = Path((_os.environ.get("OMNI_CHROME_PROFILE_DIR") or "data/chrome_profile").strip()).expanduser()
+        if offers and not skip_local_ai and sku_resolver_enabled and prof_dir.is_dir():
+            ali_cands = [o for o in offers if str(o.channel or "").lower() == "aliexpress" and "/item/" in (o.url or "").lower()]
+            if ali_cands:
+                try:
+                    import asyncio as _asyncio
+                    from omni_agent.core.aliexpress_sku_resolver import resolve_aliexpress_offer_sku
+
+                    # Prioritize multi-SKU listings first, then cheapest
+                    ali_cands.sort(
+                        key=lambda o: (
+                            0 if o.specs.get("multi_sku_select_model") else 1,
+                            float(o.landed_cost.realistic_landed_uah or 1e9),
+                        )
+                    )
+                    max_sku = max(1, min(8, int(_os.environ.get("OMNI_SKU_MAX_OFFERS", "5") or 5)))
+                    sku_delay = max(0.0, float(_os.environ.get("OMNI_SKU_DELAY_SEC", "6.0") or 6.0))
+                    targets = ali_cands[:max_sku]
+                    if progress_callback is not None:
+                        await progress_callback(
+                            f"🎯 [2.5/4] Уточнюю точні SKU-ціни на AliExpress ({len(targets)} лотів)…"
+                        )
+                    t_sku = _time.monotonic()
+                    resolved_cnt = 0
+                    for idx_s, ao in enumerate(targets):
+                        if idx_s > 0 and sku_delay > 0:
+                            await _asyncio.sleep(sku_delay)
+                        res_sku = await _asyncio.to_thread(
+                            resolve_aliexpress_offer_sku,
+                            ao,
+                            task,
+                            target_aliases=device_aliases,
+                            hard_excludes=hard_excludes,
+                            variant_excludes=variant_excludes,
+                            chrome_profile_dir=prof_dir,
+                            landed_engine=engine,
+                        )
+                        if res_sku.get("status") == "RESOLVED":
+                            resolved_cnt += 1
+                        elif res_sku.get("status") == "ANTIBOT_BLOCKED":
+                            break
+                    tracker.set_timing("sku_resolve_s", round(_time.monotonic() - t_sku, 2))
+                    # Drop offers proven incompatible or out-of-stock at SKU level
+                    kept_sku: list[NormalizedOffer] = []
+                    for o in offers:
+                        if o.specs.get("sku_incompatible_or_oos"):
+                            tracker.record_drop(str(o.channel or "").lower(), "sku_incompatible_or_oos", o.title)
+                            continue
+                        kept_sku.append(o)
+                    if kept_sku:
+                        offers = kept_sku
+                except Exception:
+                    pass
+
         # Panel B: Fraud & Risk Jury (4 deterministic jurors ALWAYS + Risk-Jev when local AI & power allow) + RALC
         t_pb = _time.monotonic()
         if offers:

@@ -706,6 +706,11 @@ class TelegramRelayDaemon:
             f"{prefix}{link_part}\n"
             f"💰 <code>{_fmt_uah(landed)}</code>{disc_badge}{exp_pill} · {_esc(' · '.join(meta_bits))}"
         )
+        sku_label = str(specs.get("sku_selected_label") or "").strip()
+        if sku_label:
+            avail_q = specs.get("sku_avail_qty")
+            stock_s = f" (залишок: {int(avail_q)})" if avail_q is not None and int(avail_q) > 0 else ""
+            out += f"\n🎯 <b>Опція на сайті:</b> <code>{_esc(sku_label[:64])}</code>{_esc(stock_s)}"
         if exp_summary:
             out += f"\n<i>💡 {_esc(exp_summary[:105])}</i>"
         return f"<blockquote>{out}</blockquote>"
