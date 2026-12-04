@@ -243,3 +243,74 @@ def test_multi_model_task_overview_shows_tiers_and_spacing() -> None:
     assert "💡" in html
     assert "\n\n" in html
 
+
+@pytest.mark.asyncio
+async def test_targeted_tier_expansion_s_a_b(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from omni_agent.core.expert_ranker import build_tier_expansion_task, get_tier_expansion_models
+
+    s_mice = get_tier_expansion_models("S", raw_query="Ігрова мишка Bluetooth")
+    a_mice = get_tier_expansion_models("A", raw_query="Ігрова мишка Bluetooth")
+    assert "Zaopin Z2 Mini" in s_mice
+    assert "Keychron M2 Mini" in a_mice
+    assert "Attack Shark X3" not in s_mice
+
+    base_mouse = {
+        "task_id": "TASK-MOUSE-GAMING",
+        "raw_query": "Ігрова мишка під невелику праву долоню Bluetooth",
+        "category": "general",
+        "channels": ["rozetka", "hotline", "aliexpress"],
+    }
+    s_task = build_tier_expansion_task(base_mouse, "S")
+    assert s_task["tier_expansion_target"] == "S"
+    assert any("Zaopin Z2 Mini" in q for q in s_task["channel_queries"]["aliexpress"])
+    assert not any("Attack Shark" in q for q in s_task["channel_queries"]["aliexpress"])
+
+    # Telegram expand_tiers: opens S/A/B/ALL picker, and expand_tier:S: writes narrowed manifest & enqueues
+    tasks_file = tmp_path / "relay_tasks.json"
+    tasks_file.write_text(json.dumps({"manifest_version": "1.0", "tasks": [base_mouse]}), encoding="utf-8")
+    sent_messages: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/sendMessage"):
+            sent_messages.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 7}})
+
+    daemon = TelegramRelayDaemon(
+        bot_token="123:ABC",
+        allowed_chat_ids={12345},
+        tasks_path=tasks_file,
+        harvester_script=tmp_path / "noop.py",
+        output_dir=tmp_path / "out",
+        db_path=tmp_path / "hub.db",
+        use_chrome=False,
+        run_ingest=False,
+        transport=httpx.MockTransport(handler),
+    )
+
+    await daemon.handle_callback(12345, "cb1", "expand_tiers:TASK-MOUSE-GAMING")
+    assert len(sent_messages) == 1
+    picker_cbs = [b["callback_data"] for r in sent_messages[0]["reply_markup"]["inline_keyboard"] for b in r]
+    assert "expand_tier:S:TASK-MOUSE-GAMING" in picker_cbs
+    assert "expand_tier:A:TASK-MOUSE-GAMING" in picker_cbs
+    assert "expand_tier:B:TASK-MOUSE-GAMING" in picker_cbs
+    assert "expand_tier:ALL:TASK-MOUSE-GAMING" in picker_cbs
+
+    captured: list[dict] = []
+
+    async def fake_run(chat_id: int, **kwargs) -> list[dict]:
+        captured.append(kwargs)
+        return []
+
+    monkeypatch.setattr(daemon, "_run_harvest_background", fake_run)
+    await daemon.handle_callback(12345, "cb2", "expand_tier:S:TASK-MOUSE-GAMING")
+    assert daemon._harvest_task is not None
+    await daemon._harvest_task
+    assert len(captured) == 1
+    assert captured[0]["fast_scout"] is True
+    assert captured[0]["wide_scout"] is False
+    mp = captured[0]["custom_manifest_path"]
+    assert mp is not None and mp.exists()
+    written = json.loads(mp.read_text(encoding="utf-8"))["tasks"][0]
+    assert written["tier_expansion_target"] == "S"
+
+

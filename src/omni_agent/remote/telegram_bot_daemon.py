@@ -2767,24 +2767,85 @@ class TelegramRelayDaemon:
 
         if data.startswith("expand_tiers:"):
             tid = data.split(":", 1)[1]
-            short_lbl = self._compact_task_label(self._find_task_label(tid), max_len=30)
-            q_pos, dup = self._enqueue_harvest(
-                chat_id,
-                filter_task_id=tid,
-                fast_scout=True,
-                wide_scout=False,
-                label=f"➕ Тири: {short_lbl}",
-            )
-            if q_pos == 0:
-                await self.answer_callback(callback_id, f"➕ Розширюю тири: {short_lbl}…")
-            else:
-                note = "вже в черзі" if dup else "додано в чергу"
-                await self.answer_callback(callback_id, f"📋 {note} (#{q_pos + 1})")
-                await self.send_message(
+            await self.answer_callback(callback_id)
+            task_obj = self._get_task_from_manifest(tid) or {"task_id": tid, "raw_query": self._find_task_label(tid)}
+            cat = str(task_obj.get("category") or "")
+            raw_q = str(task_obj.get("raw_query") or tid)
+            short_lbl = self._compact_task_label(raw_q, max_len=36)
+            preview_lines = [
+                f"➕ <b>Розширити тири: {_esc(short_lbl)}</b>",
+                "Оберіть, який саме клас моделей дошукати на ваших каналах 👇",
+                "",
+            ]
+            try:
+                from omni_agent.core.expert_ranker import get_tier_expansion_models
+
+                for t_code, icon in (("S", "🏆"), ("A", "🥇"), ("B", "🥈")):
+                    ms = get_tier_expansion_models(t_code, category=cat, raw_query=raw_q, limit=4)
+                    if ms:
+                        preview_lines.append(f"{icon} <b>{t_code}-клас:</b> {_esc(', '.join(ms))}")
+            except Exception:
+                pass
+            tier_kb = {
+                "inline_keyboard": [
+                    [
+                        {"text": "🏆 Тільки S-клас", "callback_data": f"expand_tier:S:{tid[:42]}"},
+                        {"text": "🥇 Тільки A-клас", "callback_data": f"expand_tier:A:{tid[:42]}"},
+                    ],
+                    [
+                        {"text": "🥈 Тільки B-клас", "callback_data": f"expand_tier:B:{tid[:42]}"},
+                        {"text": "🔄 Усі тири (S+A+B)", "callback_data": f"expand_tier:ALL:{tid[:42]}"},
+                    ],
+                    [{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}],
+                ]
+            }
+            await self.send_message(chat_id, "\n".join(preview_lines), parse_mode="HTML", reply_markup=tier_kb)
+            return
+
+        if data.startswith("expand_tier:"):
+            parts = data.split(":", 2)
+            if len(parts) == 3:
+                _, tier_req, tid = parts
+                t_code = (tier_req or "ALL").strip().upper()
+                short_lbl = self._compact_task_label(self._find_task_label(tid), max_len=28)
+                tier_tag = f"{t_code}-клас" if t_code in {"S", "A", "B"} else "усі тири"
+                custom_path: Optional[Path] = None
+                if t_code in {"S", "A", "B"}:
+                    base_task = self._get_task_from_manifest(tid)
+                    if base_task:
+                        try:
+                            from omni_agent.core.expert_ranker import build_tier_expansion_task
+
+                            tier_task = build_tier_expansion_task(base_task, t_code)
+                            self.output_dir.mkdir(parents=True, exist_ok=True)
+                            safe_tid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", tid) or "task"
+                            custom_path = self.output_dir / f"_tg_tier_{t_code}_{safe_tid}.json"
+                            custom_path.write_text(
+                                json.dumps({"manifest_version": "1.0", "tasks": [tier_task]}, ensure_ascii=False, indent=2),
+                                encoding="utf-8",
+                            )
+                        except Exception:
+                            custom_path = None
+                q_pos, dup = self._enqueue_harvest(
                     chat_id,
-                    f"📋 <b>➕ Розширення тирів {note} (#{q_pos + 1})</b>: {_esc(short_lbl)}",
-                    parse_mode="HTML",
+                    filter_task_id=tid,
+                    custom_manifest_path=custom_path,
+                    fast_scout=True,
+                    wide_scout=False,
+                    label=f"➕ {tier_tag}: {short_lbl}",
                 )
+                if q_pos == 0:
+                    await self.answer_callback(callback_id, f"➕ Дошукую {tier_tag}: {short_lbl}…")
+                else:
+                    note = "вже в черзі" if dup else "додано в чергу"
+                    await self.answer_callback(callback_id, f"📋 {tier_tag} {note} (#{q_pos + 1})")
+                    await self.send_message(
+                        chat_id,
+                        f"📋 <b>➕ Розширення ({_esc(tier_tag)}) {note} (#{q_pos + 1})</b>: {_esc(short_lbl)}",
+                        parse_mode="HTML",
+                    )
+            else:
+                await self.answer_callback(callback_id, "Некоректний тир")
             return
 
         if data.startswith("show:"):

@@ -260,3 +260,135 @@ def get_tier_legend_uk(category: str = "", raw_query: str = "") -> str:
         "🥉 <b>C/D-клас (&lt;68):</b> базовий бюджет або неперевірені OEM-моделі"
     )
 
+
+_TIER_EXPANSION_CATALOG: dict[str, dict[str, tuple[str, ...]]] = {
+    "gaming_mouse": {
+        "S": (
+            "Zaopin Z2 Mini",
+            "Mchose L7 Pro",
+            "Lamzu Atlantis Mini",
+            "Pulsar Xlite V3 Mini",
+            "ASUS ROG Harpe Ace Mini",
+        ),
+        "A": (
+            "Keychron M2 Mini",
+            "Keychron M3 Mini",
+            "Zaopin Z1 Pro",
+            "Incott G23",
+            "Darmoshark M3s",
+            "VXE R1 Pro",
+        ),
+        "B": (
+            "Attack Shark X3",
+            "VXE R1",
+            "Ajazz AJ159",
+            "Kysona M600",
+            "Attack Shark R1",
+        ),
+    },
+    "screen_protector": {
+        "S": (
+            "Spigen Glas.tR EZ Fit",
+            "TORRAS",
+            "FLOLAB",
+            "Whitestone Dome",
+        ),
+        "A": (
+            "Ringke Easy Slide",
+            "Benks",
+            "ESR Armorite",
+            "IMBZBK",
+            "Hoda AR",
+            "Blueo AR",
+            "WSKEN",
+        ),
+        "B": (
+            "Nillkin H+ Pro",
+            "SmartDevil",
+            "Ibywind",
+            "3mk",
+        ),
+    },
+}
+
+
+def get_tier_expansion_models(
+    tier: str,
+    *,
+    category: str = "",
+    raw_query: str = "",
+    limit: int = 5,
+) -> list[str]:
+    """Return curated model/brand names strictly for the requested tier ('S', 'A', or 'B')."""
+    t_code = (tier or "").strip().upper()
+    domain = _detect_expert_domain(category, raw_query, "")
+    dom_map = _TIER_EXPANSION_CATALOG.get(domain) or {}
+    models = list(dom_map.get(t_code) or ())
+    return models[: max(1, int(limit))]
+
+
+def build_tier_expansion_task(base_task: dict[str, Any], tier: str) -> dict[str, Any]:
+    """
+    Create a focused task manifest copy that searches ONLY models from the requested tier ('S'/'A'/'B').
+    For tier='ALL' or domains without a curated catalog, returns a shallow copy of base_task.
+    """
+    import copy
+
+    t_code = (tier or "ALL").strip().upper()
+    task_copy = copy.deepcopy(base_task)
+    if t_code not in {"S", "A", "B"}:
+        return task_copy
+
+    cat = str(task_copy.get("category") or "")
+    raw_q = str(task_copy.get("raw_query") or "")
+    domain = _detect_expert_domain(cat, raw_q, "")
+    models = get_tier_expansion_models(t_code, category=cat, raw_query=raw_q, limit=5)
+    if not models:
+        return task_copy
+
+    # Extract device suffix for screen protectors (e.g., "Pixel 10 Pro", "iPhone 16 Pro")
+    dev_ctx = ""
+    if domain == "screen_protector":
+        m_dev = re.search(
+            r"\b(?:Google\s+Pixel\s+\d+\s*(?:Pro)?|Pixel\s+\d+\s*(?:Pro)?|iPhone\s+\d+\s*(?:Pro)?|Galaxy\s+S\d+\s*(?:Ultra|Plus)?)\b",
+            raw_q,
+            re.IGNORECASE,
+        )
+        if m_dev:
+            dev_ctx = m_dev.group(0).strip()
+
+    channels = [str(c).strip().lower() for c in (task_copy.get("channels") or []) if str(c).strip()]
+    if not channels:
+        channels = ["rozetka", "prom", "aliexpress", "amazon_de"]
+
+    ch_queries: dict[str, list[str]] = {}
+    all_search_queries: list[str] = []
+    for ch in channels:
+        q_list: list[str] = []
+        for m in models:
+            if domain == "screen_protector":
+                if ch in {"rozetka", "prom", "hotline", "olx"}:
+                    q_s = f"захисне скло {m} {dev_ctx}".strip()
+                elif ch in {"amazon_de", "idealo_de"}:
+                    q_s = f"{m} {dev_ctx} Panzerglas".strip()
+                else:
+                    q_s = f"{m} {dev_ctx} tempered glass".strip()
+            elif domain == "gaming_mouse":
+                if ch == "aliexpress":
+                    q_s = f"{m} wireless gaming mouse"
+                else:
+                    q_s = m
+            else:
+                q_s = m
+            q_list.append(q_s)
+            if q_s not in all_search_queries:
+                all_search_queries.append(q_s)
+        ch_queries[ch] = q_list
+
+    task_copy["canonical_mpns"] = list(models)
+    task_copy["search_queries"] = all_search_queries[:8]
+    task_copy["channel_queries"] = ch_queries
+    task_copy["tier_expansion_target"] = t_code
+    return task_copy
+
+
