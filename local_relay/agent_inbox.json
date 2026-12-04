@@ -6258,7 +6258,51 @@
         "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
         "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
       ]
+    },
+    {
+      "report_id": "REP-20261204161924-TASK-CRIMP-006",
+      "created_at": "2026-12-04T16:19:24.919780+00:00",
+      "task_id": "TASK-CRIMP-006",
+      "user_note": "Не можна скинути в архів і позначити купленим, коли не було пошуку чи хз чому. Хотів помітити, що купив гідравлічну обжимку на пром.юа за 1500грн.",
+      "last_run_summary": "Ще не запускався",
+      "task_config": {
+        "task_id": "TASK-CRIMP-006",
+        "raw_query": "Гідравлічна обжимка силових наконечників YQK-70 (4-70 мм²)",
+        "canonical_mpns": [
+          "YQK-70"
+        ],
+        "queries_i18n": {
+          "uk": "Гідравлічний прес YQK-70",
+          "en": "YQK-70 hydraulic crimping tool 4-70mm2"
+        },
+        "search_queries": [
+          "YQK-70",
+          "YQK-70 hydraulic crimping tool"
+        ],
+        "category": "general",
+        "allowed_conditions": [
+          "brand_new",
+          "open_box"
+        ],
+        "max_budget_uah": 2500.0,
+        "target_price_uah": 1400.0,
+        "estimated_weight_kg": 2.6,
+        "customs_mode": "standard_150eur",
+        "pickup_regions": [],
+        "require_local_pickup": false,
+        "channels": [
+          "prom",
+          "rozetka",
+          "aliexpress"
+        ]
+      },
+      "total_offers": 0,
+      "channel_counts": {},
+      "models_summary": [],
+      "top_15_offers": [],
+      "manual_links": [],
+      "purchases_logged": 6
     }
   ],
-  "updated_at": "2026-12-04T12:31:57.089784+00:00"
+  "updated_at": "2026-12-04T16:19:24.926121+00:00"
 }

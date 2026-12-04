@@ -65,6 +65,20 @@
       "landed_uah": 465.0,
       "decision": "BOUGHT",
       "notes": "Замовлено для Анни (iPhone 16 Pro 6.3\") на Rozetka з рамкою-аплікатором."
+    },
+    {
+      "purchase_id": "PUR-202612041616-manual_588",
+      "purchased_at": "2026-12-04T16:16:19.732288+00:00",
+      "offer_id": "manual_588091886d",
+      "task_id": "TASK-GLASS-PIXEL10PRO",
+      "canonical_id": "",
+      "title": "https://rozetka.com.ua/ua/459349139/p459349139/ ось тут купив два чохла на розетці. Які ти радив",
+      "channel": "manual",
+      "url": "",
+      "price_raw": 0.0,
+      "currency": "UAH",
+      "landed_uah": 0.0,
+      "decision": "BOUGHT"
     }
   ]
 }
