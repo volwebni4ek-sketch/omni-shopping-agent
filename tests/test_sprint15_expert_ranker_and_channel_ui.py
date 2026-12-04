@@ -458,6 +458,30 @@ def test_archived_tasks_never_reappear_in_load_tasks_manifest(tmp_path: Path) ->
     assert "TASK-GLASS-IPHONE16PRO" in [t["task_id"] for t in loaded_after["tasks"]]
 
 
+def test_laser_level_expert_tiers_and_expansion() -> None:
+    from omni_agent.core.expert_ranker import get_tier_expansion_models, get_tier_legend_uk
+    from omni_agent.core.pipeline_telemetry import matches_positive_category_guard
+
+    s_lvl = evaluate_offer_expertise("Huepar S04CG 4D 16 Lines Green Laser Level OSRAM Type-C", category="laser_level")
+    a_lvl = evaluate_offer_expertise("Clubiona IE16 4D 16 Lines Green Laser Level Li-ion", category="laser_level")
+    b_lvl = evaluate_offer_expertise("Hilda 4D 16 Lines Green Laser Level", category="laser_level")
+    c_lvl = evaluate_offer_expertise("Bosch Quigo 2 Lines Red Beam Cross Line Laser", category="laser_level")
+
+    assert s_lvl["expert_tier"] == "S"
+    assert a_lvl["expert_tier"] in {"S", "A"}
+    assert b_lvl["expert_tier"] == "B"
+    assert c_lvl["expert_tier"] in {"C", "D"}
+    assert s_lvl["expert_score"] > a_lvl["expert_score"] > b_lvl["expert_score"] > c_lvl["expert_score"]
+
+    assert "Huepar S04CG" in get_tier_expansion_models("S", category="laser_level")
+    assert "Clubiona IE16" in get_tier_expansion_models("A", category="laser_level")
+    assert "Huepar" in get_tier_legend_uk(category="laser_level")
+
+    assert matches_positive_category_guard("Штатив алюмінієвий 1.5м", "laser_level") is False
+    assert matches_positive_category_guard("Лазерний рівень Huepar 903CG 3D зелений", "laser_level") is True
+
+
+
 
 
 

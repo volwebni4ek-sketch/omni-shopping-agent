@@ -78,6 +78,29 @@
       "landed_uah": 1500.0,
       "decision": "BOUGHT",
       "notes": "Куплено на Prom.ua за 1500 грн (зафіксовано з репорту REP-20261204161924)."
+    },
+    {
+      "purchase_id": "PUR-20261204-GLASS-PIXEL10PRO",
+      "purchased_at": "2026-12-04T22:54:51.056156+00:00",
+      "task_id": "TASK-GLASS-PIXEL10PRO",
+      "model": "Захисне скло Google Pixel 10 Pro (6.3\")",
+      "title": "Захисне скло Google Pixel 10 Pro (підтверджено покупку користувачем)",
+      "channel": "aliexpress",
+      "decision": "BOUGHT",
+      "notes": "Куплено за рекомендацією з чату."
+    },
+    {
+      "purchase_id": "PUR-20261204-MOUSE-ATTACKSHARK-X3",
+      "purchased_at": "2026-12-04T22:54:51.056156+00:00",
+      "task_id": "TASK-MOUSE-GAMING",
+      "model": "Attack Shark X3 (PAW3395, Tri-Mode BT, 49g)",
+      "title": "Attack Shark X3 Wireless Gaming Mouse PAW3395 Tri-Mode Bluetooth",
+      "channel": "aliexpress",
+      "price_raw": 30.0,
+      "currency": "USD",
+      "landed_uah": 1274.0,
+      "decision": "BOUGHT",
+      "notes": "Замовлено на AliExpress за $30 (~1 274 ₴ проти 1 900–2 000 ₴ в Україні)."
     }
   ]
 }

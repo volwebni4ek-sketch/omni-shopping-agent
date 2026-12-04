@@ -222,6 +222,17 @@ GAMING_MOUSE_POSITIVE_KEYWORDS: tuple[str, ...] = (
     "mysz",
 )
 
+LASER_LEVEL_POSITIVE_KEYWORDS: tuple[str, ...] = (
+    "рівень",
+    "уровень",
+    "нівелір",
+    "нивелир",
+    "laser level",
+    "лазерн",
+    "linienlaser",
+    "kreuzlinienlaser",
+)
+
 
 def matches_positive_category_guard(title: str, category: str) -> bool:
     """
@@ -230,6 +241,7 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
     For ``screen_protector``, rejects phone cases/covers that omit the word ``case``
     unless the title explicitly includes a known glass/protector keyword.
     For ``gaming_mouse``, rejects off-category hardware (dongles, batteries, chargers).
+    For ``laser_level``, rejects standalone tripods, batteries, and unrelated accessories.
     """
     cat = (category or "").strip().lower()
     lowered = (title or "").lower()
@@ -237,4 +249,6 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
         return any(kw in lowered for kw in SCREEN_PROTECTOR_POSITIVE_KEYWORDS)
     if cat in {"gaming_mouse", "mouse"}:
         return any(kw in lowered for kw in GAMING_MOUSE_POSITIVE_KEYWORDS)
+    if cat == "laser_level":
+        return any(kw in lowered for kw in LASER_LEVEL_POSITIVE_KEYWORDS)
     return True

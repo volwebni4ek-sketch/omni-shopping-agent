@@ -862,8 +862,8 @@ class TelegramRelayDaemon:
         cps = bundle.get("canonical_products") or []
         cp_by_id = {str(cp.get("canonical_id") or ""): cp for cp in cps if cp.get("canonical_id")}
 
-        use_brand_grouping = cat in {"screen_protector", "gaming_mouse", "mouse"} or any(
-            k in raw_q.lower() for k in ("мишк", "мышк", "gaming mouse", "zaopin", "keychron m")
+        use_brand_grouping = cat in {"screen_protector", "gaming_mouse", "mouse", "laser_level"} or any(
+            k in raw_q.lower() for k in ("мишк", "мышк", "gaming mouse", "zaopin", "keychron m", "лазерний рівень", "нівелір", "laser level")
         )
         buckets: dict[str, list[dict[str, Any]]] = {}
         brand_label_by_key: dict[str, str] = {}

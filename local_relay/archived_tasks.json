@@ -362,6 +362,231 @@
       "archived_at": "2026-12-04T16:28:25.942114+00:00",
       "archive_reason": "purchased",
       "purchased_title": "Гідравлічна обжимка YQK-70 (Prom.ua, 1500 ₴)"
+    },
+    {
+      "task_id": "TASK-GLASS-PIXEL10PRO",
+      "target_device_id": "DEV-PHONE-PIXEL10PRO",
+      "raw_query": "Захисне скло Google Pixel 10 Pro (6.3\" НЕ XL, ультразвук): Spigen EZ Fit / Ringke / Nillkin / SmartDevil / Ibywind / WSKEN / amFilm / Blueo",
+      "canonical_mpns": [
+        "AGL08442",
+        "Glas.tR EZ Fit",
+        "AluminaCore",
+        "Easy Slide",
+        "Nillkin",
+        "SmartDevil",
+        "Ibywind",
+        "WSKEN",
+        "Blueo",
+        "Benks",
+        "amFilm",
+        "UltraGlass",
+        "Whitestone"
+      ],
+      "queries_i18n": {
+        "uk": "захисне скло Google Pixel 10 Pro",
+        "en": "Google Pixel 10 Pro tempered glass ultrasonic",
+        "de": "Google Pixel 10 Pro Panzerglas"
+      },
+      "search_queries": [
+        "Spigen Glas.tR EZ Fit Pixel 10 Pro",
+        "Ringke Easy Slide Pixel 10 Pro",
+        "Nillkin Pixel 10 Pro tempered glass",
+        "SmartDevil Pixel 10 Pro glass",
+        "Ibywind Pixel 10 Pro glass",
+        "amFilm OneTouch Pixel 10 Pro"
+      ],
+      "channel_queries": {
+        "rozetka": [
+          "захисне скло Pixel 10 Pro",
+          "захисне скло Spigen Pixel 10 Pro",
+          "захисне скло Ringke Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 9 Pro",
+          "захисне скло Spigen AGL08442"
+        ],
+        "prom": [
+          "захисне скло Spigen Pixel 10 Pro",
+          "захисне скло Ringke Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 10 Pro",
+          "захисне скло Nillkin Pixel 9 Pro",
+          "захисне скло Google Pixel 10 Pro"
+        ],
+        "aliexpress": [
+          "IMBZBK Pixel 9 Pro 10 Pro tempered glass",
+          "Ibywind Pixel 9 Pro 10 Pro tempered glass",
+          "Hoda Pixel 9 Pro 10 Pro AR tempered glass",
+          "Nillkin Pixel 9 Pro 10 Pro tempered glass",
+          "Ringke Easy Slide Pixel 9 Pro 10 Pro glass",
+          "Spigen EZ Fit Pixel 9 Pro 10 Pro glass"
+        ],
+        "amazon_de": [
+          "Spigen Glas.tR EZ Fit Pixel 10 Pro",
+          "amFilm OneTouch Pixel 10 Pro",
+          "Ringke Easy Slide Pixel 10 Pro",
+          "UltraGlass Pixel 10 Pro"
+        ]
+      },
+      "exclude_keywords": [
+        "XL",
+        "Pro XL",
+        "10 Pro XL",
+        "9 Pro XL",
+        "Fold",
+        "Pro Fold",
+        "6.8",
+        "10a",
+        "9a",
+        "Optik",
+        "на камеру",
+        "для камери",
+        "camera lens",
+        "camera protector",
+        "чохол",
+        "чехол",
+        "case",
+        "смартфон",
+        "телефон",
+        "128GB",
+        "256GB",
+        "512GB",
+        "Privacy",
+        "Sichtschutz",
+        "Антишпіон",
+        "Антишпион",
+        "гідрогел",
+        "гидрогел",
+        "hydrogel",
+        "плівка",
+        "пленка"
+      ],
+      "category": "screen_protector",
+      "allowed_conditions": [
+        "brand_new"
+      ],
+      "min_budget_uah": 250.0,
+      "min_budget_by_channel": {
+        "aliexpress": 130.0
+      },
+      "max_budget_uah": 2200.0,
+      "target_price_uah": 650.0,
+      "estimated_weight_kg": 0.15,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "rozetka",
+        "prom",
+        "aliexpress",
+        "amazon_de"
+      ],
+      "archived_at": "2026-12-04T22:54:51.056156+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "Захисне скло Google Pixel 10 Pro (підтверджено покупку)"
+    },
+    {
+      "task_id": "TASK-MOUSE-GAMING",
+      "raw_query": "Ігрова мишка під невелику праву долоню + Bluetooth (Ешелон 2-3, $35-$85): Zaopin Z2 Mini / Zaopin Z1 Pro / Mchose L7 Pro / Keychron M2 Mini / Keychron M3 Mini / VXE R1 Pro / Attack Shark X3",
+      "canonical_mpns": [
+        "Zaopin Z2 Mini",
+        "Zaopin Z1 Pro",
+        "Mchose L7",
+        "Keychron M2 Mini",
+        "Keychron M3 Mini",
+        "VXE R1 Pro",
+        "Attack Shark X3"
+      ],
+      "queries_i18n": {
+        "uk": "ігрова мишка бездротова Bluetooth Zaopin Keychron M2 Mini VXE R1 Pro Attack Shark X3",
+        "en": "Zaopin Z2 Mini Z1 Pro Mchose L7 Keychron M2 Mini wireless gaming mouse Bluetooth",
+        "de": "Keychron M2 Mini M3 Mini Zaopin wireless gaming Maus"
+      },
+      "search_queries": [
+        "Zaopin Z2 Mini wireless mouse",
+        "Zaopin Z1 Pro wireless mouse",
+        "Mchose L7 Pro wireless mouse",
+        "Keychron M2 Mini wireless mouse",
+        "Keychron M3 Mini wireless mouse",
+        "VXE R1 Pro wireless mouse",
+        "Attack Shark X3 wireless mouse"
+      ],
+      "channel_queries": {
+        "rozetka": [
+          "Keychron M2 Mini",
+          "Keychron M3 Mini",
+          "Attack Shark X3",
+          "VXE R1 Pro",
+          "Zaopin Z1 Pro"
+        ],
+        "prom": [
+          "Zaopin Z2 Mini",
+          "Zaopin Z1 Pro",
+          "Keychron M2 Mini",
+          "Keychron M3 Mini",
+          "Attack Shark X3",
+          "VXE R1 Pro"
+        ],
+        "aliexpress": [
+          "Zaopin Z2 Mini wireless gaming mouse",
+          "Zaopin Z1 Pro PAW3395 mouse",
+          "Mchose L7 Pro wireless gaming mouse",
+          "VXE R1 Pro wireless gaming mouse",
+          "Attack Shark X3 PAW3395 mouse"
+        ],
+        "amazon_de": [
+          "Keychron M2 Mini wireless mouse",
+          "Keychron M3 Mini wireless mouse",
+          "Attack Shark X3 mouse"
+        ],
+        "hotline": [
+          "Keychron M2 Mini",
+          "Keychron M3 Mini",
+          "Attack Shark X3",
+          "VXE R1 Pro",
+          "Zaopin Z1 Pro",
+          "Zaopin Z2 Mini"
+        ]
+      },
+      "exclude_keywords": [
+        "glides",
+        "skates",
+        "ніжки",
+        "ножки",
+        "grip tape",
+        "гріпси",
+        "наклейки",
+        "кабель",
+        "cable",
+        "dongle only",
+        "ресивер",
+        "приймач",
+        "чохол",
+        "case",
+        "килимок",
+        "mousepad",
+        "коврик"
+      ],
+      "category": "gaming_mouse",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "min_budget_uah": 1100.0,
+      "max_budget_uah": 4000.0,
+      "target_price_uah": 2200.0,
+      "estimated_weight_kg": 0.25,
+      "customs_mode": "standard_150eur",
+      "pickup_regions": [],
+      "require_local_pickup": false,
+      "channels": [
+        "rozetka",
+        "hotline",
+        "prom",
+        "aliexpress",
+        "amazon_de"
+      ],
+      "archived_at": "2026-12-04T22:54:51.056156+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "Attack Shark X3 Wireless PAW3395 Bluetooth (AliExpress, $30)"
     }
   ]
 }

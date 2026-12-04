@@ -69,6 +69,32 @@ _GAMING_MOUSE_MODELS: tuple[tuple[re.Pattern[str], str, float, str], ...] = (
     (re.compile(r"\bbloody\b|\ba4tech\b", re.I), "Bloody / A4Tech", 55.0, "Застарілий мас-маркет: важка, слабкий сенсор для сучасних ігор"),
 )
 
+_LASER_LEVEL_MODELS: tuple[tuple[re.Pattern[str], str, float, str], ...] = (
+    (re.compile(r"\bleica\s+lino\b", re.I), "Leica Lino", 96.0, "Профі-еталон: швейцарська оптика, точність ±2 мм/10 м, IP54/IP65"),
+    (re.compile(r"\bbosch\s+gll\s*3[\-\s]?80\s*g\b", re.I), "Bosch GLL 3-80 G", 95.0, "Профі-еталон: 3×360° зелений промінь, ударостійкий корпус, офіційна гарантія"),
+    (re.compile(r"\bdewalt\s+(?:dw|dce)089", re.I), "DeWalt 3x360 Green", 94.0, "Профі-клас: невбивний корпус, акумулятор 12V/18V XR, топ-яскравість"),
+    (re.compile(r"\bhuepar\s+s04cg\b|\bhuepar\s+s03cg\b", re.I), "Huepar S04CG/S03CG", 91.0, "Флагман Huepar: 4D/3D OSRAM зелений, LCD-дисплей, Bluetooth/пульт, метал-башти, Type-C"),
+    (re.compile(r"\bbosch\s+gll\b", re.I), "Bosch Professional GLL", 89.0, "Профі-серія Bosch: висока надійність, але часто 2 лінії у молодших моделях"),
+    (re.compile(r"\bdewalt\b", re.I), "DeWalt", 89.0, "Профі-інструмент: надійний маятник і захист від падінь"),
+    (re.compile(r"\bhuepar\s+(?:903cg|902cg|b03cg|603cg|gf360g|p04cg)\b", re.I), "Huepar Pro 3D/4D", 86.0, "Золотий стандарт Ali/UA: яскравий OSRAM зелений, Li-ion + Type-C, пульс-режим"),
+    (re.compile(r"\bfukuda\s+mw[\-\s]?94d|\bfukuda\s+mw[\-\s]?93t", re.I), "Fukuda 4D/3D", 85.0, "Хіт майстрів: тонкий яскравий промінь Sharp/OSRAM, точність ±2 мм/10 м, 2 АКБ"),
+    (re.compile(r"\bclubiona\s+(?:ie16|ie12|zk12g|md16g)\b", re.I), "Clubiona 4D/3D", 84.0, "Надійний заводський бренд: якісний діод OSRAM, чесний Li-ion, гарна комплектація"),
+    (re.compile(r"\bfirecore\s+(?:f94t|f93t|g30)\b", re.I), "Firecore 4D/3D", 83.0, "Сильний A-клас: OSRAM зелений, гарна збірка, стабільне самовирівнювання"),
+    (re.compile(r"\bkapro\b", re.I), "Kapro", 83.0, "Ізраїльський бренд: точна оптика та надійний маятник"),
+    (re.compile(r"\bhuepar\b", re.I), "Huepar", 82.0, "Перевірений бренд #1 на AliExpress: стабільна точність і сервіс"),
+    (re.compile(r"\bfukuda\b", re.I), "Fukuda", 81.0, "Перевірений китайський профі-мідл: яскравий зелений діод, гарна збірка"),
+    (re.compile(r"\bclubiona\b", re.I), "Clubiona", 80.0, "Перевірений заводський Китай: якісний промінь, але перевіряй комплектацію"),
+    (re.compile(r"\bfirecore\b", re.I), "Firecore", 79.0, "Надійний мідл: чесна точність ±3 мм/10 м, яскравий зелений промінь"),
+    (re.compile(r"\bada\s+(?:cube|proliner)\b", re.I), "ADA Instruments", 78.0, "Добрий будівельний бренд: точна заводська юстировка, але дорожчий за Ali"),
+    (re.compile(r"\bdnipro[\-\s]?m\b", re.I), "Dnipro-M", 75.0, "Зручна гарантія 3 роки в Україні, але по начинці це OEM рівня B-класу"),
+    (re.compile(r"\bcigman\b", re.I), "Cigman", 74.0, "Популярний Amazon/Ali 3D-рівень: непогана збірка, 360° зелений промінь"),
+    (re.compile(r"\bdekopro\b|\bdeko\s+(?:dkll|ll12)", re.I), "DEKO / Dekopro", 73.0, "Народний ремонтний 3D/4D: гарна комплектація, але точність ~±3 мм/10 м"),
+    (re.compile(r"\bhilda\b", re.I), "Hilda", 71.0, "Бюджетний 4D 16 ліній: 2 АКБ і кейс за малі гроші, але пластикові башти"),
+    (re.compile(r"\bpracmanu\b", re.I), "Pracmanu", 69.0, "Бюджетний 4D з Ali: норм для дому/ремонту, але буває розбіг калібрування"),
+    (re.compile(r"\bintertool\b|\bsigma\b|\byato\b", re.I), "Intertool / Yato", 67.0, "Базовий локальний бренд: гарантія в УА, але часто менше ліній за ту ж ціну"),
+    (re.compile(r"\bbosch\s+(?:quigo|universallevel)\b", re.I), "Bosch Побутовий", 62.0, "Побутова зелена серія: лише простий хрест 2 лінії, слабкий вдень"),
+)
+
 
 def _score_to_tier(score: float) -> tuple[str, str]:
     if score >= 88.0:
@@ -88,6 +114,8 @@ def _detect_expert_domain(category: str, raw_query: str, title: str) -> str:
         return "screen_protector"
     if cat in {"gaming_mouse", "mouse"}:
         return "gaming_mouse"
+    if cat == "laser_level":
+        return "laser_level"
     combined = f"{cat} {raw_query} {title}".lower()
     if any(
         k in combined
@@ -112,6 +140,8 @@ def _detect_expert_domain(category: str, raw_query: str, title: str) -> str:
         return "screen_protector"
     if any(k in combined for k in ("мишк", "мышк", "gaming mouse", "wireless mouse", "zaopin", "mchose", "vxe r1", "attack shark", "keychron m2", "keychron m3", "paw3395")):
         return "gaming_mouse"
+    if any(k in combined for k in ("лазерний рівень", "лазерный уровень", "нівелір", "нивелир", "laser level", "huepar", "clubiona", "fukuda", "firecore", "dkll12", "gll 3-80")):
+        return "laser_level"
     return "general"
 
 
@@ -209,6 +239,51 @@ def evaluate_offer_expertise(
             "expert_summary_uk": summary,
         }
 
+    if domain == "laser_level":
+        brand = ""
+        score = 52.0
+        summary = "Невідомий OEM-рівень — перевіряй точність, башти та реальні відгуки"
+        for pat, bname, bscore, bsummary in _LASER_LEVEL_MODELS:
+            if pat.search(t):
+                brand = bname
+                score = bscore
+                summary = bsummary
+                break
+
+        bonuses = []
+        if re.search(r"\b(?:4d|16\s*lin|16\s*лін|16\s*лин|4\s*[x×]\s*360)", t_low):
+            score += 3.0
+            bonuses.append("4D 16 ліній")
+        elif re.search(r"\b(?:3d|12\s*lin|12\s*лін|12\s*лин|3\s*[x×]\s*360)", t_low):
+            score += 2.0
+            bonuses.append("3D 12 ліній")
+        elif re.search(r"\b(?:2\s*lin|2\s*лін|2\s*лин|1v1h|cross\s*line)\b", t_low):
+            score -= 6.0
+
+        if re.search(r"\b(?:osram|sharp)\b", t_low):
+            score += 2.5
+            bonuses.append("діод OSRAM/Sharp")
+        if re.search(r"\b(?:type[\-\s]?c|usb[\-\s]?c|li[\-\s]?ion|літій|акумулятор|battery)\b", t_low):
+            score += 1.5
+            bonuses.append("Li-ion")
+        if re.search(r"\b(?:green|зелен|grün)\b", t_low):
+            score += 1.5
+        elif re.search(r"\b(?:red\s+beam|червон|красн)\b", t_low):
+            score -= 5.0
+
+        score = round(max(10.0, min(99.0, score)), 1)
+        tier, badge = _score_to_tier(score)
+        if bonuses:
+            summary = f"{summary} (+{', '.join(bonuses[:2])})"
+        return {
+            "expert_domain": domain,
+            "expert_score": score,
+            "expert_tier": tier,
+            "expert_badge": badge,
+            "expert_brand": brand,
+            "expert_summary_uk": summary,
+        }
+
     # Universal fallback based on DomainSpecScorer quality_score
     q_val = float(base_quality_score or 0.0)
     score = round(max(10.0, min(99.0, q_val if q_val > 0 else 65.0)), 1)
@@ -252,6 +327,16 @@ def get_tier_legend_uk(category: str = "", raw_query: str = "") -> str:
             "🥈 <b>B-клас (~280–500 ₴):</b> народний хіт Ali/UA, чесне скло без вау-олеофобки "
             "(Nillkin H+/CP+ Pro, SmartDevil, Ibywind)\n"
             "🥉 <b>C/D-клас (&lt;300 ₴):</b> OEM-бюджет або ноунейм «100D», швидко затирається (Hoco, Baseus, 2E)"
+        )
+    if domain == "laser_level":
+        return (
+            "🏆 <b>S-клас (~5 500–15 000+ ₴):</b> профі-еталон, ±2 мм/10 м, OSRAM зелений, метал-башти/IP54, BT/LCD "
+            "(Huepar S04CG, Bosch GLL 3-80 G, DeWalt 089G, Leica Lino)\n"
+            "🥇 <b>A-клас (~2 500–5 500 ₴):</b> золотий стандарт 3D/4D (12–16 ліній), OSRAM/Sharp зелений, Li-ion + Type-C "
+            "(Huepar 903CG/B03CG, Clubiona IE16, Fukuda MW-94D-4GX, Firecore F94T)\n"
+            "🥈 <b>B-клас (~1 200–2 500 ₴):</b> добрий ремонтний 3D/4D зелений, 2 АКБ і кейс, ±3 мм/10 м "
+            "(DEKO/Dekopro, Hilda 4D, Cigman, Dnipro-M ML-330G)\n"
+            "🥉 <b>C/D-клас (&lt;1 200 ₴):</b> 2-лінійний хрест, червоний промінь, AA-батарейки або ноунейм без калібрування"
         )
     return (
         "🏆 <b>S-клас (88+):</b> флагманські характеристики та топові бренди\n"
@@ -307,6 +392,29 @@ _TIER_EXPANSION_CATALOG: dict[str, dict[str, tuple[str, ...]]] = {
             "SmartDevil",
             "Ibywind",
             "3mk",
+        ),
+    },
+    "laser_level": {
+        "S": (
+            "Huepar S04CG",
+            "Huepar S03CG",
+            "Bosch GLL 3-80 G",
+            "DeWalt DW089LG",
+            "Leica Lino L2P5G",
+        ),
+        "A": (
+            "Huepar 903CG",
+            "Huepar B03CG",
+            "Clubiona IE16",
+            "Fukuda MW-94D-4GX",
+            "Firecore F94T-XG",
+        ),
+        "B": (
+            "Dekopro DKLL12PB2",
+            "Hilda 4D 16 lines",
+            "Cigman CM-701",
+            "Dnipro-M ML-330G",
+            "Pracmanu 4D 16 lines",
         ),
     },
 }
@@ -378,6 +486,13 @@ def build_tier_expansion_task(base_task: dict[str, Any], tier: str) -> dict[str,
                     q_s = f"{m} wireless gaming mouse"
                 else:
                     q_s = m
+            elif domain == "laser_level":
+                if ch == "aliexpress":
+                    q_s = f"{m} green laser level"
+                elif ch in {"rozetka", "prom", "hotline"}:
+                    q_s = f"лазерний рівень {m}"
+                else:
+                    q_s = f"{m} Laser"
             else:
                 q_s = m
             q_list.append(q_s)
