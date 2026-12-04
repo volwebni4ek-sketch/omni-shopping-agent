@@ -5570,7 +5570,695 @@
         "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
         "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
       ]
+    },
+    {
+      "report_id": "REP-20261204123157-TASK-GLASS-PIXEL",
+      "created_at": "2026-12-04T12:31:57.086203+00:00",
+      "task_id": "TASK-GLASS-PIXEL10PRO",
+      "user_note": "(без коментаря)",
+      "last_run_summary": "✅ Оновлено ціни для 1 товар(ів) о 12:20 UTC (стор.: 2, 391с)",
+      "task_config": {
+        "task_id": "TASK-GLASS-PIXEL10PRO",
+        "target_device_id": "DEV-PHONE-PIXEL10PRO",
+        "raw_query": "Захисне скло Google Pixel 10 Pro (6.3\" НЕ XL, ультразвук): Spigen EZ Fit / Ringke / Nillkin / SmartDevil / Ibywind / WSKEN / amFilm / Blueo",
+        "canonical_mpns": [
+          "AGL08442",
+          "Glas.tR EZ Fit",
+          "AluminaCore",
+          "Easy Slide",
+          "Nillkin",
+          "SmartDevil",
+          "Ibywind",
+          "WSKEN",
+          "Blueo",
+          "Benks",
+          "amFilm",
+          "UltraGlass",
+          "Whitestone"
+        ],
+        "queries_i18n": {
+          "uk": "захисне скло Google Pixel 10 Pro",
+          "en": "Google Pixel 10 Pro tempered glass ultrasonic",
+          "de": "Google Pixel 10 Pro Panzerglas"
+        },
+        "search_queries": [
+          "Spigen Glas.tR EZ Fit Pixel 10 Pro",
+          "Ringke Easy Slide Pixel 10 Pro",
+          "Nillkin Pixel 10 Pro tempered glass",
+          "SmartDevil Pixel 10 Pro glass",
+          "Ibywind Pixel 10 Pro glass",
+          "amFilm OneTouch Pixel 10 Pro"
+        ],
+        "channel_queries": {
+          "rozetka": [
+            "захисне скло Pixel 10 Pro",
+            "захисне скло Spigen Pixel 10 Pro",
+            "захисне скло Ringke Pixel 10 Pro",
+            "захисне скло Nillkin Pixel 10 Pro",
+            "захисне скло Nillkin Pixel 9 Pro",
+            "захисне скло Spigen AGL08442"
+          ],
+          "prom": [
+            "захисне скло Spigen Pixel 10 Pro",
+            "захисне скло Ringke Pixel 10 Pro",
+            "захисне скло Nillkin Pixel 10 Pro",
+            "захисне скло Nillkin Pixel 9 Pro",
+            "захисне скло Google Pixel 10 Pro"
+          ],
+          "aliexpress": [
+            "Nillkin Pixel 10 Pro tempered glass",
+            "SmartDevil Pixel 10 Pro glass",
+            "Ibywind Pixel 10 Pro tempered glass",
+            "WSKEN Pixel 10 Pro tempered glass",
+            "Pixel 10 Pro ultrasonic tempered glass"
+          ],
+          "amazon_de": [
+            "Spigen Glas.tR EZ Fit Pixel 10 Pro",
+            "amFilm OneTouch Pixel 10 Pro",
+            "Ringke Easy Slide Pixel 10 Pro",
+            "UltraGlass Pixel 10 Pro"
+          ]
+        },
+        "exclude_keywords": [
+          "XL",
+          "Pro XL",
+          "10 Pro XL",
+          "9 Pro XL",
+          "Fold",
+          "Pro Fold",
+          "6.8",
+          "10a",
+          "9a",
+          "Optik",
+          "на камеру",
+          "для камери",
+          "camera lens",
+          "camera protector",
+          "чохол",
+          "чехол",
+          "case",
+          "смартфон",
+          "телефон",
+          "128GB",
+          "256GB",
+          "512GB",
+          "Privacy",
+          "Sichtschutz",
+          "Антишпіон",
+          "Антишпион",
+          "гідрогел",
+          "гидрогел",
+          "hydrogel",
+          "плівка",
+          "пленка"
+        ],
+        "category": "screen_protector",
+        "allowed_conditions": [
+          "brand_new"
+        ],
+        "min_budget_uah": 250.0,
+        "min_budget_by_channel": {
+          "aliexpress": 130.0
+        },
+        "max_budget_uah": 2200.0,
+        "target_price_uah": 650.0,
+        "estimated_weight_kg": 0.15,
+        "customs_mode": "standard_150eur",
+        "pickup_regions": [],
+        "require_local_pickup": false,
+        "channels": [
+          "rozetka",
+          "prom",
+          "aliexpress",
+          "amazon_de"
+        ]
+      },
+      "total_offers": 40,
+      "channel_counts": {
+        "aliexpress": 8,
+        "rozetka": 17,
+        "prom": 5,
+        "amazon_de": 10
+      },
+      "models_summary": [
+        {
+          "canonical_id": "prod_screen_protector_a202cc61a7",
+          "display_name": "Fingerprint Unlock Glass for Pixel 9 Pro 10 8A 9A 10A 7A 8 Pro Screen Protector Pixel 9 Pro XL Tempe",
+          "offers_count": 2,
+          "min_landed_uah": 148.8,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_2ba0fc069b",
+          "display_name": "Full Cover Screen Protector Tempered Glass For Google Pixel 10 10 Pro XL Protective Glass For Pixel ",
+          "offers_count": 4,
+          "min_landed_uah": 161.79,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_de7c678877",
+          "display_name": "HD Tempered Glass Screen Protector For Google Pixel 9 10 11 Pro XL 8 10a 6a 7a 8a 9a Easy Installati",
+          "offers_count": 2,
+          "min_landed_uah": 189.04,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_8e7a3246d0",
+          "display_name": "Oleophobic Protective Glass For Google Pixel 10 Pro XL, Pixel 10 Pro, Pixel 10 Full Cover Screen Pro",
+          "offers_count": 2,
+          "min_landed_uah": 192.39,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_e6211ca233",
+          "display_name": "Google Pixel 10 Pro Tempered Glass Screen Protector 3 Pcs Tempered Glass For Google Pixel 11 10 9 8 ",
+          "offers_count": 2,
+          "min_landed_uah": 206.22,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_d02889edec",
+          "display_name": "Захисне скло для Google Pixel 10 (на весь екран)",
+          "offers_count": 2,
+          "min_landed_uah": 269.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_6287ac0454",
+          "display_name": "Загартоване захисне скло Анти шпигун AeronGlass з олеофобним покриттям 9H для Google Pixel 10 Pro",
+          "offers_count": 2,
+          "min_landed_uah": 299.0,
+          "channels": [
+            "rozetka"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_a75a221e3c",
+          "display_name": "Google Pixel 10 Pro Tempered Glass XL Nillkin For Google Pixel 11 Pro XL Pixel 10 Pro XL 9 Pro XL CP",
+          "offers_count": 1,
+          "min_landed_uah": 391.07,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_904a81b469",
+          "display_name": "Захисне скло на Google Pixel 9 5G з олеофобним покриттям, 2.5D, антистатичний клей, повне проклеюван",
+          "offers_count": 2,
+          "min_landed_uah": 419.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_93ed754f47",
+          "display_name": "Захисне скло ArmorStandart Pro для Google Pixel 9",
+          "offers_count": 2,
+          "min_landed_uah": 440.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_c9c974f568",
+          "display_name": "Захисне скло NILLKIN Amazing CP+ PRO для Google Pixel 9 / 9 Pro - Black",
+          "offers_count": 1,
+          "min_landed_uah": 449.0,
+          "channels": [
+            "rozetka"
+          ]
+        },
+        {
+          "canonical_id": "prod_screen_protector_d0a83d644e",
+          "display_name": "FlexProtect Matte Screen Protector for Google Pixel 10 Pro, Screen Protector, Matte Against Reflecti",
+          "offers_count": 1,
+          "min_landed_uah": 499.04,
+          "channels": [
+            "amazon_de"
+          ]
+        }
+      ],
+      "top_15_offers": [
+        {
+          "offer_id": "ali_ua_1005004658686300",
+          "canonical_id": "prod_screen_protector_a75a221e3c",
+          "channel": "aliexpress",
+          "title": "Google Pixel 10 Pro Tempered Glass XL Nillkin For Google Pixel 11 Pro XL Pixel 10 Pro XL 9 Pro XL CP+Pro Tempered Glass ",
+          "price_raw": 9.33,
+          "currency": "USD",
+          "landed_uah": 391.07,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005004658686300.html"
+        },
+        {
+          "offer_id": "rozetka_459626269",
+          "canonical_id": "prod_screen_protector_c9c974f568",
+          "channel": "rozetka",
+          "title": "Захисне скло NILLKIN Amazing CP+ PRO для Google Pixel 9 / 9 Pro - Black",
+          "price_raw": 449.0,
+          "currency": "UAH",
+          "landed_uah": 449.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://rozetka.com.ua/ua/459626269/p459626269/"
+        },
+        {
+          "offer_id": "rozetka_459349139",
+          "canonical_id": "prod_g4as966",
+          "channel": "rozetka",
+          "title": "Захисне скло Ringke Easy Slide 2-Pack до Google Pixel 9/9 Pro/10/10 Pro/11/11 Pro Clear (G4as966)",
+          "price_raw": 799.0,
+          "currency": "UAH",
+          "landed_uah": 799.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://rozetka.com.ua/ua/459349139/p459349139/"
+        },
+        {
+          "offer_id": "prom_3242132804",
+          "canonical_id": "prod_screen_protector_93ed754f47",
+          "channel": "prom",
+          "title": "Захисне скло ArmorStandart Pro для Google Pixel 9",
+          "price_raw": 370.0,
+          "currency": "UAH",
+          "landed_uah": 440.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p3242132804-zaschitnoe-steklo-armorstandart.html"
+        },
+        {
+          "offer_id": "prom_2401847193",
+          "canonical_id": "prod_g4as966",
+          "channel": "prom",
+          "title": "Захисне скло Ringke Easy Slide 2-Pack до Google Pixel 9/9 Pro/10/10 Pro/11/11 Pro Clear (G4as966)",
+          "price_raw": 799.0,
+          "currency": "UAH",
+          "landed_uah": 869.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2401847193-zaschitnoe-steklo-ringke.html"
+        },
+        {
+          "offer_id": "ali_ua_1005006116897413",
+          "canonical_id": "prod_screen_protector_e6211ca233",
+          "channel": "aliexpress",
+          "title": "Google Pixel 10 Pro Tempered Glass Screen Protector 3 Pcs Tempered Glass For Google Pixel 11 10 9 8 7 6 Pro XL 7A 5A 3 X",
+          "price_raw": 4.92,
+          "currency": "USD",
+          "landed_uah": 206.22,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005006116897413.html"
+        },
+        {
+          "offer_id": "ali_ua_1005009661185462",
+          "canonical_id": "prod_screen_protector_2ba0fc069b",
+          "channel": "aliexpress",
+          "title": "Full Cover Screen Protector Tempered Glass For Google Pixel 10 10 Pro XL Protective Glass For Pixel 10 Pro Fold Camera F",
+          "price_raw": 3.86,
+          "currency": "USD",
+          "landed_uah": 161.79,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005009661185462.html"
+        },
+        {
+          "offer_id": "ali_ua_1005009651685681",
+          "canonical_id": "prod_screen_protector_2ba0fc069b",
+          "channel": "aliexpress",
+          "title": "High Quality Screen Protector Tempered Glass For Google Pixel 10 10 Pro XL Full Glue Glass For Pixel 10 Pro Fold Camera ",
+          "price_raw": 4.15,
+          "currency": "USD",
+          "landed_uah": 173.95,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005009651685681.html"
+        },
+        {
+          "offer_id": "ali_ua_1005009906118679",
+          "canonical_id": "prod_screen_protector_8e7a3246d0",
+          "channel": "aliexpress",
+          "title": "Oleophobic Protective Glass For Google Pixel 10 Pro XL, Pixel 10 Pro, Pixel 10 Full Cover Screen Protector Tempered Glas",
+          "price_raw": 4.59,
+          "currency": "USD",
+          "landed_uah": 192.39,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005009906118679.html"
+        },
+        {
+          "offer_id": "ali_ua_1005007720865096",
+          "canonical_id": "prod_screen_protector_a202cc61a7",
+          "channel": "aliexpress",
+          "title": "Fingerprint Unlock Glass for Pixel 9 Pro 10 8A 9A 10A 7A 8 Pro Screen Protector Pixel 9 Pro XL Tempered Glass for Google",
+          "price_raw": 3.55,
+          "currency": "USD",
+          "landed_uah": 148.8,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005007720865096.html"
+        },
+        {
+          "offer_id": "ali_ua_1005013375128921",
+          "canonical_id": "prod_screen_protector_de7c678877",
+          "channel": "aliexpress",
+          "title": "HD Tempered Glass Screen Protector For Google Pixel 9 10 11 Pro XL 8 10a 6a 7a 8a 9a Easy Installation Unlock Anti-scrat",
+          "price_raw": 4.51,
+          "currency": "USD",
+          "landed_uah": 189.04,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005013375128921.html"
+        },
+        {
+          "offer_id": "prom_3046463215",
+          "canonical_id": "prod_screen_protector_d02889edec",
+          "channel": "prom",
+          "title": "Захисне скло для Google Pixel 10 (на весь екран)",
+          "price_raw": 199.0,
+          "currency": "UAH",
+          "landed_uah": 269.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p3046463215-zaschitnoe-steklo-dlya.html"
+        },
+        {
+          "offer_id": "rozetka_566602579",
+          "canonical_id": "prod_screen_protector_6287ac0454",
+          "channel": "rozetka",
+          "title": "Загартоване захисне скло Анти шпигун AeronGlass з олеофобним покриттям 9H для Google Pixel 10 Pro",
+          "price_raw": 299.0,
+          "currency": "UAH",
+          "landed_uah": 299.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://rozetka.com.ua/ua/566602579/p566602579/"
+        },
+        {
+          "offer_id": "prom_2289752984",
+          "canonical_id": "prod_screen_protector_904a81b469",
+          "channel": "prom",
+          "title": "Захисне скло на Google Pixel 9 5G з олеофобним покриттям, 2.5D, антистатичний клей, повне проклеювання, 9H",
+          "price_raw": 349.0,
+          "currency": "UAH",
+          "landed_uah": 419.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2289752984-zaschitnoe-steklo-google.html"
+        },
+        {
+          "offer_id": "amz_de_B0G2YF5KMT",
+          "canonical_id": "prod_screen_protector_d0a83d644e",
+          "channel": "amazon_de",
+          "title": "FlexProtect Matte Screen Protector for Google Pixel 10 Pro, Screen Protector, Matte Against Reflections, Anti-Reflective",
+          "price_raw": 6.0,
+          "currency": "EUR",
+          "landed_uah": 499.04,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.amazon.de/dp/B0G2YF5KMT"
+        }
+      ],
+      "manual_links": [
+        {
+          "channel": "olx_ua_used_kyiv",
+          "reason_status": "UA_LOCAL_INSPECTION_OLX",
+          "direct_search_url": "https://www.olx.ua/uk/list/q-Spigen/?search%5Border%5D=filter_float_price:asc"
+        },
+        {
+          "channel": "prom_ua_used_outlet",
+          "reason_status": "UA_LOCAL_PROM_USED",
+          "direct_search_url": "https://prom.ua/ua/search?search_term=Spigen&condition=used"
+        },
+        {
+          "channel": "rozetka_ucinka",
+          "reason_status": "UA_LOCAL_ROZETKA_OUTLET",
+          "direct_search_url": "https://rozetka.com.ua/ua/search/?text=Spigen&section_id=80004&ucenka=1"
+        },
+        {
+          "channel": "telemart_refurb_used",
+          "reason_status": "UA_LOCAL_TELEMART_REFURB",
+          "direct_search_url": "https://telemart.ua/ua/search/?search_que=Spigen&markdown=1"
+        },
+        {
+          "channel": "compbest_eu_used",
+          "reason_status": "UA_LOCAL_COMPBEST_USED_EU",
+          "direct_search_url": "https://compbest.com.ua/ua/search/?search=Spigen"
+        },
+        {
+          "channel": "hotline_ua_direct",
+          "reason_status": "UA_LOCAL_HOTLINE_CATALOG",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=Spigen"
+        },
+        {
+          "channel": "izi_shafa_ua_used",
+          "reason_status": "UA_LOCAL_IZI_USED",
+          "direct_search_url": "https://izi.ua/uk/search?search_text=Spigen"
+        },
+        {
+          "channel": "allegro_pl",
+          "reason_status": "MANUAL_DEEPLINK_PARTNER",
+          "direct_search_url": "https://allegro.pl/listing?string=Spigen"
+        },
+        {
+          "channel": "alza_cz",
+          "reason_status": "MANUAL_DEEPLINK_PARTNER",
+          "direct_search_url": "https://www.alza.cz/search.htm?exps=Spigen"
+        },
+        {
+          "channel": "heureka_cz",
+          "reason_status": "MANUAL_DEEPLINK_PARTNER",
+          "direct_search_url": "https://www.heureka.cz/?h%5Bfraze%5D=Spigen"
+        }
+      ],
+      "purchases_logged": 5,
+      "pipeline_funnel": {
+        "run_id": "cd0a019f1a9c",
+        "timestamp_utc": "2026-12-04T12:26:01.450287+00:00",
+        "task_id": "TASK-GLASS-PIXEL10PRO",
+        "raw_query": "Захисне скло Google Pixel 10 Pro (6.3\" НЕ XL, ультразвук): Spigen EZ Fit / Ringke / Nillkin / SmartDevil / Ibywind / WSKEN / amFilm / Blueo",
+        "timings_sec": {
+          "panel_a_s": 16.97,
+          "sku_resolve_s": 38.06,
+          "panel_b_s": 261.97,
+          "vision_s": 14.92,
+          "total_ingest_s": 334.28
+        },
+        "channels": {
+          "prom": {
+            "raw": 32,
+            "after_category": 31,
+            "after_device": 16,
+            "after_excludes": 6,
+            "after_price_bounds": 5,
+            "after_panel_a_jury": 5,
+            "after_panel_b_risk": 5,
+            "after_vision_gate": 5,
+            "final_ranked": 5,
+            "drop_reasons": {
+              "variant_exclude": 8,
+              "device_alias_missing": 15,
+              "hard_exclude": 2,
+              "category_guard:screen_protector": 1,
+              "min_floor<250": 1
+            },
+            "drop_samples": {
+              "variant_exclude": [
+                "Захисне скло для Google Pixel 10 Pro XL / чорний",
+                "Захисне скло на задню камеру Deexe Lens Protector для Google Pixel 10 Pro XL",
+                "Захисне скло ArmorStandart Pro для Google Pixel 10a 5G"
+              ],
+              "device_alias_missing": [
+                "Захисне скло DC для Google Pixel 8 Pro ESD покриття | Black / тонке, акуратне й без зайвих",
+                "Захисне скло Spigen Glas.tR EZ FIT Pro 2-Pack до Google Pixel 11 Pro XL Clear (AGL11485)",
+                "Захисне скло Google Pixel 7 Pro з чорною рамкою Full-Screen Full Glue без паковання без се"
+              ],
+              "hard_exclude": [
+                "Захисне скло Spigen для Google Pixel 10 Pro/ 10/ 9 Pro/ 9 - EZ FIT GLAS.tR Privacy (2 шт),",
+                "Захисне скло 1stcase EasySetup Master Tempered Glass 2-pack до Google Pixel 9 Pro XL/10 Pr"
+              ],
+              "category_guard:screen_protector": [
+                "Посилена плівка для Google Pixel 10 Pro Антишпигун гідрогелева Глянцева прозора Hydrigel F"
+              ],
+              "min_floor<250": [
+                "Захисне скло Tempered Glass 0.3mm для Google Pixel 10 Pro на задню камеру"
+              ]
+            }
+          },
+          "aliexpress": {
+            "raw": 28,
+            "after_category": 27,
+            "after_device": 14,
+            "after_excludes": 9,
+            "after_price_bounds": 8,
+            "after_panel_a_jury": 8,
+            "after_panel_b_risk": 8,
+            "after_vision_gate": 8,
+            "final_ranked": 8,
+            "drop_reasons": {
+              "category_guard:screen_protector": 1,
+              "hard_exclude": 2,
+              "device_alias_missing": 13,
+              "min_floor<130": 1,
+              "variant_exclude": 3
+            },
+            "drop_samples": {
+              "category_guard:screen_protector": [
+                "Spigen Ultra Hybrid Case for Google Pixel 10 Pro XL, Pixel 10 / 10 Pro"
+              ],
+              "hard_exclude": [
+                "Spigen GLAS.tR EZ Fit Optik Pro Lens Protector for Google Pixel 10 Pro XL / 10 Pro / 10 (2",
+                "Google Pixel 10 Pro Screen Protector 5Pcs Hydrogel Film For Google Pixel 11 10 9 8 7 6 Pro"
+              ],
+              "device_alias_missing": [
+                "Phenvel Glass For Google Pixel 11 10 10A 9a 9 Pro 11 Pro XL Crystal Tempered Glass Screen ",
+                "For Google Pixel 11 10A 6a 7 7a 8 8a 9 9a 10 Pro XL Screen Protector Tempered Glass Dust F",
+                "Dust Free Easy Installation Screen Protector For Google Pixel 11 9 10 Pro XL 10a 9a 8a 7a "
+              ],
+              "min_floor<130": [
+                "Google Pixel 10 Pro Tempered Glass 2PCS For Google Pixel 10 Pro XL 9A Pixel9 Pixel10 7A 8A"
+              ],
+              "variant_exclude": [
+                "1/2Pcs Tempered Glass For Google Pixel 10a Screen Protector 11 11Pro XL 10 Pro XL 10Pro 9 ",
+                "NILLKIN Tempered Glass For Google Pixel 10 Pro XL 9 Protector Film Oleophobic Coating Anti",
+                "Nillkin For Google Pixel 11 Pro XL/Pixel 10 Pro XL/Pixel 9 Pro XL H+PRO High Definition Sc"
+              ]
+            }
+          },
+          "rozetka": {
+            "raw": 80,
+            "after_category": 79,
+            "after_device": 75,
+            "after_excludes": 30,
+            "after_price_bounds": 20,
+            "after_panel_a_jury": 19,
+            "after_panel_b_risk": 19,
+            "after_vision_gate": 19,
+            "final_ranked": 17,
+            "drop_reasons": {
+              "variant_exclude": 19,
+              "hard_exclude": 26,
+              "min_floor<250": 10,
+              "device_alias_missing": 4,
+              "category_guard:screen_protector": 1,
+              "jury:HARD_DEVICE_VETO": 1,
+              "funnel:Статус верифікації: MANUAL_CHECK_LINK": 2
+            },
+            "drop_samples": {
+              "variant_exclude": [
+                "Захисне скло Spigen GLAS.tR EZ Fit Clear 2 шт. для Pixel 10 Pro XL | 9 Pro XL (AGL08445)",
+                "Захисне скло Spigen Glas.tR EZ Fit Pro AC для Google Pixel 9 Pro XL Clear (2 pack) (AGL114",
+                "Захисне скло Spigen Glas.tR EZ Fit Pro AC для Google Pixel 10a Clear (2 pack) (AGL11364)"
+              ],
+              "hard_exclude": [
+                "Скло для камери Spigen Glass tR EZ Fit Optik 2 Pack Crystal Clear для Google Pixel 10 Pro ",
+                "Захисне скло Spigen для Google Pixel 10 Pro/ 10/ 9 Pro/9 — EZ FIT GLAS.tR Privacy (2 шт.),",
+                "Захисне скло Spigen для камери Google Pixel 10 Pro XL Optik Pro Glas.TR \"EZ FIT\" Crystal C"
+              ],
+              "min_floor<250": [
+                "Захисне скло для смартфона Google Pixel 10 Pro PowerPlant (GL605641)",
+                "Захисне скло PHENVEL 2.5D для Google Pixel 10, 10 Pro",
+                "Захисне скло Tempered Glass 0.3mm для Google Pixel 10 Pro на задню камеру"
+              ],
+              "device_alias_missing": [
+                "Захисне скло ArmorStandart Pro Anti-spy для Google Pixel 11 Pro / 11 / 10 Pro / 10 / 9 Pro",
+                "Захисне скло ArmorStandart Pro Anti-spy для Google Pixel 11 Pro XL / 10 Pro XL / 9 Pro XL ",
+                "Захисне скло для смартфона Google Pixel 8 Pro 10D BeCover Black (BC_711492)"
+              ],
+              "category_guard:screen_protector": [
+                "Захисна плівка 3mk Silky Matt Pro для Google Pixel 10 / 10 Pro (5903108673303)"
+              ],
+              "jury:HARD_DEVICE_VETO": [
+                "Захисне скло для смартфона Google Pixel 10 5G/10 Pro 5G ArmorStandart Pro Black (ARM87294)"
+              ],
+              "funnel:Статус верифікації: MANUAL_CHECK_LINK": [
+                "Захисне скло 3mk HardGlass для Google Pixel 10 / 10 Pro (5903108674751)",
+                "М'яке скло для Google Pixel 10 Pro комплект: для передньої та задньої панелі поліуретанове"
+              ]
+            }
+          },
+          "amazon_de": {
+            "raw": 213,
+            "after_category": 72,
+            "after_device": 63,
+            "after_excludes": 10,
+            "after_price_bounds": 10,
+            "after_panel_a_jury": 10,
+            "after_panel_b_risk": 10,
+            "after_vision_gate": 10,
+            "final_ranked": 10,
+            "drop_reasons": {
+              "category_guard:screen_protector": 112,
+              "variant_exclude": 34,
+              "device_alias_missing": 9,
+              "hard_exclude": 19
+            },
+            "drop_samples": {
+              "category_guard:screen_protector": [
+                "Google Pixel 10 Pro XL, 9 Pro XL (10H), Eco Mounting Frame",
+                "4x Protectorking 9H Panzerhartglas für Google Pixel 10 Pro HD klar",
+                "Google Pixel 10 Pro / Pixel 10 Case, 360° Rotating Magnetic Ring Holder, Kickstand with Si"
+              ],
+              "variant_exclude": [
+                "Tempered Glass Screen Protector for Google Pixel 10 Pro XL, 3 Films + 2 Camera Protection ",
+                "SPARIN Tempered Glass Screen Protector for Google Pixel 10 Pro XL, 3 Films + 2 Camera Prot",
+                "PHONILLICO Tempered Glass for Google Pixel 10 Pro XL [Pack of 2] Screen Protector Film Ant"
+              ],
+              "device_alias_missing": [
+                "MountMaster Crystal Clear Glass Screen Protector for Google Pixel 11 Pro XL"
+              ],
+              "hard_exclude": [
+                "Privacy Screen Protector for Google Pixel 10 Pro 5G Tempered Glass",
+                "Google Pixel 10 / Pixel 10 Pro Case, Adjustable Kickstand Phone Case Compatible with Magsa",
+                "6x Protectorking 9H Tempered Glass for Google Pixel 10 Pro Privacy Screen"
+              ]
+            }
+          }
+        },
+        "vision_gate_status": "UNVERIFIED_OFFLINE",
+        "power_mode": "AC_FULL",
+        "notes": []
+      },
+      "harvester_log_tail": [
+        "[apify] Balance: $2.44 / $5.00 remaining (used $2.56, resets 2026-12-18)",
+        "[relay] Local browser for DOM dump: C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (profile: C:\\omni-shopping-agent\\data\\chrome_profile)",
+        "[relay] Harvesting TASK-GLASS-PIXEL10PRO: Захисне скло Google Pixel 10 Pro (6.3\" НЕ XL, ультразвук): Spigen EZ Fit / Ringke / Nillkin / SmartDevil / Ibywind / WSKEN / amFilm / Blueo ...",
+        "[relay]   -> 60 direct offers, 0 manual check link(s).",
+        "[verifier] TASK-GLASS-PIXEL10PRO: 60/60 verified (100.0% OK) | Link Bank reused: 293",
+        "[relay] Saved JSON: local_relay\\output\\latest_relay_result.json",
+        "[relay] Saved Link Bank: local_relay\\output\\link_bank.json",
+        "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
+        "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
+      ]
     }
   ],
-  "updated_at": "2026-12-04T11:59:41.184040+00:00"
+  "updated_at": "2026-12-04T12:31:57.089784+00:00"
 }
