@@ -15,6 +15,7 @@ _SCREEN_PROTECTOR_BRANDS: tuple[tuple[re.Pattern[str], str, float, str], ...] = 
     (re.compile(r"\bblueo\b", re.I), "Blueo", 86.0, "Сильний преміум-мідл: якісне алюмосилікатне скло, часто з AR"),
     (re.compile(r"\bbenks\b", re.I), "Benks", 86.0, "Міцний преміум-мідл: скло Corning/алюмосилікат, гарна олеофобка"),
     (re.compile(r"\bhoda\b", re.I), "Hoda", 85.0, "Тайванський преміум-мідл: якісний AR-шар і сумісність зі сканером"),
+    (re.compile(r"\bimbzbk\b", re.I), "IMBZBK", 85.0, "Хіт для Google Pixel: рамка авто-поклейки, 100% робота ультразвуку, 3–4 шт"),
     (re.compile(r"\besr\b", re.I), "ESR", 85.0, "Надійний бренд: зручна рамка, міцні краї, гарне співвідношення"),
     (re.compile(r"\bringke\b", re.I), "Ringke", 85.0, "Корейський бренд: Easy Slide рамка, тонкі чорні рамки, стабільне"),
     (re.compile(r"\bdbrand\b", re.I), "dbrand", 86.0, "Преміум-клас: Prism 2.0 із простою поклейкою та міцними краями"),
