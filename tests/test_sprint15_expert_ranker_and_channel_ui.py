@@ -160,12 +160,18 @@ async def test_tasks_menu_has_fast_and_deep_buttons_and_task_card_has_channel_ha
         ],
     }
     card_kb = daemon._build_task_card_buttons(bundle)["inline_keyboard"]
+    assert len(card_kb) <= 5
     card_cbs = [btn["callback_data"] for row in card_kb for btn in row]
     assert "chart_all:TASK-GLASS-IP16:all:expert" in card_cbs
-    assert "harvest_ch:aliexpress:TASK-GLASS-IP16" in card_cbs
-    assert "harvest_ch:rozetka:TASK-GLASS-IP16" in card_cbs
-    assert "harvest_ch:prom:TASK-GLASS-IP16" in card_cbs
-    assert "harvest_ch:amazon_de:TASK-GLASS-IP16" in card_cbs
+    assert "task_more:TASK-GLASS-IP16" in card_cbs
+    assert "tasks" not in card_cbs
+
+    more_kb = daemon._build_task_more_buttons(bundle)["inline_keyboard"]
+    more_cbs = [btn["callback_data"] for row in more_kb for btn in row]
+    assert "harvest_ch:aliexpress:TASK-GLASS-IP16" in more_cbs
+    assert "harvest_ch:rozetka:TASK-GLASS-IP16" in more_cbs
+    assert "harvest_ch:prom:TASK-GLASS-IP16" in more_cbs
+    assert "harvest_ch:amazon_de:TASK-GLASS-IP16" in more_cbs
 
 
 def test_aliexpress_dom_parser_supports_uah_and_ignores_model_numbers() -> None:

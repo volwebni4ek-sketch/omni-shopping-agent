@@ -279,13 +279,20 @@ async def test_telegram_daemon_button_navigation_photo_and_decision_callback(tmp
     kb = sent_messages[0]["reply_markup"]["inline_keyboard"]
     assert kb[0][0]["callback_data"] == f"show:{task.task_id[:52]}"
 
-    # 2. Tap inline task button -> receives ONE overview message (no multi-card spam)
+    # 2. Tap inline task button -> receives ONE compact overview message (<= 5 button rows)
     await daemon.handle_callback(12345, "cb1", f"show:{task.task_id}")
     assert len(sent_messages) == 2
     overview_kb = sent_messages[1]["reply_markup"]["inline_keyboard"]
+    assert len(overview_kb) <= 5
     flat_cbs = [btn["callback_data"] for row in overview_kb for btn in row]
-    mview_cb = next(cb for cb in flat_cbs if cb.startswith("mview:"))
     assert any(cb.startswith("chart_all:") for cb in flat_cbs)
+    assert f"task_more:{task.task_id[:45]}" in flat_cbs
+
+    # 2a. Open '⚙️ Ще…' submenu -> find model profile button (mview:)
+    await daemon.handle_callback(12345, "cb1a", f"task_more:{task.task_id[:45]}")
+    more_kb = sent_messages[-1]["reply_markup"]["inline_keyboard"]
+    more_cbs = [btn["callback_data"] for row in more_kb for btn in row]
+    mview_cb = next(cb for cb in more_cbs if cb.startswith("mview:"))
 
     # 2b. Tap model button -> receives model hero photo + specs card
     await daemon.handle_callback(12345, "cb1b", mview_cb)

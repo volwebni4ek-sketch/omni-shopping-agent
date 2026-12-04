@@ -1383,60 +1383,97 @@ class TelegramRelayDaemon:
         groups = cls._group_offers_by_model(bundle)
         rows: list[list[dict[str, str]]] = []
 
-        if len(groups) > 1:
-            for idx, g in enumerate(groups[:10]):
-                clean_lbl = cls._clean_model_name(str(g.get("display_name") or "Модель"), max_len=26)
-                label = f"🏷 {clean_lbl} · від {_fmt_uah(g['min_uah'])} ({len(g['offers'])})"
-                rows.append([{"text": label[:60], "callback_data": f"mview:{tid[:42]}:{idx}"}])
-            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}"))
-        elif groups:
-            rows.extend(cls._build_channel_filter_rows(ranked, f"chart_all:{tid[:30]}"))
-            top_oid = str(groups[0]["offers"][0].get("offer_id") or "")
-            if top_oid and len(top_oid) <= 48:
-                rows.append(
-                    [
-                        {"text": "✅ Купив (#1)", "callback_data": f"dec:APPROVE:{top_oid}"},
-                        {"text": "👀 Слідкую (#1)", "callback_data": f"dec:WATCH:{top_oid}"},
-                    ]
-                )
-        if len(groups) > 1:
-            collapse_btn = (
-                {"text": "🔼 Розгорнути S і A", "callback_data": f"tiers_view:{tid[:44]}:def"}
-                if collapse_all_tiers
-                else {"text": "🔽 Згорнути всі тири", "callback_data": f"tiers_view:{tid[:44]}:col"}
-            )
+        # Row 1: Primary charts (Top-10 RALC | Expert ranking independent of price)
+        if ranked:
             rows.append(
                 [
-                    collapse_btn,
+                    {"text": f"🏆 Топ-10 ({len(ranked)})", "callback_data": f"chart_all:{tid[:30]}:all:ralc"},
+                    {"text": "🏆 Експерт", "callback_data": f"chart_all:{tid[:30]}:all:expert"},
+                ]
+            )
+            # Row 2: Compact 1-row channel filter chips (only when 2+ channels have results)
+            ch_counts = cls._channel_counts(ranked)
+            if len(ch_counts) > 1:
+                short_ch = {
+                    "rozetka": "Rozetka",
+                    "prom": "Prom",
+                    "aliexpress": "Ali",
+                    "amazon_de": "AmzDE",
+                    "hotline": "Hotline",
+                    "olx": "OLX",
+                    "idealo_de": "Idealo",
+                }
+                chips = [
+                    {
+                        "text": f"{short_ch.get(ch, ch[:7])} {cnt}",
+                        "callback_data": f"chart_all:{tid[:30]}:{ch[:10]}",
+                    }
+                    for ch, cnt in ch_counts[:4]
+                ]
+                rows.append(chips)
+
+        # Row 3: 2-Phase Radar -> Sniper & Expand Tiers
+        if len(groups) >= 1:
+            rows.append(
+                [
+                    {"text": "🎯 Снайпер", "callback_data": f"sniper_open:{tid[:45]}"},
                     {"text": "➕ Розширити тири", "callback_data": f"expand_tiers:{tid[:44]}"},
                 ]
             )
-        elif ranked:
-            rows.append([{"text": "➕ Розширити тири (ще моделі)", "callback_data": f"expand_tiers:{tid[:44]}"}])
-        if len(groups) >= 1:
-            rows.append([{"text": "🎯 Обрати моделі й канали (Снайпер)", "callback_data": f"sniper_open:{tid[:45]}"}])
-        if ranked:
-            rows.append([{"text": "🏆 Експертний рейтинг (поза ціною)", "callback_data": f"chart_all:{tid[:30]}:all:expert"}])
+
+        # Row 4: Scan depth + collapse/expand tiers toggle
+        row_scan: list[dict[str, str]] = [
+            {"text": "⚡ Швидка", "callback_data": f"harvest_fast:{tid[:45]}"},
+            {"text": "🔬 Глибока (AI)", "callback_data": f"harvest:{tid[:50]}"},
+        ]
+        if len(groups) > 1:
+            row_scan.append(
+                {"text": "🔼 S і A", "callback_data": f"tiers_view:{tid[:44]}:def"}
+                if collapse_all_tiers
+                else {"text": "🔽 Тири", "callback_data": f"tiers_view:{tid[:44]}:col"}
+            )
+        rows.append(row_scan)
+
+        # Row 5: Purchase, Report, More submenu (per-channel scan, models, refine, delete)
         rows.append(
             [
-                {"text": "⚡ Швидка розвідка", "callback_data": f"harvest_fast:{tid[:45]}"},
-                {"text": "🔬 Глибока (AI)", "callback_data": f"harvest:{tid[:50]}"},
+                {"text": "🛒 Купив", "callback_data": f"pickbuy_all:{tid[:34]}:all"},
+                {"text": "🐛 Репорт", "callback_data": f"report:{tid[:50]}"},
+                {"text": "⚙️ Ще…", "callback_data": f"task_more:{tid[:45]}"},
             ]
         )
+        return {"inline_keyboard": rows}
+
+    @classmethod
+    def _build_task_more_buttons(cls, bundle: dict[str, Any]) -> dict[str, Any]:
+        """Secondary submenu ('⚙️ Ще…'): per-channel manual scan, model profiles, refine & delete."""
+        task_dict = bundle.get("task") or {}
+        tid = str(bundle.get("task_id") or task_dict.get("task_id") or "")
+        groups = cls._group_offers_by_model(bundle)
+        rows: list[list[dict[str, str]]] = []
+
+        # Per-channel manual scan buttons
         rows.extend(cls._build_channel_harvest_rows(tid, task_dict.get("channels")))
+
+        # Top-4 model photo/spec profiles (for quick drilldown without cluttering main card)
+        if len(groups) > 1:
+            buf: list[dict[str, str]] = []
+            for idx, g in enumerate(groups[:4]):
+                clean_lbl = cls._clean_model_name(str(g.get("display_name") or "Модель"), max_len=18)
+                buf.append({"text": f"🏷 {clean_lbl}", "callback_data": f"mview:{tid[:42]}:{idx}"})
+                if len(buf) == 2:
+                    rows.append(buf)
+                    buf = []
+            if buf:
+                rows.append(buf)
+
         rows.append(
             [
-                {"text": "🛒 Відмітити покупку", "callback_data": f"pickbuy_all:{tid[:34]}:all"},
                 {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
-            ]
-        )
-        rows.append(
-            [
-                {"text": "🐛 Репорт / Ревʼю", "callback_data": f"report:{tid[:50]}"},
                 {"text": "🗑 Видалити", "callback_data": f"delete:{tid[:50]}"},
             ]
         )
-        rows.append([{"text": "⬅️ До списку товарів", "callback_data": "tasks"}])
+        rows.append([{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}])
         return {"inline_keyboard": rows}
 
     @classmethod
@@ -2532,6 +2569,23 @@ class TelegramRelayDaemon:
                     )
                     return
             await self.send_message(chat_id, "😕 Дані не знайдено. Натисніть «🛍 Мої товари».", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data.startswith("task_more:"):
+            tid = data.split(":", 1)[1]
+            await self.answer_callback(callback_id)
+            bundle = self._get_bundle_from_db(tid)
+            if bundle is None:
+                task_obj = self._get_task_from_manifest(tid) or {"task_id": tid}
+                bundle = {"task_id": tid, "task": task_obj, "ranked_offers": []}
+            more_kb = self._build_task_more_buttons(bundle)
+            label = self._find_task_label(tid)
+            more_text = (
+                f"⚙️ <b>Додаткові дії</b>\n"
+                f"📦 <u>{_esc(label[:75])}</u>\n\n"
+                "Оберіть ручний пошук по конкретному каналу, фото/характеристики моделі або редагування 👇"
+            )
+            await self.send_message(chat_id, more_text, parse_mode="HTML", reply_markup=more_kb)
             return
 
         if data.startswith("tiers_view:"):
