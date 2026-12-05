@@ -1932,6 +1932,97 @@ class TelegramRelayDaemon:
         self._save_tasks_manifest(manifest)
         return compiled
 
+    async def _send_interview_step(self, chat_id: int, sess: dict[str, Any]) -> None:
+        interview = sess.get("interview") or {}
+        questions = interview.get("questions") or []
+        q_idx = int(sess.get("q_idx") or 0)
+        if q_idx >= len(questions):
+            await self._finalize_interview_passport(chat_id, sess)
+            return
+
+        q = questions[q_idx]
+        q_txt = str(q.get("question_uk") or "").strip()
+        opts = [str(o).strip() for o in (q.get("options_uk") or []) if str(o).strip()][:4]
+        opt_letters = ("а", "б", "в", "г")
+
+        lines: list[str] = []
+        if q_idx == 0:
+            lines.append("🧠 <b>AI-Архітектор: уточнюємо задачу</b>")
+            model_used = str(sess.get("interview_model") or "").strip()
+            if model_used:
+                lines.append(f"<i>Модель: {_esc(model_used)}</i>")
+            goal = str(interview.get("understood_goal_uk") or "").strip()
+            if goal:
+                lines.append(f"\n🎯 {_esc(goal)}")
+            prelim = interview.get("preliminary_models") or []
+            if prelim:
+                lines.append(f"🔎 <i>Орієнтири:</i> <code>{_esc(', '.join(str(m) for m in prelim[:5]))}</code>")
+            lines.append("")
+
+        q_block = f"<b>Питання {q_idx + 1}/{len(questions)}:</b> {_esc(q_txt)}"
+        if opts:
+            q_block += "\n" + "\n".join(f"  {opt_letters[i]}) {_esc(o)}" for i, o in enumerate(opts))
+        lines.append(f"<blockquote>{q_block}</blockquote>")
+        lines.append("\n<i>Оберіть варіант кнопкою нижче або напишіть свою відповідь текстом 👇</i>")
+
+        kb_rows: list[list[dict[str, str]]] = []
+        for i, opt in enumerate(opts):
+            btn_lbl = f"{opt_letters[i]}) {opt}"
+            kb_rows.append([{"text": btn_lbl[:60], "callback_data": f"add_q_opt:{q_idx}:{i}"}])
+        kb_rows.append([{"text": "✍️ Свій варіант (написати текстом)", "callback_data": f"add_q_custom:{q_idx}"}])
+        kb_rows.append(
+            [
+                {"text": "⏭ Пропустити інтерв'ю", "callback_data": "add_skip_interview"},
+                {"text": "❌ Скасувати", "callback_data": "add_cancel"},
+            ]
+        )
+        await self.send_message(
+            chat_id,
+            "\n".join(lines),
+            parse_mode="HTML",
+            reply_markup={"inline_keyboard": kb_rows},
+        )
+
+    async def _finalize_interview_passport(self, chat_id: int, sess: dict[str, Any]) -> None:
+        raw_text = str(sess.get("raw_text") or "")
+        qa_answers = list(sess.get("qa_answers") or [])
+        extra = str(sess.get("extra_refine") or "").strip()
+        merged_answers = "\n".join(qa_answers + ([f"Додаткові правки: {extra}"] if extra else [])).strip()
+        sess["answers"] = merged_answers
+        await self.send_message(
+            chat_id,
+            "🧠 <b>Обдумую ваші відповіді й формую запити під кожен магазин</b> (локальний thinking, ~30–90 с)…",
+            parse_mode="HTML",
+        )
+        slug = re.sub(r"[^a-zA-Z0-9]+", "_", raw_text.lower()).strip("_")[:24] or "item"
+        short_h = hashlib.sha1(raw_text.encode("utf-8")).hexdigest()[:6]
+        tid = str(sess.get("task_id") or f"TG-{slug.upper()}-{short_h.upper()}")
+        sess["task_id"] = tid
+        compiled, model_used = await compile_task_from_interview(
+            raw_text,
+            sess.get("interview") or {},
+            merged_answers,
+            task_id=tid,
+            devices_path=str(self.tasks_path.parent / "my_devices.json"),
+        )
+        sess["compiled_task"] = compiled
+        sess["stage"] = "awaiting_confirm"
+        preview_html = format_passport_preview_html(compiled, model_used=model_used)
+        await self.send_message(
+            chat_id,
+            preview_html,
+            parse_mode="HTML",
+            reply_markup={
+                "inline_keyboard": [
+                    [{"text": "✅ Зберегти і в роботу", "callback_data": "add_confirm"}],
+                    [
+                        {"text": "💬 Доуточнити ще", "callback_data": "add_refine_more"},
+                        {"text": "❌ Скасувати", "callback_data": "add_cancel"},
+                    ],
+                ]
+            },
+        )
+
     @staticmethod
     def _resolve_harvest_pages(task_obj: Optional[dict[str, Any]] = None) -> int:
         env_raw = os.environ.get("OMNI_HARVEST_PAGES", "").strip()
@@ -2714,13 +2805,54 @@ class TelegramRelayDaemon:
             )
             return
 
+        if data.startswith("add_q_opt:"):
+            parts = data.split(":")
+            sess = self._add_interview_sessions.get(chat_id)
+            if not sess or len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+                await self.answer_callback(callback_id, "Сесія застаріла")
+                return
+            q_idx = int(parts[1])
+            opt_idx = int(parts[2])
+            questions = (sess.get("interview") or {}).get("questions") or []
+            if 0 <= q_idx < len(questions):
+                q = questions[q_idx]
+                opts = [str(o).strip() for o in (q.get("options_uk") or []) if str(o).strip()]
+                chosen = opts[opt_idx] if 0 <= opt_idx < len(opts) else f"Варіант {opt_idx + 1}"
+                qa_list = list(sess.get("qa_answers") or [])
+                qa_list.append(f"{q_idx + 1}. {q.get('question_uk')}: {chosen}")
+                sess["qa_answers"] = qa_list
+                sess["q_idx"] = q_idx + 1
+                await self.answer_callback(callback_id, f"✅ {chosen[:40]}")
+                await self._send_interview_step(chat_id, sess)
+                return
+            await self.answer_callback(callback_id)
+            return
+
+        if data.startswith("add_q_custom:"):
+            parts = data.split(":")
+            sess = self._add_interview_sessions.get(chat_id)
+            await self.answer_callback(callback_id)
+            if not sess or len(parts) != 2 or not parts[1].isdigit():
+                await self.send_message(chat_id, "😕 Сесія додавання застаріла. Натисніть «➕ Додати товар».", reply_markup=MAIN_MENU_KEYBOARD)
+                return
+            q_idx = int(parts[1])
+            sess["q_idx"] = q_idx
+            sess["stage"] = "awaiting_answers"
+            await self.send_message(
+                chat_id,
+                f"✍️ <b>Напишіть свій варіант відповіді на питання #{q_idx + 1}</b> одним повідомленням 👇",
+                parse_mode="HTML",
+                reply_markup={"inline_keyboard": [[{"text": "❌ Скасувати", "callback_data": "add_cancel"}]]},
+            )
+            return
+
         if data == "add_refine_more":
             sess = self._add_interview_sessions.get(chat_id)
             await self.answer_callback(callback_id)
             if not sess:
                 await self.send_message(chat_id, "😕 Сесія додавання застаріла. Натисніть «➕ Додати товар».", reply_markup=MAIN_MENU_KEYBOARD)
                 return
-            sess["stage"] = "awaiting_answers"
+            sess["stage"] = "awaiting_extra_refine"
             await self.send_message(
                 chat_id,
                 "💬 <b>Що саме підправити або додати?</b>\nНапишіть одним повідомленням (нові вимоги, бюджет, моделі або канали) 👇",
@@ -3631,50 +3763,37 @@ class TelegramRelayDaemon:
             )
             return ""
 
-        # Step 2 of AI Task Architect: user answered clarifying questions -> compile full Task Passport
+        # Step 2b of AI Task Architect: extra refinement after seeing passport preview
+        if (
+            chat_id in self._add_interview_sessions
+            and self._add_interview_sessions[chat_id].get("stage") == "awaiting_extra_refine"
+            and not clean.startswith("/")
+        ):
+            sess = self._add_interview_sessions[chat_id]
+            prev_extra = str(sess.get("extra_refine") or "").strip()
+            sess["extra_refine"] = f"{prev_extra}\n{clean}".strip() if prev_extra else clean
+            await self._finalize_interview_passport(chat_id, sess)
+            return ""
+
+        # Step 2a of AI Task Architect: user typed a custom answer for the current question
         if (
             chat_id in self._add_interview_sessions
             and self._add_interview_sessions[chat_id].get("stage") == "awaiting_answers"
             and not clean.startswith("/")
         ):
             sess = self._add_interview_sessions[chat_id]
-            prev_ans = str(sess.get("answers") or "").strip()
-            merged_answers = f"{prev_ans}\n{clean}".strip() if prev_ans else clean
-            sess["answers"] = merged_answers
-            await self.send_message(
-                chat_id,
-                "🧠 <b>Обдумую ваші відповіді й формую запити під кожен магазин</b> (режим thinking, ~30–90 с)…",
-                parse_mode="HTML",
+            questions = (sess.get("interview") or {}).get("questions") or []
+            q_idx = int(sess.get("q_idx") or 0)
+            q_label = (
+                str(questions[q_idx].get("question_uk") or f"Питання {q_idx + 1}")
+                if 0 <= q_idx < len(questions)
+                else f"Питання {q_idx + 1}"
             )
-            raw_text = str(sess.get("raw_text") or clean)
-            slug = re.sub(r"[^a-zA-Z0-9]+", "_", raw_text.lower()).strip("_")[:24] or "item"
-            short_h = hashlib.sha1(raw_text.encode("utf-8")).hexdigest()[:6]
-            tid = str(sess.get("task_id") or f"TG-{slug.upper()}-{short_h.upper()}")
-            sess["task_id"] = tid
-            compiled, model_used = await compile_task_from_interview(
-                raw_text,
-                sess.get("interview") or {},
-                merged_answers,
-                task_id=tid,
-                devices_path=str(self.tasks_path.parent / "my_devices.json"),
-            )
-            sess["compiled_task"] = compiled
-            sess["stage"] = "awaiting_confirm"
-            preview_html = format_passport_preview_html(compiled, model_used=model_used)
-            await self.send_message(
-                chat_id,
-                preview_html,
-                parse_mode="HTML",
-                reply_markup={
-                    "inline_keyboard": [
-                        [{"text": "✅ Зберегти і в роботу", "callback_data": "add_confirm"}],
-                        [
-                            {"text": "💬 Доуточнити ще", "callback_data": "add_refine_more"},
-                            {"text": "❌ Скасувати", "callback_data": "add_cancel"},
-                        ],
-                    ]
-                },
-            )
+            qa_list = list(sess.get("qa_answers") or [])
+            qa_list.append(f"{q_idx + 1}. {q_label}: {clean}")
+            sess["qa_answers"] = qa_list
+            sess["q_idx"] = q_idx + 1
+            await self._send_interview_step(chat_id, sess)
             return ""
 
         # Step 1 of AI Task Architect: user tapped "➕ Додати товар" and sent initial description
@@ -3682,30 +3801,21 @@ class TelegramRelayDaemon:
             self._awaiting_add_chats.discard(chat_id)
             await self.send_message(
                 chat_id,
-                "🧠 <b>Вивчаю категорію та готую уточнюючі питання</b> (веб-контекст + режим thinking, ~20–60 с)…",
+                "🧠 <b>Вивчаю категорію та готую уточнюючі питання</b> (локальний thinking + веб-контекст, ~20–60 с)…",
                 parse_mode="HTML",
             )
             interview, model_used = await generate_clarifying_interview(clean)
-            self._add_interview_sessions[chat_id] = {
+            sess = {
                 "stage": "awaiting_answers",
                 "raw_text": clean,
                 "interview": interview,
-                "answers": "",
+                "interview_model": model_used,
+                "q_idx": 0,
+                "qa_answers": [],
+                "extra_refine": "",
             }
-            q_html = format_interview_html(interview, model_used=model_used)
-            await self.send_message(
-                chat_id,
-                q_html,
-                parse_mode="HTML",
-                reply_markup={
-                    "inline_keyboard": [
-                        [
-                            {"text": "⏭ Пропустити інтерв'ю", "callback_data": "add_skip_interview"},
-                            {"text": "❌ Скасувати", "callback_data": "add_cancel"},
-                        ]
-                    ]
-                },
-            )
+            self._add_interview_sessions[chat_id] = sess
+            await self._send_interview_step(chat_id, sess)
             return ""
 
         parts = clean.split(maxsplit=1)

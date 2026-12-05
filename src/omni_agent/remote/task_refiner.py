@@ -325,13 +325,18 @@ async def _call_best_architect_json(
     transport: Any = None,
 ) -> tuple[dict[str, Any] | None, str]:
     """
-    Call the strongest available LLM with thinking enabled:
-      1. Gemini (when GEMINI_API_KEY is set, default gemini-2.5-flash with thinkingBudget)
-      2. Local Ollama (when OMNI_LOCAL_VERIFIER_URL is set, default gemma4:e4b with think=True)
+    Call the architect LLM with thinking enabled.
+    By default prefers local Ollama (gemma4:e4b with think=True) so everything runs locally
+    at zero cost, falling back to Gemini when Ollama is unavailable (or first if
+    OMNI_ARCHITECT_PREFER_GEMINI=1 is explicitly set).
     Returns (parsed_json_dict | None, model_label).
     """
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if api_key:
+    prefer_gemini = os.environ.get("OMNI_ARCHITECT_PREFER_GEMINI", "").strip() in {"1", "true", "yes"}
+
+    async def _try_gemini() -> tuple[dict[str, Any] | None, str]:
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            return None, ""
         gem_model = (os.environ.get("OMNI_ARCHITECT_GEMINI_MODEL") or "gemini-2.5-flash").strip()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent?key={api_key}"
         gen_cfg: dict[str, Any] = {
@@ -356,9 +361,12 @@ async def _call_best_architect_json(
                         return parsed, f"gemini ({gem_model})"
         except Exception:
             pass
+        return None, ""
 
-    ollama_url = os.environ.get("OMNI_LOCAL_VERIFIER_URL", "").strip()
-    if ollama_url:
+    async def _try_ollama() -> tuple[dict[str, Any] | None, str]:
+        ollama_url = os.environ.get("OMNI_LOCAL_VERIFIER_URL", "").strip()
+        if not ollama_url:
+            return None, ""
         model = (
             os.environ.get("OMNI_ARCHITECT_MODEL")
             or os.environ.get("OMNI_VISION_MODEL")
@@ -383,7 +391,6 @@ async def _call_best_architect_json(
         try:
             async with httpx.AsyncClient(timeout=timeout_ollama, transport=transport) as client:
                 resp = await client.post(endpoint, json=base_payload)
-                # Graceful fallback if model/Ollama rejects `think: true`
                 if resp.status_code == 400 and think:
                     base_payload.pop("think", None)
                     resp = await client.post(endpoint, json=base_payload)
@@ -397,6 +404,13 @@ async def _call_best_architect_json(
                         return parsed, f"ollama ({model}{think_tag})"
         except Exception:
             pass
+        return None, ""
+
+    providers = (_try_gemini, _try_ollama) if prefer_gemini else (_try_ollama, _try_gemini)
+    for fn in providers:
+        parsed, label = await fn()
+        if parsed is not None:
+            return parsed, label
 
     return None, "deterministic"
 

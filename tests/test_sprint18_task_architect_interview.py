@@ -174,7 +174,8 @@ async def test_telegram_daemon_mandatory_interview_then_confirm_saves_task(
                 "detected_category": "midi_synth_controller",
                 "preliminary_models": ["Akai MPK Mini Mk3", "M-VAVE SMK-25 II"],
                 "questions": [
-                    {"id": 1, "question_uk": "MIDI до ПК чи автономний?", "options_uk": ["MIDI до ПК", "Автономний"]}
+                    {"id": 1, "question_uk": "MIDI до ПК чи автономний?", "options_uk": ["MIDI до ПК", "Автономний"]},
+                    {"id": 2, "question_uk": "Скільки клавіш?", "options_uk": ["25 клавіш + педи", "Тільки 16 педів"]},
                 ],
             },
             "ollama (gemma4:e4b + thinking)",
@@ -215,19 +216,28 @@ async def test_telegram_daemon_mandatory_interview_then_confirm_saves_task(
     await daemon.handle_callback(777, "cb1", "add_prompt")
     assert 777 in daemon._awaiting_add_chats
 
-    # 2. User sends rough description -> bot MUST ask clarifying questions, NOT save yet!
+    # 2. User sends rough description -> bot asks Q1/2 with clickable option buttons + custom button
     await daemon.handle_command(777, "Драм машина або синтезатор для семплів і ШІ, 50-150$")
     assert json.loads(tasks_file.read_text(encoding="utf-8"))["tasks"] == []
-    assert daemon._add_interview_sessions[777]["stage"] == "awaiting_answers"
-    assert any("AI-Архітектор" in m["text"] for m in sent_messages)
+    assert daemon._add_interview_sessions[777]["q_idx"] == 0
+    q1_kb = sent_messages[-1]["reply_markup"]["inline_keyboard"]
+    q1_cbs = [b["callback_data"] for r in q1_kb for b in r]
+    assert "add_q_opt:0:0" in q1_cbs
+    assert "add_q_custom:0" in q1_cbs
 
-    # 3. User answers clarifying questions -> bot compiles Task Passport preview, still NOT saved until confirm!
-    await daemon.handle_command(777, "1а MIDI до ПК, Алік ок")
+    # 3. User taps option button for Q1 -> bot advances to Q2/2
+    await daemon.handle_callback(777, "cb_q1", "add_q_opt:0:0")
+    assert daemon._add_interview_sessions[777]["q_idx"] == 1
+    assert "Питання 2/2" in sent_messages[-1]["text"]
+
+    # 4. User taps "Свій варіант" and types custom answer for Q2 -> bot compiles Task Passport preview
+    await daemon.handle_callback(777, "cb_q2c", "add_q_custom:1")
+    await daemon.handle_command(777, "25 клавіш + педи + автономний звук")
     assert json.loads(tasks_file.read_text(encoding="utf-8"))["tasks"] == []
     assert daemon._add_interview_sessions[777]["stage"] == "awaiting_confirm"
     assert any("Паспорт задачі готовий" in m["text"] for m in sent_messages)
 
-    # 4. User taps "✅ Зберегти і в роботу" -> saved to relay_tasks.json!
+    # 5. User taps "✅ Зберегти і в роботу" -> saved to relay_tasks.json!
     await daemon.handle_callback(777, "cb2", "add_confirm")
     saved_tasks = json.loads(tasks_file.read_text(encoding="utf-8"))["tasks"]
     assert len(saved_tasks) == 1
