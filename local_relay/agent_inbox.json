@@ -6985,7 +6985,224 @@
         "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
         "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
       ]
+    },
+    {
+      "report_id": "REP-20261205234656-TG-HDMI_500_1500",
+      "created_at": "2026-12-05T23:46:56.917394+00:00",
+      "task_id": "TG-HDMI_500_1500-0C9EDD",
+      "user_note": "Не знаходить пропозицій і смішні стоп слова. Наче хтось собі в товар засуне слово cheap. Це наївно.",
+      "last_run_summary": "✅ Швидка розвідка для 1 товар(ів) о 23:46 UTC (стор.: 1, 8с)",
+      "task_config": {
+        "task_id": "TG-HDMI_500_1500-0C9EDD",
+        "raw_query": "Пошук якісних HDMI кабелів (2 шт.) для домашнього та хобі-використання, підтримка 4K/8K, бюджет 500-1500 грн.",
+        "canonical_mpns": [
+          "Belkin High Speed HDMI Cable",
+          "Anker HDMI 2.1 Cable",
+          "Cable Matters HDMI 4K",
+          "Amazon Basics HDMI Cable",
+          "UGREEN HDMI 2.1 Cable",
+          "Certified HDMI 2.1 Cable"
+        ],
+        "queries_i18n": {
+          "uk": "Якісний HDMI кабель 4K",
+          "en": "High quality HDMI 4K cable"
+        },
+        "search_queries": [
+          "HDMI 2.1 cable",
+          "High speed HDMI",
+          "Certified HDMI cable",
+          "HDMI 4K cable",
+          "HDMI cable 2 units"
+        ],
+        "exclude_keywords": [
+          "toy",
+          "cheap",
+          "adapter",
+          "broken",
+          "no-name",
+          "mini",
+          "gaming headset",
+          "accessory",
+          "чого точно не підходить",
+          "з пошуку",
+          "іграшки",
+          "смартфон",
+          "телефон",
+          "128GB",
+          "256GB",
+          "512GB"
+        ],
+        "category": "electronics_cables",
+        "allowed_conditions": [
+          "brand_new",
+          "open_box"
+        ],
+        "estimated_weight_kg": 0.2,
+        "customs_mode": "standard_150eur",
+        "channels": [
+          "aliexpress",
+          "rozetka",
+          "prom",
+          "hotline"
+        ],
+        "max_budget_uah": 1500.0,
+        "target_price_uah": 1000.0,
+        "channel_queries": {
+          "aliexpress": [
+            "High Speed HDMI 2.1 cable",
+            "Certified HDMI 4K cable",
+            "HDMI cable for home theater",
+            "UGREEN HDMI 2.1"
+          ],
+          "rozetka": [
+            "HDMI кабель 4K",
+            "Якісний HDMI 2.1",
+            "HDMI кабель для ТВ",
+            "HDMI 4K"
+          ],
+          "prom": [
+            "HDMI кабель високошвидкісний",
+            "HDMI 2.1 кабель",
+            "Кабель HDMI 4K",
+            "HDMI для консолі"
+          ],
+          "hotline": [
+            "HDMI кабель 4K",
+            "HDMI 2.1",
+            "Кабель HDMI якісний",
+            "HDMI для дому"
+          ]
+        },
+        "tier_summary_uk": "🏆 S-клас: Сертифіковані кабелі HDMI 2.1 (підтримка 4K@120Hz/8K) від відомих брендів. Ціна: 1000-1500 грн.\n🥇 A-клас: Високошвидкісні кабелі 4K (підтримка 4K@60Hz). Ціна: 600-1000 грн.\n🥈 B-клас: Стандартні якісні кабелі для базового використання (HD/Full HD). Ціна: 500-600 грн.",
+        "next_tier_benefit_uk": "Перехід на S-клас забезпечує підтримку найвищих стандартів (4K@120Hz або 8K), що критично важливо для сучасних високопродуктивних пристроїв.",
+        "interview_qa": {
+          "original_prompt": "Hdmi кабель. Дві штуки. Якісний. 500-1500грн.",
+          "answers": "1. Який головний сценарій використання та форм-фактор?: Для дому / хобі\n2. Які 2–3 характеристики обов'язкові (без чого точно не підходить)?: Не зрозумів питання. Кабель hdmi hdmi\n3. Де краще купувати і наскільки терміново?: AliExpress ок (дешевше, чекаю 2–3 тижні)\n4. Що точно ВИКЛЮЧИТИ з пошуку (іграшки, аксесуари, б/в, інші версії)?: Виключити іграшки та дешевий ноунейм",
+          "architect_model": "ollama (gemma4:e4b + thinking)"
+        }
+      },
+      "total_offers": 0,
+      "channel_counts": {},
+      "models_summary": [],
+      "top_15_offers": [],
+      "manual_links": [
+        {
+          "channel": "hotline",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=%D0%AF%D0%BA%D1%96%D1%81%D0%BD%D0%B8%D0%B9%20HDMI%20%D0%BA%D0%B0%D0%B1%D0%B5%D0%BB%D1%8C%204K"
+        }
+      ],
+      "purchases_logged": 9,
+      "pipeline_funnel": {
+        "run_id": "bb1d01f030c2",
+        "timestamp_utc": "2026-12-05T23:46:05.388349+00:00",
+        "task_id": "TG-HDMI_500_1500-0C9EDD",
+        "raw_query": "Пошук якісних HDMI кабелів (2 шт.) для домашнього та хобі-використання, підтримка 4K/8K, бюджет 500-1500 грн.",
+        "timings_sec": {
+          "panel_a_s": 0.0,
+          "panel_b_s": 0.5,
+          "vision_s": 0.0,
+          "total_ingest_s": 0.53
+        },
+        "channels": {
+          "aliexpress": {
+            "raw": 8,
+            "after_category": 8,
+            "after_device": 8,
+            "after_excludes": 5,
+            "after_price_bounds": 5,
+            "after_panel_a_jury": 5,
+            "after_panel_b_risk": 5,
+            "after_vision_gate": 5,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "variant_exclude": 3,
+              "funnel:Аксесуар або запчастина (кабель, кронштейн, матр": 5
+            },
+            "drop_samples": {
+              "variant_exclude": [
+                "Vention 4K 60Hz HDR HDMI 2.0 Extension Cable for TV HD Nintendo Switch PS4 PS3 PC HDMI Mal",
+                "Mini HDMI To HDMI Cable 1M 1.5M HD 4K 1080P Male To Male HDMI Adapter For Pc/Tv/Monitor/Pr",
+                "Mini HDMI to Mini HDMI Cable 4K Double Mini HDMI Plug Cable Mini HDMI male to Mini HDMI Ma"
+              ],
+              "funnel:Аксесуар або запчастина (кабель, кронштейн, матр": [
+                "8K HDMI Cable 2.1 48Gbps High Speed HDMI Braided Cord-4K@120Hz 8K@60Hz, DTS:X, HDCP 2.2 & ",
+                "High Cable Ultra Speed HDMI-Compatible UGREEN 8K HDMI-Compatible Cable for Xiaomi TV Box P",
+                "High HDMI Cable Speed Vention New 8K@60Hz HDMI 2.1 Cable 3D Video High Speed Certified 48G"
+              ]
+            }
+          },
+          "rozetka": {
+            "raw": 11,
+            "after_category": 11,
+            "after_device": 11,
+            "after_excludes": 11,
+            "after_price_bounds": 11,
+            "after_panel_a_jury": 11,
+            "after_panel_b_risk": 11,
+            "after_vision_gate": 11,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "funnel:Аксесуар або запчастина (кабель, кронштейн, матр": 2,
+              "funnel:Немає в наявності або некоректна ціна": 9
+            },
+            "drop_samples": {
+              "funnel:Аксесуар або запчастина (кабель, кронштейн, матр": [
+                "HDMI кабель Premium 4K якісний V2.0, Високошвидкісний кабель провід HDMI, довжина 1.5 метр",
+                "Кабель HDMI 4K x 2K / 60Гц якісний V2.0, Високошвидкісний кабель HDMI, длина 1.5 метра ( H"
+              ],
+              "funnel:Немає в наявності або некоректна ціна": [
+                "Кабель Type-C to HDMI 4K UHD (3840x2160) для якісного зображення та звуку",
+                "Патчкорд кабель 19+1 HDMI 1м 4k 60hz забезпечує якісну передачу Чорний",
+                "Кабель якісний HDMI-HDMI 10M ver 2.0 (4K/ultra HD) High Quality Data"
+              ]
+            }
+          },
+          "prom": {
+            "raw": 10,
+            "after_category": 10,
+            "after_device": 10,
+            "after_excludes": 8,
+            "after_price_bounds": 8,
+            "after_panel_a_jury": 8,
+            "after_panel_b_risk": 8,
+            "after_vision_gate": 8,
+            "final_ranked": 0,
+            "drop_reasons": {
+              "variant_exclude": 2,
+              "funnel:Аксесуар або запчастина (кабель, кронштейн, матр": 8
+            },
+            "drop_samples": {
+              "variant_exclude": [
+                "Двоспрямований плетений кабель 3 м шнур Mini HDMI to HDMI 2.0 (4K 60 Hz, High-Speed) швидк",
+                "Кабель 2 м HDMI MINI HDMI 4K v2.0 двоспрямований плетений швидкісний 18 Gbps Дріт HDMI MIN"
+              ],
+              "funnel:Аксесуар або запчастина (кабель, кронштейн, матр": [
+                "Короткий кабель HDMI-HDMI 4K 30 см",
+                "Кабель HDMI HDMI 15 м v2.0 2K позолочений грубий Premium",
+                "Кабель HDMI 5 метрів 4K для комп'ютера телевізора PS Xbox ноутбука проектора hdmi-hdmi Bas"
+              ]
+            }
+          }
+        },
+        "vision_gate_status": "SKIPPED_FAST_SCOUT",
+        "power_mode": "AC_FULL",
+        "notes": []
+      },
+      "harvester_log_tail": [
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[apify] Balance: $2.37 / $5.00 remaining (used $2.63, resets 2026-12-18)",
+        "[relay] Mode: WIDE-SCOUT (Phase-1 Market Radar: max 1 broad query/channel, 1 page)",
+        "[relay] Local browser for DOM dump: C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (profile: C:\\omni-shopping-agent\\data\\chrome_profile)",
+        "[relay] Harvesting TG-HDMI_500_1500-0C9EDD: Пошук якісних HDMI кабелів (2 шт.) для домашнього та хобі-використання, підтримка 4K/8K, бюджет 500-1500 грн. ...",
+        "[relay]   -> 29 direct offers, 1 manual check link(s).",
+        "[verifier] TG-HDMI_500_1500-0C9EDD: 20/29 verified (69.0% OK) | Link Bank reused: 0",
+        "[relay] Saved JSON: local_relay\\output\\latest_relay_result.json",
+        "[relay] Saved Link Bank: local_relay\\output\\link_bank.json",
+        "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
+        "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
+      ]
     }
   ],
-  "updated_at": "2026-12-04T20:18:00.368304+00:00"
+  "updated_at": "2026-12-05T23:46:56.927901+00:00"
 }
