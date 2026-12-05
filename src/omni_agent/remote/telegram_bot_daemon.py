@@ -19,7 +19,14 @@ from omni_agent.remote.inbox_sync import (
     build_task_diagnostic_snapshot,
     push_inbox_to_git_branch,
 )
-from omni_agent.remote.task_refiner import compile_new_task_from_prompt, refine_task_from_instructions
+from omni_agent.remote.task_refiner import (
+    compile_new_task_from_prompt,
+    compile_task_from_interview,
+    format_interview_html,
+    format_passport_preview_html,
+    generate_clarifying_interview,
+    refine_task_from_instructions,
+)
 
 RESTART_EXIT_CODE = 42
 
@@ -155,6 +162,7 @@ class TelegramRelayDaemon:
         self._last_run_summary: str = "Ще не запускався"
         self._restart_requested: bool = False
         self._awaiting_add_chats: set[int] = set()
+        self._add_interview_sessions: dict[int, dict[str, Any]] = {}
         self._awaiting_refine_chats: dict[int, str] = {}
         self._awaiting_report_chats: dict[int, str] = {}
         self._awaiting_manual_buy_chats: dict[int, str] = {}
@@ -2663,14 +2671,90 @@ class TelegramRelayDaemon:
             return
 
         if data == "add_prompt":
+            self._add_interview_sessions.pop(chat_id, None)
             self._awaiting_add_chats.add(chat_id)
             await self.answer_callback(callback_id)
             await self.send_message(
                 chat_id,
-                "✍️ Напишіть товар, вимоги, заборони та бюджет в одному повідомленні:\n\n"
-                "<i>Приклад: «Захисне скло Google Pixel 10 Pro, до 1500 грн, без XL, без камери, без чохлів»</i>",
+                "✍️ <b>Що шукаємо?</b> Напишіть товар і приблизний бюджет у вільній формі.\n\n"
+                "<i>Після цього AI-Архітектор (режим thinking) поставить 3–5 уточнюючих питань, "
+                "щоб зібрати точні запити під кожен магазин без сміття.</i>",
                 parse_mode="HTML",
                 reply_markup=MAIN_MENU_KEYBOARD,
+            )
+            return
+
+        if data == "add_cancel":
+            self._awaiting_add_chats.discard(chat_id)
+            self._add_interview_sessions.pop(chat_id, None)
+            await self.answer_callback(callback_id, "Скасовано")
+            await self.send_message(chat_id, "❌ Додавання товару скасовано.", reply_markup=MAIN_MENU_KEYBOARD)
+            return
+
+        if data == "add_skip_interview":
+            sess = self._add_interview_sessions.pop(chat_id, None)
+            await self.answer_callback(callback_id, "Компілюю без інтерв'ю…")
+            if not sess or not sess.get("raw_text"):
+                await self.send_message(chat_id, "😕 Сесія додавання застаріла. Натисніть «➕ Додати товар».", reply_markup=MAIN_MENU_KEYBOARD)
+                return
+            added = await self._add_task_smart(str(sess["raw_text"]))
+            await self.send_message(
+                chat_id,
+                f"✅ <b>Додано до списку (без інтерв'ю):</b>\n\n{self._format_task_settings_html(added)}\n\nЗапустити пошук?",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {"text": "⚡ Швидка", "callback_data": f"harvest_fast:{added['task_id'][:45]}"},
+                            {"text": "🔬 Глибока", "callback_data": f"harvest:{added['task_id'][:50]}"},
+                        ],
+                        [{"text": "🛍 Мої товари", "callback_data": "tasks"}],
+                    ]
+                },
+            )
+            return
+
+        if data == "add_refine_more":
+            sess = self._add_interview_sessions.get(chat_id)
+            await self.answer_callback(callback_id)
+            if not sess:
+                await self.send_message(chat_id, "😕 Сесія додавання застаріла. Натисніть «➕ Додати товар».", reply_markup=MAIN_MENU_KEYBOARD)
+                return
+            sess["stage"] = "awaiting_answers"
+            await self.send_message(
+                chat_id,
+                "💬 <b>Що саме підправити або додати?</b>\nНапишіть одним повідомленням (нові вимоги, бюджет, моделі або канали) 👇",
+                parse_mode="HTML",
+                reply_markup={"inline_keyboard": [[{"text": "❌ Скасувати", "callback_data": "add_cancel"}]]},
+            )
+            return
+
+        if data == "add_confirm":
+            sess = self._add_interview_sessions.pop(chat_id, None)
+            await self.answer_callback(callback_id, "✅ Збережено!")
+            if not sess or not isinstance(sess.get("compiled_task"), dict):
+                await self.send_message(chat_id, "😕 Чернетку не знайдено. Натисніть «➕ Додати товар».", reply_markup=MAIN_MENU_KEYBOARD)
+                return
+            compiled = dict(sess["compiled_task"])
+            manifest = self._load_tasks_manifest(include_archived=True)
+            tasks = [t for t in (manifest.get("tasks") or []) if str(t.get("task_id") or "") != str(compiled.get("task_id") or "")]
+            tasks.insert(0, compiled)
+            manifest["tasks"] = tasks
+            self._save_tasks_manifest(manifest)
+            tid = str(compiled["task_id"])
+            await self.send_message(
+                chat_id,
+                f"✅ <b>Задачу збережено в «Мої товари»!</b>\n\n{self._format_task_settings_html(compiled)}\n\nЗапускаємо пошук зараз?",
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {"text": "⚡ Швидка розвідка", "callback_data": f"harvest_fast:{tid[:45]}"},
+                            {"text": "🔬 Глибока (AI)", "callback_data": f"harvest:{tid[:50]}"},
+                        ],
+                        [{"text": "🛍 Мої товари", "callback_data": "tasks"}],
+                    ]
+                },
             )
             return
 
@@ -3547,21 +3631,78 @@ class TelegramRelayDaemon:
             )
             return ""
 
-        # If user tapped "➕ Додати товар" and now sent product + requirements/exclusions/budget
-        if chat_id in self._awaiting_add_chats and not clean.startswith("/"):
-            self._awaiting_add_chats.discard(chat_id)
-            added = await self._add_task_smart(clean)
+        # Step 2 of AI Task Architect: user answered clarifying questions -> compile full Task Passport
+        if (
+            chat_id in self._add_interview_sessions
+            and self._add_interview_sessions[chat_id].get("stage") == "awaiting_answers"
+            and not clean.startswith("/")
+        ):
+            sess = self._add_interview_sessions[chat_id]
+            prev_ans = str(sess.get("answers") or "").strip()
+            merged_answers = f"{prev_ans}\n{clean}".strip() if prev_ans else clean
+            sess["answers"] = merged_answers
             await self.send_message(
                 chat_id,
-                f"✅ <b>Додано до списку:</b>\n\n{self._format_task_settings_html(added)}\n\nЗнайти найкращі ціни просто зараз?",
+                "🧠 <b>Обдумую ваші відповіді й формую запити під кожен магазин</b> (режим thinking, ~30–90 с)…",
+                parse_mode="HTML",
+            )
+            raw_text = str(sess.get("raw_text") or clean)
+            slug = re.sub(r"[^a-zA-Z0-9]+", "_", raw_text.lower()).strip("_")[:24] or "item"
+            short_h = hashlib.sha1(raw_text.encode("utf-8")).hexdigest()[:6]
+            tid = str(sess.get("task_id") or f"TG-{slug.upper()}-{short_h.upper()}")
+            sess["task_id"] = tid
+            compiled, model_used = await compile_task_from_interview(
+                raw_text,
+                sess.get("interview") or {},
+                merged_answers,
+                task_id=tid,
+                devices_path=str(self.tasks_path.parent / "my_devices.json"),
+            )
+            sess["compiled_task"] = compiled
+            sess["stage"] = "awaiting_confirm"
+            preview_html = format_passport_preview_html(compiled, model_used=model_used)
+            await self.send_message(
+                chat_id,
+                preview_html,
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [{"text": "✅ Зберегти і в роботу", "callback_data": "add_confirm"}],
+                        [
+                            {"text": "💬 Доуточнити ще", "callback_data": "add_refine_more"},
+                            {"text": "❌ Скасувати", "callback_data": "add_cancel"},
+                        ],
+                    ]
+                },
+            )
+            return ""
+
+        # Step 1 of AI Task Architect: user tapped "➕ Додати товар" and sent initial description
+        if chat_id in self._awaiting_add_chats and not clean.startswith("/"):
+            self._awaiting_add_chats.discard(chat_id)
+            await self.send_message(
+                chat_id,
+                "🧠 <b>Вивчаю категорію та готую уточнюючі питання</b> (веб-контекст + режим thinking, ~20–60 с)…",
+                parse_mode="HTML",
+            )
+            interview, model_used = await generate_clarifying_interview(clean)
+            self._add_interview_sessions[chat_id] = {
+                "stage": "awaiting_answers",
+                "raw_text": clean,
+                "interview": interview,
+                "answers": "",
+            }
+            q_html = format_interview_html(interview, model_used=model_used)
+            await self.send_message(
+                chat_id,
+                q_html,
                 parse_mode="HTML",
                 reply_markup={
                     "inline_keyboard": [
                         [
-                            {"text": "🔍 Знайти ціни зараз", "callback_data": f"harvest:{added['task_id'][:50]}"},
-                            {"text": "✏️ Підправити", "callback_data": f"refine:{added['task_id'][:50]}"},
-                        ],
-                        [{"text": "🛍 Мої товари", "callback_data": "tasks"}],
+                            {"text": "⏭ Пропустити інтерв'ю", "callback_data": "add_skip_interview"},
+                            {"text": "❌ Скасувати", "callback_data": "add_cancel"},
+                        ]
                     ]
                 },
             )
@@ -3578,7 +3719,7 @@ class TelegramRelayDaemon:
                 "Ось що я вмію (просто тисніть кнопки нижче 👇):\n"
                 "• <b>🛍 Мої товари</b> — список ваших товарів, фото та найкращі ціни\n"
                 "• <b>🔍 Оновити всі ціни</b> — перевірити свіжі ціни по всіх магазинах\n"
-                "• <b>➕ Додати товар</b> — додати товар із вимогами, заборонами й бюджетом\n"
+                "• <b>➕ Додати товар</b> — AI-Архітектор із уточнюючими питаннями й запитами під кожен канал\n"
                 "• <b>📦 /archive</b> — архів ваших покупок\n"
                 "• <b>🔄 /sync_orders</b> — синхронізувати покупки з AliExpress (локальний Chrome)\n"
                 "• <b>📊 Стан</b> — перевірити, чи все працює на домашньому ПК\n"
@@ -3591,11 +3732,13 @@ class TelegramRelayDaemon:
             return ""
 
         if cmd == "/add_prompt":
+            self._add_interview_sessions.pop(chat_id, None)
             self._awaiting_add_chats.add(chat_id)
             await self.send_message(
                 chat_id,
-                "✍️ Напишіть товар, вимоги, заборони та бюджет в одному повідомленні:\n\n"
-                "<i>Приклад: «Захисне скло Google Pixel 10 Pro, до 1500 грн, без XL, без камери, без чохлів»</i>",
+                "✍️ <b>Що шукаємо?</b> Напишіть товар і приблизний бюджет у вільній формі.\n\n"
+                "<i>Після цього AI-Архітектор (режим thinking) поставить 3–5 уточнюючих питань, "
+                "щоб зібрати точні запити під кожен магазин без сміття.</i>",
                 parse_mode="HTML",
                 reply_markup=MAIN_MENU_KEYBOARD,
             )
