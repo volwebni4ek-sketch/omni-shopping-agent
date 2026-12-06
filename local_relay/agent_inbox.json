@@ -7202,7 +7202,572 @@
         "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
         "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
       ]
+    },
+    {
+      "report_id": "REP-20261206113247-TASK-MIDI-SYNTH",
+      "created_at": "2026-12-06T11:32:47.593700+00:00",
+      "task_id": "TASK-MIDI-SYNTH",
+      "user_note": "У тебе тут майже всюди колонки в топі, треба подумати, як підкрутити фільтр, щоб вони їх з'їли. Чи як це зробити? Чи треба більше детальний пошук і тоді буде фільтрація?",
+      "last_run_summary": "Ще не запускався",
+      "task_config": {
+        "task_id": "TASK-MIDI-SYNTH",
+        "raw_query": "Компактний MIDI-контролер / міні-синтезатор (25 клавіш + педи, автономний або BT/USB для ШІ, $50–150)",
+        "category": "midi_synth",
+        "channels": [
+          "aliexpress",
+          "rozetka",
+          "prom",
+          "hotline",
+          "amazon_de"
+        ],
+        "max_budget_uah": 6450.0,
+        "target_price_uah": 4500.0,
+        "canonical_mpns": [
+          "Akai MPK Mini Play Mk3",
+          "Arturia MiniLab 3",
+          "Akai MPK Mini Mk3",
+          "Novation Launchkey Mini Mk3",
+          "M-VAVE SMK-25 II",
+          "Donner N-25",
+          "Donner MEDO",
+          "Nektar SE25"
+        ],
+        "search_queries": [
+          "Akai MPK Mini Play Mk3",
+          "Akai MPK Mini Mk3",
+          "Arturia MiniLab 3",
+          "Novation Launchkey Mini",
+          "M-VAVE SMK-25 II MIDI keyboard"
+        ],
+        "channel_queries": {
+          "aliexpress": [
+            "M-VAVE SMK-25 II bluetooth MIDI keyboard",
+            "Akai MPK Mini Play Mk3",
+            "Akai MPK Mini Mk3 MIDI controller",
+            "Donner Starrykey 25 MIDI keyboard",
+            "Donner MEDO portable synth"
+          ],
+          "rozetka": [
+            "MIDI клавіатура Akai MPK Mini Play",
+            "MIDI клавіатура Akai MPK Mini Mk3",
+            "MIDI клавіатура Arturia MiniLab 3",
+            "MIDI клавіатура Novation Launchkey Mini",
+            "MIDI клавіатура 25 клавіш педи"
+          ],
+          "prom": [
+            "Akai MPK Mini Play Mk3",
+            "Akai MPK Mini Mk3",
+            "Arturia MiniLab 3",
+            "M-VAVE SMK-25 MIDI клавіатура"
+          ],
+          "hotline": [
+            "Akai MPK Mini Play",
+            "Akai MPK Mini Mk3",
+            "Arturia MiniLab 3",
+            "Novation Launchkey Mini"
+          ],
+          "amazon_de": [
+            "Akai MPK Mini Play Mk3",
+            "Arturia MiniLab 3",
+            "Akai MPK Mini Mk3"
+          ]
+        },
+        "exclude_keywords": [
+          "чохол",
+          "чехол",
+          "кейс",
+          "case",
+          "сумка",
+          "bag",
+          "кабель",
+          "cable",
+          "підставка",
+          "стойка",
+          "stand",
+          "дитячий",
+          "детский",
+          "іграшка",
+          "игрушка",
+          "toy",
+          "наклейки",
+          "stickers",
+          "блок живлення",
+          "adapter"
+        ],
+        "tier_summary_uk": "🏆 S-клас (~4 800–6 500 ₴): Akai MPK Mini Play Mk3 (128 звуків + динамік + автономно на батарейках + USB MIDI), Arturia MiniLab 3 (USB-C, топ клавіші + софт)\n🥇 A-клас (~3 800–5 200 ₴): Akai MPK Mini Mk3, Novation Launchkey Mini Mk3/Mk4 (еталон під Ableton/DAW + ШІ)\n🥈 B-клас (~1 900–3 400 ₴): M-VAVE SMK-25 II (Bluetooth MIDI + вбудований АКБ + 16 педів!), Donner Starrykey 25 / MEDO",
+        "next_tier_benefit_uk": "За $160–220 (Akai MPK Mini Plus або Arturia MicroFreak / Sonicware Liven) з'являються 37 клавіш, повноцінний апаратний секвенсор і CV/MIDI DIN виходи."
+      },
+      "total_offers": 87,
+      "channel_counts": {
+        "aliexpress": 33,
+        "prom": 34,
+        "rozetka": 20
+      },
+      "models_summary": [
+        {
+          "canonical_id": "prod_midi_synth_8c45f941ba",
+          "display_name": "M-VAVE Bluetooth MIDI M-VAVE SMC-PAD POCKET Wireless Bluetooth MIDI Drum Pad Controller 16 Strike Pa",
+          "offers_count": 2,
+          "min_landed_uah": 1382.78,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_30hrs",
+          "display_name": "30HRS",
+          "offers_count": 2,
+          "min_landed_uah": 1659.41,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_48hour",
+          "display_name": "48-HOUR",
+          "offers_count": 2,
+          "min_landed_uah": 2248.74,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_midi_synth_0554e7ad16",
+          "display_name": "Гітарний процесор M-VAVE Chocolate midi controller",
+          "offers_count": 2,
+          "min_landed_uah": 2269.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_61key",
+          "display_name": "61-KEY",
+          "offers_count": 4,
+          "min_landed_uah": 2313.29,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_midi_synth_58759647a1",
+          "display_name": "MIDI Keyboard Controller Portable MIDI Controller Music Creation Tool Control Knobs Push Sliders But",
+          "offers_count": 2,
+          "min_landed_uah": 2319.58,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_hy300",
+          "display_name": "HY300",
+          "offers_count": 2,
+          "min_landed_uah": 2359.4,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_midi_synth_8fff97af0b",
+          "display_name": "Miwayer Foldable Keyboard Piano – 61 Full-Size Keys, 25 Demo Songs, Teaching Modes, Rechargeable, Wh",
+          "offers_count": 2,
+          "min_landed_uah": 2364.43,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_smk25",
+          "display_name": "SMK-25",
+          "offers_count": 22,
+          "min_landed_uah": 2469.0,
+          "channels": [
+            "aliexpress",
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_midi_synth_ef697297be",
+          "display_name": "Midi Контролер Drum Pad M-Vave Bluetooth (Чорний)",
+          "offers_count": 2,
+          "min_landed_uah": 2919.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_anker_24hour",
+          "display_name": "ANKER 24-HOUR",
+          "offers_count": 2,
+          "min_landed_uah": 3204.4,
+          "channels": [
+            "aliexpress"
+          ]
+        },
+        {
+          "canonical_id": "prod_iklakimid0010",
+          "display_name": "IKLAKIMID0010",
+          "offers_count": 2,
+          "min_landed_uah": 3450.0,
+          "channels": [
+            "rozetka"
+          ]
+        }
+      ],
+      "top_15_offers": [
+        {
+          "offer_id": "ali_ua_1005007805746081",
+          "canonical_id": "prod_30hrs",
+          "channel": "aliexpress",
+          "title": "Ortizan Bluetooth Speakers 40W Enhanced Bass Portable Outdoor Wireless Speaker 30Hrs IP7 Waterproof Shower Speaker Bluet",
+          "price_raw": 39.59,
+          "currency": "USD",
+          "landed_uah": 1659.41,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005007805746081.html"
+        },
+        {
+          "offer_id": "ali_ua_1005010787405429",
+          "canonical_id": "prod_midi_synth_8c45f941ba",
+          "channel": "aliexpress",
+          "title": "M-VAVE Bluetooth MIDI M-VAVE SMC-PAD POCKET Wireless Bluetooth MIDI Drum Pad Controller |16 Strike Pads|Velocity Sensiti",
+          "price_raw": 32.99,
+          "currency": "USD",
+          "landed_uah": 1382.78,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005010787405429.html"
+        },
+        {
+          "offer_id": "ali_ua_1005011983743027",
+          "canonical_id": "prod_anker_ip68",
+          "channel": "aliexpress",
+          "title": "Soundcore Boom Go 3i Portable Bluetooth Speaker by Anker, 15W Punchy Sound, 24H Playtime, IP68, BassUp 2.0, Emergency Ch",
+          "price_raw": 92.65,
+          "currency": "USD",
+          "landed_uah": 3883.42,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005011983743027.html"
+        },
+        {
+          "offer_id": "ali_ua_1005011890090060",
+          "canonical_id": "prod_midi_synth_58759647a1",
+          "channel": "aliexpress",
+          "title": "MIDI Keyboard Controller Portable MIDI Controller Music Creation Tool Control Knobs Push Sliders Buttons for Recording S",
+          "price_raw": 55.34,
+          "currency": "USD",
+          "landed_uah": 2319.58,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005011890090060.html"
+        },
+        {
+          "offer_id": "ali_ua_1005008932485383",
+          "canonical_id": "prod_hy300",
+          "channel": "aliexpress",
+          "title": "Magcubic 8K HY300 Pro + Projector Built in 5W Speaker 1280*720P Android 14 8000 Lumens Wifi6 BT5.4 Outdoor Portable Proj",
+          "price_raw": 56.29,
+          "currency": "USD",
+          "landed_uah": 2359.4,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005008932485383.html"
+        },
+        {
+          "offer_id": "ali_ua_1005010492099351",
+          "canonical_id": "prod_anker_24hour",
+          "channel": "aliexpress",
+          "title": "Anker Soundcore 2 Portable Wireless Bluetooth Speaker Better Bass 24-Hour Playtime 66ft Bluetooth Range IPX7 Water Resis",
+          "price_raw": 76.45,
+          "currency": "USD",
+          "landed_uah": 3204.4,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005010492099351.html"
+        },
+        {
+          "offer_id": "ali_ua_1005010706540993",
+          "canonical_id": "prod_midi_synth_8fff97af0b",
+          "channel": "aliexpress",
+          "title": "Miwayer Foldable Keyboard Piano – 61 Full-Size Keys, 25 Demo Songs, Teaching Modes, Rechargeable, White/Black",
+          "price_raw": 56.41,
+          "currency": "USD",
+          "landed_uah": 2364.43,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005010706540993.html"
+        },
+        {
+          "offer_id": "ali_ua_1005012143031865",
+          "canonical_id": "prod_48hour",
+          "channel": "aliexpress",
+          "title": "DJI Mic Mini 2 Lightweight & Versatile, Compact Storage High-Quality Audio Two-Level Noise Cancelling 48-Hour Operating ",
+          "price_raw": 39.4,
+          "currency": "USD",
+          "landed_uah": 2248.74,
+          "origin_shipping_uah": 591.38,
+          "shipping_estimated": true,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005012143031865.html"
+        },
+        {
+          "offer_id": "prom_7a14a2fc16_7",
+          "canonical_id": "prod_smk25",
+          "channel": "prom",
+          "title": "M-VAVE SMK-25 MINI Bluetooth MIDI Control миді клавіатура контроллер безпроводна",
+          "price_raw": 2399.0,
+          "currency": "UAH",
+          "landed_uah": 2469.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-7471073235994666710-vave-smk-mini.html?p=2615692584"
+        },
+        {
+          "offer_id": "ali_ua_1005013176917476",
+          "canonical_id": "prod_25keys",
+          "channel": "aliexpress",
+          "title": "M-VAVE SMK-Ⅱ 25-Keys MIDI Keyboard Controller With 16 RGB Drum Pads Bluetooth Semi Weighted Professional Dynamic Keyboar",
+          "price_raw": 94.59,
+          "currency": "USD",
+          "landed_uah": 3964.74,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005013176917476.html"
+        },
+        {
+          "offer_id": "ali_ua_1005013459796408",
+          "canonical_id": "prod_midi_synth_c85d6d56ac",
+          "channel": "aliexpress",
+          "title": "M-VAVE SMK-Ⅱ 25 Key MIDI Keyboard Controller With 16 RGB Drum Pads Bluetooth Semi Weighted Keyboard Professional Dynamic",
+          "price_raw": 85.89,
+          "currency": "USD",
+          "landed_uah": 3600.08,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005013459796408.html"
+        },
+        {
+          "offer_id": "ali_ua_1005010769166938",
+          "canonical_id": "prod_smk25",
+          "channel": "aliexpress",
+          "title": "M-VAVE SMK-25 II MIDI Controller Keyboard/25 Semi-Weighted Keys/16 RGB Drum Pads Comes 25 Key/for Music Production and S",
+          "price_raw": 84.73,
+          "currency": "USD",
+          "landed_uah": 3551.46,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://www.aliexpress.com/item/1005010769166938.html"
+        },
+        {
+          "offer_id": "prom_2499978339",
+          "canonical_id": "prod_midi_synth_0554e7ad16",
+          "channel": "prom",
+          "title": "Гітарний процесор M-VAVE Chocolate midi controller",
+          "price_raw": 2199.0,
+          "currency": "UAH",
+          "landed_uah": 2269.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2499978339-gitarnyj-protsessor-vave.html"
+        },
+        {
+          "offer_id": "prom_7005381185544594698",
+          "canonical_id": "prod_midi_synth_da54f8230c",
+          "channel": "prom",
+          "title": "MIDI-контролер Akai MPK Mini MK3 25 клавіш для запису музики компактний з педами та арпеджіатором",
+          "price_raw": 4125.0,
+          "currency": "UAH",
+          "landed_uah": 4195.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m7005381185544594698-midi-kontroller-akai.html?p=2979388384"
+        },
+        {
+          "offer_id": "prom_2499962699",
+          "canonical_id": "prod_midi_synth_ef697297be",
+          "channel": "prom",
+          "title": "Midi Контролер Drum Pad M-Vave Bluetooth (Чорний)",
+          "price_raw": 2849.0,
+          "currency": "UAH",
+          "landed_uah": 2919.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/p2499962699-midi-kontroller-drum.html"
+        }
+      ],
+      "manual_links": [
+        {
+          "channel": "hotline",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=Akai%20MPK%20Mini%20Play"
+        },
+        {
+          "channel": "hotline",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=Akai%20MPK%20Mini%20Mk3"
+        },
+        {
+          "channel": "hotline",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=Arturia%20MiniLab%203"
+        },
+        {
+          "channel": "hotline",
+          "reason_status": "EMPTY_DOM_OR_WAF",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=Novation%20Launchkey%20Mini"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "ANTIBOT_AMAZON_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=Akai+MPK+Mini+Play+Mk3"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "ANTIBOT_AMAZON_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=Arturia+MiniLab+3"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "ANTIBOT_AMAZON_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=Akai+MPK+Mini+Mk3"
+        }
+      ],
+      "purchases_logged": 9,
+      "pipeline_funnel": {
+        "run_id": "bfd2cb976148",
+        "timestamp_utc": "2026-12-05T23:50:32.602537+00:00",
+        "task_id": "TASK-MIDI-SYNTH",
+        "raw_query": "Компактний MIDI-контролер / міні-синтезатор (25 клавіш + педи, автономний або BT/USB для ШІ, $50–150)",
+        "timings_sec": {
+          "panel_a_s": 0.0,
+          "panel_b_s": 0.86,
+          "vision_s": 0.0,
+          "total_ingest_s": 4.12
+        },
+        "channels": {
+          "aliexpress": {
+            "raw": 53,
+            "after_category": 53,
+            "after_device": 53,
+            "after_excludes": 43,
+            "after_price_bounds": 43,
+            "after_panel_a_jury": 43,
+            "after_panel_b_risk": 43,
+            "after_vision_gate": 43,
+            "final_ranked": 33,
+            "drop_reasons": {
+              "hard_exclude": 7,
+              "variant_exclude": 3,
+              "funnel:Завищена ціна (13204 ₴ > межі IQR 10371 ₴ за ная": 1,
+              "funnel:Завищена ціна (15791 ₴ > межі IQR 10371 ₴ за ная": 1,
+              "quarantine:Підозріло низька ціна (428 ₴ < 20% від медіани 6": 1,
+              "quarantine:Підозріло низька ціна (181 ₴ < 20% від медіани 6": 1,
+              "quarantine:Підозріло низька ціна (186 ₴ < 20% від медіани 6": 1,
+              "quarantine:Підозріло низька ціна (500 ₴ < 20% від медіани 6": 1,
+              "quarantine:Підозріло низька ціна (46 ₴ < 20% від медіани 63": 1,
+              "quarantine:Підозріло низька ціна (916 ₴ < 20% від медіани 6": 1,
+              "quarantine:Підозріло низька ціна (1019 ₴ < 20% від медіани": 1,
+              "quarantine:Підозріло низька ціна (912 ₴ < 20% від медіани 6": 1
+            },
+            "drop_samples": {
+              "hard_exclude": [
+                "Hard Case for Akai Professional MPK Mini IV/MK3/Play MIDI Keyboard,Shockproof Double-Layer",
+                "LTGEM Case for Akai MPK Mini MK3/MPK Mini Play MK3 MIDI Controller",
+                "Protective Case Washable Protective Cover for Akai MPK Mini MK3 / MPK Mini Play Keyboard"
+              ],
+              "variant_exclude": [
+                "Mini MIDI M-VAVE MS1 Mini Wireless MIDI Adapter Plug & Play Portable MIDI Transmitter for ",
+                "61 Key Foldable Piano Keyboard 61 Key Foldable Piano Portable Keyboard Folding Electronic ",
+                "HOT Kirby Plush 25 Styles Kawaii Star Kirby Grey Ghost Kirby Pink Blue Green Red Plush Toy"
+              ],
+              "funnel:Завищена ціна (13204 ₴ > межі IQR 10371 ₴ за ная": [
+                "Akai MPK MINI MK3 PLUS 25-key MIDI Keyboard Arranger Music Controller with Drum Pad MK4 37"
+              ],
+              "funnel:Завищена ціна (15791 ₴ > межі IQR 10371 ₴ за ная": [
+                "Marshall Woburn III Bluetooth Home Loudspeaker, Three-Way Design, Bluetooth 5.2, Dynamic L"
+              ],
+              "quarantine:Підозріло низька ціна (428 ₴ < 20% від медіани 6": [
+                "Elevated Tilt Stand Base Accessory for AKAI MPK Mini MK3 (Anti-slip pads included)"
+              ],
+              "quarantine:Підозріло низька ціна (181 ₴ < 20% від медіани 6": [
+                "Protective Dust Cover Washable Protective Cover for Akai MPK Mini Play Keyboard Controller"
+              ],
+              "quarantine:Підозріло низька ціна (186 ₴ < 20% від медіани 6": [
+                "TXESIGN Dust Proof Dust Cover For Akai MPK Mini MK3/MPK Mini Play MIDI Keyboard Controller"
+              ],
+              "quarantine:Підозріло низька ціна (500 ₴ < 20% від медіани 6": [
+                "M-VAVE Portable MIDI 25-Key USB MIDI Keyboard Controller with 8 Backlit Drum Pads 8 Knobs "
+              ],
+              "quarantine:Підозріло низька ціна (46 ₴ < 20% від медіани 63": [
+                "925 Sterling Silver Instrument Game Controller Dice Carousel Headphone Guitar Piano Microp"
+              ],
+              "quarantine:Підозріло низька ціна (916 ₴ < 20% від медіани 6": [
+                "MLOVE BV800P Portable Bluetooth Speaker Black FM Radio MP3 Player USB TF Card AUX Input Al"
+              ],
+              "quarantine:Підозріло низька ціна (1019 ₴ < 20% від медіани": [
+                "Mini Caixa De Som Bluetooth Speaker Portable Radio FM Sound Box Small Music Wireless Bocin"
+              ],
+              "quarantine:Підозріло низька ціна (912 ₴ < 20% від медіани 6": [
+                "Tribit PocketGo Portable Bluetooth Speaker IP68 Waterproof BT6.0 Built-in Mic TWS APP EQ f"
+              ]
+            }
+          },
+          "rozetka": {
+            "raw": 42,
+            "after_category": 42,
+            "after_device": 42,
+            "after_excludes": 42,
+            "after_price_bounds": 42,
+            "after_panel_a_jury": 42,
+            "after_panel_b_risk": 42,
+            "after_vision_gate": 42,
+            "final_ranked": 20,
+            "drop_reasons": {
+              "funnel:Немає в наявності або некоректна ціна": 22
+            },
+            "drop_samples": {
+              "funnel:Немає в наявності або некоректна ціна": [
+                "MIDI-клавіатура AKAI MPK Mini Play MK3",
+                "MIDI клавіатура Akai MPK Mini Play MK3 (IKLAKIMID0014)",
+                "MIDI-клавіатура AKAI MPK PLAY MINI"
+              ]
+            }
+          },
+          "prom": {
+            "raw": 34,
+            "after_category": 34,
+            "after_device": 34,
+            "after_excludes": 34,
+            "after_price_bounds": 34,
+            "after_panel_a_jury": 34,
+            "after_panel_b_risk": 34,
+            "after_vision_gate": 34,
+            "final_ranked": 34,
+            "drop_reasons": {},
+            "drop_samples": {}
+          }
+        },
+        "vision_gate_status": "SKIPPED_FAST_SCOUT",
+        "power_mode": "AC_FULL",
+        "notes": []
+      }
     }
   ],
-  "updated_at": "2026-12-05T23:46:56.927901+00:00"
+  "updated_at": "2026-12-06T11:32:47.598944+00:00"
 }
