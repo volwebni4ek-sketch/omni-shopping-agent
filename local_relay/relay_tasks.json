@@ -18,13 +18,13 @@
       "target_price_uah": 4500.0,
       "canonical_mpns": [
         "Akai MPK Mini Play Mk3",
+        "M-VAVE SMK-37 Pro",
         "Arturia MiniLab 3",
         "Akai MPK Mini Mk3",
-        "Novation Launchkey Mini Mk3",
         "M-VAVE SMK-25 II",
-        "Donner N-25",
-        "Donner MEDO",
-        "Nektar SE25"
+        "M-VAVE FM-1",
+        "M-VAVE SMC-PAD",
+        "Novation Launchkey Mini Mk3"
       ],
       "search_queries": [
         "Akai MPK Mini Play Mk3",
@@ -35,11 +35,11 @@
       ],
       "channel_queries": {
         "aliexpress": [
+          "M-VAVE SMK-37 Pro MIDI keyboard synth",
           "M-VAVE SMK-25 II bluetooth MIDI keyboard",
-          "Akai MPK Mini Play Mk3",
-          "Akai MPK Mini Mk3 MIDI controller",
-          "Donner Starrykey 25 MIDI keyboard",
-          "Donner MEDO portable synth"
+          "M-VAVE FM-1 pocket FM synthesizer",
+          "M-VAVE SMC-PAD bluetooth MIDI",
+          "Akai MPK Mini Play Mk3"
         ],
         "rozetka": [
           "MIDI клавіатура Akai MPK Mini Play",
@@ -86,9 +86,21 @@
         "наклейки",
         "stickers",
         "блок живлення",
-        "adapter"
+        "adapter",
+        "speaker",
+        "колонка",
+        "projector",
+        "проектор",
+        "microphone",
+        "мікрофон",
+        "guitar",
+        "гітар",
+        "pedal",
+        "педаль",
+        "headphones",
+        "навушники"
       ],
-      "tier_summary_uk": "🏆 S-клас (~4 800–6 500 ₴): Akai MPK Mini Play Mk3 (128 звуків + динамік + автономно на батарейках + USB MIDI), Arturia MiniLab 3 (USB-C, топ клавіші + софт)\n🥇 A-клас (~3 800–5 200 ₴): Akai MPK Mini Mk3, Novation Launchkey Mini Mk3/Mk4 (еталон під Ableton/DAW + ШІ)\n🥈 B-клас (~1 900–3 400 ₴): M-VAVE SMK-25 II (Bluetooth MIDI + вбудований АКБ + 16 педів!), Donner Starrykey 25 / MEDO",
+      "tier_summary_uk": "🏆 S-клас (~4 800–6 500 ₴): Akai MPK Mini Play Mk3 (автономні 128 звуків + динамік + USB MIDI), Arturia MiniLab 3\n🥇 A-клас (~3 000–4 800 ₴): M-VAVE SMK-37 Pro (37 клавіш + 16 педів + ВБУДОВАНИЙ DX7 FM-синтезатор + BT + АКБ!), Akai MPK Mini Mk3, Novation Launchkey Mini\n🥈 B-клас (~1 500–3 200 ₴): M-VAVE SMK-25 II (25 клавіш + 16 педів + BT + АКБ), M-VAVE FM-1 (кишеньковий DX7 FM-синт), M-VAVE SMC-PAD (16 педів)",
       "next_tier_benefit_uk": "За $160–220 (Akai MPK Mini Plus або Arturia MicroFreak / Sonicware Liven) з'являються 37 клавіш, повноцінний апаратний секвенсор і CV/MIDI DIN виходи."
     },
     {

@@ -255,11 +255,16 @@ def is_accessory_or_part(title: str, canonical_query: str = "") -> bool:
     t_low = title.lower()
     q_low = (canonical_query or "").lower()
     query_wants_glass = any(h in q_low for h in _SCREEN_PROTECTOR_QUERY_HINTS)
+    query_wants_cable = any(
+        h in q_low for h in ("кабел", "cable", "hdmi", "displayport", "шнур", "провід", "провод", "thunderbolt")
+    )
 
     is_main_bundle = any(rx.search(t_low) for rx in _BUNDLE_KIT_INDICATORS)
 
     for pat in ACCESSORY_PATTERNS:
         if query_wants_glass and pat in _SCREEN_PROTECTOR_ACCESSORY_PATS:
+            continue
+        if query_wants_cable and any(tok in pat.lower() for tok in ("cable", "кабел", "шнур", "cord", "wire", "hdmi", "usb")):
             continue
         m = re.search(pat, t_low, flags=re.IGNORECASE)
         if m:

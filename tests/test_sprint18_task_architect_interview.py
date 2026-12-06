@@ -243,3 +243,26 @@ async def test_telegram_daemon_mandatory_interview_then_confirm_saves_task(
     assert len(saved_tasks) == 1
     assert saved_tasks[0]["category"] == "midi_synth_controller"
     assert saved_tasks[0]["search_queries"] == ["Akai MPK Mini Mk3", "M-VAVE SMK-25 II"]
+
+
+def test_hdmi_cable_guard_midi_speaker_filter_and_exclude_sanitizer() -> None:
+    from omni_agent.core.normalizer import is_accessory_or_part
+    from omni_agent.core.pipeline_telemetry import matches_positive_category_guard
+    from omni_agent.remote.task_refiner import _sanitize_exclude_keywords
+
+    # 1. Cross-language cable query must NOT drop English HDMI cables as accessories
+    assert is_accessory_or_part("UGREEN 8K 60Hz HDMI 2.1 Cable 2m Braided", "Пошук якісних HDMI кабелів (2 шт.)") is False
+    # Still blocks unrelated cables when buying a monitor
+    assert is_accessory_or_part("UGREEN 8K HDMI 2.1 Cable 2m", "Монітор 43 4K IPS LG") is True
+
+    # 2. midi_synth category guard blocks Bluetooth speakers, projectors, and microphones
+    assert matches_positive_category_guard("Ortizan Bluetooth Speakers 40W Portable Wireless Speaker", "midi_synth") is False
+    assert matches_positive_category_guard("Magcubic 8K HY300 Pro Projector Built in 5W Speaker", "midi_synth") is False
+    assert matches_positive_category_guard("DJI Mic Mini 2 Compact Wireless Audio", "midi_synth") is False
+    assert matches_positive_category_guard("M-VAVE SMK-25 II 25-Keys Bluetooth MIDI Keyboard", "midi_synth") is True
+    assert matches_positive_category_guard("M-VAVE FM-1 Portable FM Synthesizer", "midi_synth") is True
+
+    # 3. Naive LLM stop-words & interview fragments are stripped
+    cleaned = _sanitize_exclude_keywords(["cheap", "broken", "no-name", "чого точно не підходить", "з пошуку", "чохол", "speaker"])
+    assert cleaned == ["чохол", "speaker"]
+

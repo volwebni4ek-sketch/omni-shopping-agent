@@ -233,6 +233,39 @@ LASER_LEVEL_POSITIVE_KEYWORDS: tuple[str, ...] = (
     "kreuzlinienlaser",
 )
 
+MIDI_SYNTH_POSITIVE_KEYWORDS: tuple[str, ...] = (
+    "midi",
+    "міді",
+    "миди",
+    "synth",
+    "синтез",
+    "keyboard",
+    "клавіатур",
+    "клавиатур",
+    "piano",
+    "піанін",
+    "пианин",
+    "drum pad",
+    "drum machine",
+    "драм",
+    "groovebox",
+    "sampler",
+    "семплер",
+    "smk-25",
+    "smk-37",
+    "smk-ⅱ",
+    "smc-pad",
+    "fm-1",
+    "fm1",
+    "mpk mini",
+    "minilab",
+    "launchkey",
+    "starrykey",
+    "starrypad",
+    "medo",
+    "volca",
+)
+
 
 def matches_positive_category_guard(title: str, category: str) -> bool:
     """
@@ -242,6 +275,7 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
     unless the title explicitly includes a known glass/protector keyword.
     For ``gaming_mouse``, rejects off-category hardware (dongles, batteries, chargers).
     For ``laser_level``, rejects standalone tripods, batteries, and unrelated accessories.
+    For ``midi_synth``, rejects Bluetooth speakers, projectors, microphones, and guitar pedals.
     """
     cat = (category or "").strip().lower()
     lowered = (title or "").lower()
@@ -251,4 +285,6 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
         return any(kw in lowered for kw in GAMING_MOUSE_POSITIVE_KEYWORDS)
     if cat == "laser_level":
         return any(kw in lowered for kw in LASER_LEVEL_POSITIVE_KEYWORDS)
+    if cat in {"midi_synth", "midi_synth_controller", "midi_controller"}:
+        return any(kw in lowered for kw in MIDI_SYNTH_POSITIVE_KEYWORDS)
     return True

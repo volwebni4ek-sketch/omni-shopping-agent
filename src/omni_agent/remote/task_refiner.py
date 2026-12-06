@@ -92,6 +92,29 @@ def _extract_models_and_mpns(text: str) -> tuple[list[str], list[str]]:
     return brand_models, mpns
 
 
+_NAIVE_EXCLUDE_WORDS: frozenset[str] = frozenset({
+    "cheap", "broken", "no-name", "noname", "no name", "bad", "fake", "low quality",
+    "accessory", "accessories", "дешевий", "поганий", "зламаний", "ноунейм",
+    "з пошуку", "чого точно не підходить", "не підходить", "обмежень",
+})
+
+
+def _sanitize_exclude_keywords(items: list[Any]) -> list[str]:
+    clean: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        s = re.sub(r"\s+", " ", str(raw or "")).strip(" .,;:-")
+        low = s.lower()
+        if not s or len(s) < 2 or len(s) > 36:
+            continue
+        if low in _NAIVE_EXCLUDE_WORDS or any(bad in low for bad in ("чого точно", "з пошуку", "не підходить")):
+            continue
+        if low not in seen:
+            seen.add(low)
+            clean.append(s)
+    return clean
+
+
 def _extract_excludes(text: str) -> list[str]:
     excludes: list[str] = []
     seen: set[str] = set()
@@ -102,7 +125,7 @@ def _extract_excludes(text: str) -> list[str]:
         if len(phrase) >= 3 and phrase.lower() not in seen:
             seen.add(phrase.lower())
             excludes.append(phrase)
-    return excludes
+    return _sanitize_exclude_keywords(excludes)
 
 
 def refine_task_deterministic(task: dict[str, Any], instructions: str) -> dict[str, Any]:
@@ -260,7 +283,7 @@ def _apply_parsed_llm_task(task: dict[str, Any], parsed: Any) -> dict[str, Any] 
         if clean_cq:
             updated["channel_queries"] = clean_cq
     if isinstance(parsed.get("exclude_keywords"), list):
-        updated["exclude_keywords"] = [str(x).strip() for x in parsed["exclude_keywords"] if str(x).strip()][:20]
+        updated["exclude_keywords"] = _sanitize_exclude_keywords(parsed["exclude_keywords"])[:20]
     for k_num in ("max_budget_uah", "target_price_uah"):
         val = parsed.get(k_num)
         if isinstance(val, (int, float)) and val > 0:
