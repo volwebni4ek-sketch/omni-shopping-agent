@@ -4,6 +4,114 @@
   "description": "Comprehensive multi-channel queue covering all active purchases across AliExpress, Prom, Rozetka, Hotline, OLX, Amazon.de, Idealo.de",
   "tasks": [
     {
+      "task_id": "TASK-MESH-008",
+      "raw_query": "Wi-Fi Mesh система (2 вузли / 2-pack, Wi-Fi 6/6E/7, €90–160 без мита з ЄС + УА)",
+      "category": "wifi_mesh",
+      "channels": [
+        "amazon_de",
+        "idealo_de",
+        "ceneo_pl",
+        "rozetka",
+        "hotline",
+        "prom"
+      ],
+      "max_budget_uah": 9500.0,
+      "target_price_uah": 5800.0,
+      "estimated_weight_kg": 1.6,
+      "customs_mode": "standard_150eur",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "canonical_mpns": [
+        "Deco BE25",
+        "Deco XE75",
+        "Deco X50",
+        "Deco X55",
+        "ZenWiFi XD5",
+        "ZenWiFi BD4",
+        "Cudy M3000",
+        "Halo H80X"
+      ],
+      "queries_i18n": {
+        "uk": "Wi-Fi Mesh система 2-pack TP-Link Deco X50 ASUS ZenWiFi",
+        "en": "TP-Link Deco X50 BE25 2-pack Wi-Fi Mesh",
+        "de": "TP-Link Deco X50 2er Set Mesh WLAN"
+      },
+      "search_queries": [
+        "TP-Link Deco X50 2-pack",
+        "TP-Link Deco BE25 2-pack",
+        "TP-Link Deco XE75 2-pack",
+        "ASUS ZenWiFi XD5 2-pack",
+        "Cudy M3000 2-pack"
+      ],
+      "channel_queries": {
+        "amazon_de": [
+          "TP-Link Deco X50 2er Set",
+          "TP-Link Deco X55 2er Set",
+          "TP-Link Deco BE25 2er Set",
+          "TP-Link Deco XE75 2er Set",
+          "ASUS ZenWiFi XD5 2er Set",
+          "Cudy M3000 2er Set"
+        ],
+        "idealo_de": [
+          "TP-Link Deco X50 2-Pack",
+          "TP-Link Deco BE25 2-Pack",
+          "TP-Link Deco XE75 2-Pack",
+          "ASUS ZenWiFi XD5 2er"
+        ],
+        "ceneo_pl": [
+          "TP-Link Deco X50 2-pack",
+          "TP-Link Deco BE25 2-pack",
+          "ASUS ZenWiFi XD5 2-pack"
+        ],
+        "rozetka": [
+          "Mesh система TP-Link Deco X50 2-pack",
+          "Mesh система TP-Link Deco BE25",
+          "Mesh система ASUS ZenWiFi XD5",
+          "Mesh система Cudy M3000",
+          "Mesh система Mercusys Halo H80X"
+        ],
+        "prom": [
+          "TP-Link Deco X50 2-pack",
+          "TP-Link Deco BE25 2-pack",
+          "ASUS ZenWiFi XD5 2-pack",
+          "Cudy M3000 2-pack"
+        ],
+        "hotline": [
+          "TP-Link Deco X50",
+          "TP-Link Deco BE25",
+          "ASUS ZenWiFi XD5",
+          "TP-Link Deco XE75"
+        ]
+      },
+      "exclude_keywords": [
+        "wall mount",
+        "mount",
+        "holder",
+        "bracket",
+        "кронштейн",
+        "кріплення",
+        "тримач",
+        "підставка",
+        "power supply",
+        "adapter",
+        "блок живлення",
+        "кабель",
+        "cable",
+        "outdoor",
+        "вуличний",
+        "1-pack",
+        "1er Set",
+        "1 шт",
+        "Deco E4",
+        "Deco M4",
+        "Deco S4"
+      ],
+      "tier_summary_uk": "🏆 S-клас (~6 500–10 000 ₴ / €145–220): TP-Link Deco BE25 (Wi-Fi 7 + 2.5G!), Deco XE75 (Wi-Fi 6E 6 ГГц), ASUS ZenWiFi BD4/XT8\n🥇 A-клас (~4 200–6 500 ₴ / €95–145 — без мита з ЄС!): TP-Link Deco X50/X55 (AX3000), ASUS ZenWiFi XD5 (AiMesh + WireGuard), Cudy M3000 (2.5G + VPN)\n🥈 B-клас (~2 600–4 200 ₴ / €60–95): Mercusys Halo H80X (AX3000), TP-Link Deco X20/X10, Xiaomi Mesh AX3000",
+      "next_tier_benefit_uk": "Перехід з A-класу (Deco X50, €100–120) у S-клас (Deco BE25 / XE75, €145–180) дає Wi-Fi 7 MLO або окремий 6 ГГц канал для швидкого бездротового зв'язку між вузлами + 2.5G порти."
+    },
+    {
       "task_id": "TASK-MIDI-SYNTH",
       "raw_query": "Компактний MIDI-контролер / міні-синтезатор (25 клавіш + педи, автономний або BT/USB для ШІ, $50–150)",
       "category": "midi_synth",
@@ -310,43 +418,6 @@
       "max_budget_uah": 5500.0,
       "target_price_uah": 3800.0,
       "estimated_weight_kg": 0.9,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": [
-        "rozetka",
-        "hotline",
-        "prom",
-        "amazon_de",
-        "idealo_de"
-      ]
-    },
-    {
-      "task_id": "TASK-MESH-008",
-      "raw_query": "Wi-Fi Mesh система у квартиру (2 вузли / 2-pack: TP-Link Deco X50 / Deco BE25 / ASUS ZenWiFi)",
-      "canonical_mpns": [
-        "Deco X50",
-        "Deco BE25",
-        "ZenWiFi"
-      ],
-      "queries_i18n": {
-        "uk": "TP-Link Deco X50 2-pack",
-        "en": "TP-Link Deco X50 2-pack",
-        "de": "TP-Link Deco X50 2er Set"
-      },
-      "search_queries": [
-        "TP-Link Deco X50 2-pack",
-        "TP-Link Deco BE25 2-pack",
-        "ASUS ZenWiFi XD5 2-pack"
-      ],
-      "category": "general",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box"
-      ],
-      "max_budget_uah": 9500.0,
-      "target_price_uah": 5800.0,
-      "estimated_weight_kg": 1.6,
       "customs_mode": "standard_150eur",
       "pickup_regions": [],
       "require_local_pickup": false,

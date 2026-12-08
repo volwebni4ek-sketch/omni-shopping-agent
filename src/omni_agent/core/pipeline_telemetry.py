@@ -267,6 +267,24 @@ MIDI_SYNTH_POSITIVE_KEYWORDS: tuple[str, ...] = (
 )
 
 
+WIFI_MESH_POSITIVE_KEYWORDS: tuple[str, ...] = (
+    "mesh",
+    "deco",
+    "zenwifi",
+    "orbi",
+    "halo h",
+    "cudy",
+    "eero",
+    "velox",
+    "wi-fi",
+    "wifi",
+    "wlan",
+    "роутер",
+    "маршрутизатор",
+    "router",
+)
+
+
 def matches_positive_category_guard(title: str, category: str) -> bool:
     """
     Require explicit positive category evidence for high-false-positive categories.
@@ -276,6 +294,7 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
     For ``gaming_mouse``, rejects off-category hardware (dongles, batteries, chargers).
     For ``laser_level``, rejects standalone tripods, batteries, and unrelated accessories.
     For ``midi_synth``, rejects Bluetooth speakers, projectors, microphones, and guitar pedals.
+    For ``wifi_mesh``, rejects wall mounts, brackets, and standalone power adapters.
     """
     cat = (category or "").strip().lower()
     lowered = (title or "").lower()
@@ -287,4 +306,6 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
         return any(kw in lowered for kw in LASER_LEVEL_POSITIVE_KEYWORDS)
     if cat in {"midi_synth", "midi_synth_controller", "midi_controller"}:
         return any(kw in lowered for kw in MIDI_SYNTH_POSITIVE_KEYWORDS)
+    if cat == "wifi_mesh":
+        return any(kw in lowered for kw in WIFI_MESH_POSITIVE_KEYWORDS)
     return True

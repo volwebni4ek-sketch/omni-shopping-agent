@@ -95,6 +95,23 @@ _LASER_LEVEL_MODELS: tuple[tuple[re.Pattern[str], str, float, str], ...] = (
     (re.compile(r"\bbosch\s+(?:quigo|universallevel)\b", re.I), "Bosch Побутовий", 62.0, "Побутова зелена серія: лише простий хрест 2 лінії, слабкий вдень"),
 )
 
+_WIFI_MESH_MODELS: tuple[tuple[re.Pattern[str], str, float, str], ...] = (
+    (re.compile(r"\bzenwifi\s+(?:bt8|bt10|bq16|et12|xt9|xt8)\b", re.I), "ASUS ZenWiFi Pro/Tri-Band", 95.0, "Флагман Mesh: Wi-Fi 7/6E Tri-Band, 2.5G порти, WireGuard VPN і AiProtection без підписок"),
+    (re.compile(r"\bdeco\s+(?:be65|be85|be25)\b", re.I), "TP-Link Deco BE25/BE65", 92.0, "Топ Wi-Fi 7 Mesh: MLO, два 2.5G порти, висока швидкість backhaul, часто €135–160 в ЄС"),
+    (re.compile(r"\bdeco\s+xe75\b", re.I), "TP-Link Deco XE75", 90.0, "Wi-Fi 6E Tri-Band: окремий чистий канал 6 ГГц для зв'язку між вузлами"),
+    (re.compile(r"\bzenwifi\s+bd4\b", re.I), "ASUS ZenWiFi BD4", 89.0, "Wi-Fi 7 Dual-Band з 2.5G портами, AiMesh та безкоштовним WireGuard VPN"),
+    (re.compile(r"\bzenwifi\s+(?:xd5|xd6|xt)\b", re.I), "ASUS ZenWiFi XD5", 85.0, "Золотий стандарт компактного Mesh: Wi-Fi 6 AX3000, AiMesh + WireGuard без підписок"),
+    (re.compile(r"\bdeco\s+x50\b", re.I), "TP-Link Deco X50", 85.0, "Народний хіт ЄС/УА: Wi-Fi 6 AX3000, 3× Gigabit на вузлі, ідеал без мита (~€100–125)"),
+    (re.compile(r"\bdeco\s+x55\b", re.I), "TP-Link Deco X55", 84.0, "Аналог Deco X50 (AX3000, 3× Gigabit), часто на знижках Amazon DE ~€95–115"),
+    (re.compile(r"\bcudy\s+m3000\b", re.I), "Cudy M3000", 82.0, "Топ ціна/фічі: AX3000, 2.5G WAN, WireGuard/OpenVPN з коробки (~€75–95 в ЄС)"),
+    (re.compile(r"\bdeco\s+x60\b", re.I), "TP-Link Deco X60", 82.0, "Надійний Wi-Fi 6 AX3000/AX5400 із 4–6 потоками"),
+    (re.compile(r"\bhalo\s+h80x\b", re.I), "Mercusys Halo H80X", 76.0, "Бюджетна версія Deco X50 від суббренду TP-Link (AX3000, 3× Gigabit)"),
+    (re.compile(r"\bdeco\s+(?:x20|x10)\b", re.I), "TP-Link Deco X20/X10", 74.0, "Базовий Wi-Fi 6 (AX1800/AX1500): стабільний, але повільніший за X50"),
+    (re.compile(r"\bxiaomi\s+mesh\s+system\s+ax3000\b", re.I), "Xiaomi Mesh AX3000", 73.0, "Добрий сигнал і ціна, але бідніший софт і менше налаштувань VPN"),
+    (re.compile(r"\btenda\s+nova\b", re.I), "Tenda Nova", 66.0, "Бюджетний Mesh: базове покриття, простіший софт"),
+    (re.compile(r"\bdeco\s+(?:m4|s4|e4|m5)\b", re.I), "TP-Link Deco M4/E4", 54.0, "Застарілий Wi-Fi 5 (у E4 ще й 100 Мбіт порти) — краще додати на X50/X55"),
+)
+
 
 def _score_to_tier(score: float) -> tuple[str, str]:
     if score >= 88.0:
@@ -116,6 +133,8 @@ def _detect_expert_domain(category: str, raw_query: str, title: str) -> str:
         return "gaming_mouse"
     if cat == "laser_level":
         return "laser_level"
+    if cat == "wifi_mesh":
+        return "wifi_mesh"
     combined = f"{cat} {raw_query} {title}".lower()
     if any(
         k in combined
@@ -142,6 +161,8 @@ def _detect_expert_domain(category: str, raw_query: str, title: str) -> str:
         return "gaming_mouse"
     if any(k in combined for k in ("лазерний рівень", "лазерный уровень", "нівелір", "нивелир", "laser level", "huepar", "clubiona", "fukuda", "firecore", "dkll12", "gll 3-80")):
         return "laser_level"
+    if any(k in combined for k in ("mesh", "deco x", "deco be", "deco xe", "zenwifi", "halo h80", "cudy m3000")):
+        return "wifi_mesh"
     return "general"
 
 
@@ -284,6 +305,46 @@ def evaluate_offer_expertise(
             "expert_summary_uk": summary,
         }
 
+    if domain == "wifi_mesh":
+        brand = ""
+        score = 58.0
+        summary = "Mesh-система поза основним списком — уточни стандарт Wi-Fi, порти та кількість вузлів"
+        for pat, bname, bscore, bsummary in _WIFI_MESH_MODELS:
+            if pat.search(t):
+                brand = bname
+                score = bscore
+                summary = bsummary
+                break
+
+        bonuses = []
+        if re.search(r"\b(?:wi[\-\s]?fi\s*7|be\d{4,5})\b", t_low):
+            score += 3.0
+            bonuses.append("Wi-Fi 7")
+        elif re.search(r"\b(?:wi[\-\s]?fi\s*6e|6\s*ghz|6\s*ггц)\b", t_low):
+            score += 2.5
+            bonuses.append("Wi-Fi 6E")
+        elif re.search(r"\b(?:wi[\-\s]?fi\s*6|ax\d{4})\b", t_low):
+            score += 1.5
+        if re.search(r"\b2\.5\s*g", t_low):
+            score += 2.0
+            bonuses.append("2.5G порт")
+        if re.search(r"\b(?:2[\-\s]?pack|2er\s*set|2\s*шт|3[\-\s]?pack|3er\s*set)\b", t_low):
+            score += 1.5
+            bonuses.append("комплект 2+")
+
+        score = round(max(10.0, min(99.0, score)), 1)
+        tier, badge = _score_to_tier(score)
+        if bonuses:
+            summary = f"{summary} (+{', '.join(bonuses[:2])})"
+        return {
+            "expert_domain": domain,
+            "expert_score": score,
+            "expert_tier": tier,
+            "expert_badge": badge,
+            "expert_brand": brand,
+            "expert_summary_uk": summary,
+        }
+
     # Universal fallback based on DomainSpecScorer quality_score
     q_val = float(base_quality_score or 0.0)
     score = round(max(10.0, min(99.0, q_val if q_val > 0 else 65.0)), 1)
@@ -337,6 +398,16 @@ def get_tier_legend_uk(category: str = "", raw_query: str = "") -> str:
             "🥈 <b>B-клас (~1 200–2 500 ₴):</b> добрий ремонтний 3D/4D зелений, 2 АКБ і кейс, ±3 мм/10 м "
             "(DEKO/Dekopro, Hilda 4D, Cigman, Dnipro-M ML-330G)\n"
             "🥉 <b>C/D-клас (&lt;1 200 ₴):</b> 2-лінійний хрест, червоний промінь, AA-батарейки або ноунейм без калібрування"
+        )
+    if domain == "wifi_mesh":
+        return (
+            "🏆 <b>S-клас (~6 500–10 500 ₴ / €145–230):</b> Wi-Fi 7 або 6E Tri-Band, 2.5G порти, сильний backhaul "
+            "(TP-Link Deco BE25, Deco XE75, ASUS ZenWiFi BD4/XT8)\n"
+            "🥇 <b>A-клас (~4 200–6 500 ₴ / €95–145 — без мита з ЄС!):</b> Wi-Fi 6 AX3000, 3× Gigabit або WireGuard VPN "
+            "(TP-Link Deco X50/X55, ASUS ZenWiFi XD5, Cudy M3000)\n"
+            "🥈 <b>B-клас (~2 600–4 200 ₴ / €60–95):</b> базовий Wi-Fi 6 для 2–3 кімнат "
+            "(Mercusys Halo H80X, Deco X20/X10, Xiaomi Mesh AX3000)\n"
+            "🥉 <b>C/D-клас (&lt;2 600 ₴):</b> старий Wi-Fi 5 або 100 Мбіт порти (Deco M4/E4)"
         )
     return (
         "🏆 <b>S-клас (88+):</b> флагманські характеристики та топові бренди\n"
@@ -417,6 +488,25 @@ _TIER_EXPANSION_CATALOG: dict[str, dict[str, tuple[str, ...]]] = {
             "Pracmanu 4D 16 lines",
         ),
     },
+    "wifi_mesh": {
+        "S": (
+            "TP-Link Deco BE25 2-pack",
+            "TP-Link Deco XE75 2-pack",
+            "ASUS ZenWiFi BD4 2-pack",
+            "ASUS ZenWiFi XT8 2-pack",
+        ),
+        "A": (
+            "TP-Link Deco X50 2-pack",
+            "TP-Link Deco X55 2-pack",
+            "ASUS ZenWiFi XD5 2-pack",
+            "Cudy M3000 2-pack",
+        ),
+        "B": (
+            "Mercusys Halo H80X 2-pack",
+            "TP-Link Deco X20 2-pack",
+            "Xiaomi Mesh System AX3000 2-pack",
+        ),
+    },
 }
 
 
@@ -493,6 +583,11 @@ def build_tier_expansion_task(base_task: dict[str, Any], tier: str) -> dict[str,
                     q_s = f"лазерний рівень {m}"
                 else:
                     q_s = f"{m} Laser"
+            elif domain == "wifi_mesh":
+                if ch in {"amazon_de", "idealo_de"}:
+                    q_s = m.replace("2-pack", "2er Set")
+                else:
+                    q_s = m
             else:
                 q_s = m
             q_list.append(q_s)
