@@ -830,6 +830,69 @@ def parse_olx_html(html_text: str, task: dict[str, Any], search_url: str) -> tup
         )
 
     if not offers:
+        # JSON-LD Product / ItemList fallback
+        for obj in _extract_jsonld_objects(dom):
+            otype = str(obj.get("@type") or "").lower()
+            items_to_check: list[dict[str, Any]] = []
+            if otype == "product":
+                items_to_check.append(obj)
+            elif otype == "itemlist" and isinstance(obj.get("itemListElement"), list):
+                for el in obj["itemListElement"]:
+                    if isinstance(el, dict):
+                        item = el.get("item") if isinstance(el.get("item"), dict) else el
+                        if isinstance(item, dict):
+                            items_to_check.append(item)
+            for idx, prod in enumerate(items_to_check):
+                title = str(prod.get("name") or "").strip()
+                url = str(prod.get("url") or "").strip()
+                if url.startswith("/"):
+                    url = f"https://www.olx.ua{url}"
+                if not title or not is_direct_product_url(url, "olx") or url in seen_urls:
+                    continue
+                offers_blk = prod.get("offers")
+                if isinstance(offers_blk, list) and offers_blk:
+                    offers_blk = offers_blk[0]
+                if not isinstance(offers_blk, dict):
+                    continue
+                low_raw = offers_blk.get("lowPrice") or offers_blk.get("price")
+                price_val = parse_price_value(str(low_raw)) if low_raw is not None else None
+                if price_val is None or price_val <= 50:
+                    continue
+                seen_urls.add(url)
+                raw_img = prod.get("image")
+                img_url = raw_img[0] if isinstance(raw_img, list) and raw_img else (raw_img if isinstance(raw_img, str) else "")
+                match_id = re.search(r"ID([a-zA-Z0-9]+)", url)
+                offer_id = (
+                    f"olx_{match_id.group(1)}"
+                    if match_id
+                    else f"olx_ld_{hashlib.sha1(url.encode('utf-8')).hexdigest()[:10]}_{idx}"
+                )
+                snippet = f"{int(price_val) if float(price_val).is_integer() else price_val} ₴"
+                offers.append(
+                    {
+                        "offer_id": offer_id,
+                        "task_id": task_id,
+                        "channel": "olx",
+                        "route_country": "UA",
+                        "store_name": "Продавець OLX",
+                        "trust_tier": 2,
+                        "title": title,
+                        "url": url,
+                        "image_url": str(img_url or ""),
+                        "price_raw": price_val,
+                        "currency": "UAH",
+                        "shipping_raw": 0.0,
+                        "raw_price_snippet": snippet,
+                        "raw_condition": "",
+                        "in_stock": True,
+                        "delivery_days": 2,
+                        "warranty_months": 0,
+                        "location": "",
+                        "specs": {"source": "json_ld", "escrow": "OLX Доставка"},
+                    }
+                )
+
+    if not offers:
         return [], _make_manual_link(
             task,
             channel="olx",
@@ -853,28 +916,41 @@ def harvest_olx(
     all_offers: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
     manual_links: list[dict[str, Any]] = []
+    profile_dir = _resolve_chrome_profile_dir() if (use_chrome and chrome_path) else None
 
     for region_slug in region_slugs:
         url = build_olx_search_url(query, region_slug=region_slug)
         html_text = ""
-        blocked_status: Optional[int] = None
+        used_chrome_already = False
 
-        if use_chrome and chrome_path:
-            html_text = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
-        else:
-            try:
-                sc, body, final_url = http_get(url, referer="https://www.olx.ua/", timeout=timeout)
-                if is_antibot_challenge(sc, body):
-                    blocked_status = sc
-                    # Optional clean Chrome fallback only to render JS DOM (never bypass CAPTCHA)
-                    if chrome_path and use_chrome:
-                        html_text = _dump_dom_with_chrome(chrome_path, url, timeout=max(20.0, timeout))
-                    else:
-                        html_text = ""
+        try:
+            sc, body, final_url = http_get(url, referer="https://www.olx.ua/", timeout=timeout)
+        except Exception as exc:
+            if use_chrome and chrome_path:
+                chrome_body = _dump_dom_with_chrome(
+                    chrome_path,
+                    url,
+                    timeout=max(22.0, timeout),
+                    user_data_dir=profile_dir,
+                    virtual_time_budget_ms=5000,
+                )
+                if chrome_body and not is_antibot_challenge(200, chrome_body):
+                    html_text = chrome_body
+                    used_chrome_already = True
                 else:
-                    html_text = body
-                    url = final_url or url
-            except Exception as exc:
+                    manual_links.append(
+                        _make_manual_link(
+                            task,
+                            channel="olx",
+                            route_country="UA",
+                            currency="UAH",
+                            reason_status="HTTP_ERROR",
+                            direct_search_url=url,
+                            note=str(exc),
+                        )
+                    )
+                    continue
+            else:
                 manual_links.append(
                     _make_manual_link(
                         task,
@@ -888,20 +964,69 @@ def harvest_olx(
                 )
                 continue
 
-        if blocked_status is not None and not html_text:
-            manual_links.append(
-                _make_manual_link(
-                    task,
-                    channel="olx",
-                    route_country="UA",
-                    currency="UAH",
-                    reason_status=f"ANTIBOT_HTTP_{blocked_status}",
-                    direct_search_url=url,
-                )
-            )
-            continue
+        if not used_chrome_already:
+            if is_antibot_challenge(sc, body):
+                if sc not in (403, 429, 503) and use_chrome and chrome_path:
+                    chrome_body = _dump_dom_with_chrome(
+                        chrome_path,
+                        url,
+                        timeout=max(22.0, timeout),
+                        user_data_dir=profile_dir,
+                        virtual_time_budget_ms=5000,
+                    )
+                    used_chrome_already = True
+                    if chrome_body and not is_antibot_challenge(200, chrome_body):
+                        html_text = chrome_body
+                    else:
+                        manual_links.append(
+                            _make_manual_link(
+                                task,
+                                channel="olx",
+                                route_country="UA",
+                                currency="UAH",
+                                reason_status=f"ANTIBOT_HTTP_{sc}",
+                                direct_search_url=final_url or url,
+                            )
+                        )
+                        continue
+                else:
+                    manual_links.append(
+                        _make_manual_link(
+                            task,
+                            channel="olx",
+                            route_country="UA",
+                            currency="UAH",
+                            reason_status=f"ANTIBOT_HTTP_{sc}",
+                            direct_search_url=final_url or url,
+                        )
+                    )
+                    continue
+            else:
+                html_text = body
+                url = final_url or url
 
         offers, mlink = parse_olx_html(html_text, task, url)
+        if not offers and not used_chrome_already and use_chrome and chrome_path:
+            chrome_body = _dump_dom_with_chrome(
+                chrome_path,
+                url,
+                timeout=max(22.0, timeout),
+                user_data_dir=profile_dir,
+                virtual_time_budget_ms=5000,
+            )
+            if chrome_body:
+                if is_antibot_challenge(200, chrome_body):
+                    mlink = _make_manual_link(
+                        task,
+                        channel="olx",
+                        route_country="UA",
+                        currency="UAH",
+                        reason_status="ANTIBOT_OR_AWS_WAF",
+                        direct_search_url=url,
+                    )
+                else:
+                    offers, mlink = parse_olx_html(chrome_body, task, url)
+
         for off in offers:
             if off["url"] not in seen_urls:
                 seen_urls.add(off["url"])
@@ -1286,6 +1411,67 @@ def parse_prom_html(html_text: str, task: dict[str, Any], search_url: str) -> tu
         )
 
     if not offers:
+        for obj in _extract_jsonld_objects(dom):
+            otype = str(obj.get("@type") or "").lower()
+            items_to_check: list[dict[str, Any]] = []
+            if otype == "product":
+                items_to_check.append(obj)
+            elif otype == "itemlist" and isinstance(obj.get("itemListElement"), list):
+                for el in obj["itemListElement"]:
+                    if isinstance(el, dict):
+                        item = el.get("item") if isinstance(el.get("item"), dict) else el
+                        if isinstance(item, dict):
+                            items_to_check.append(item)
+            for idx, prod in enumerate(items_to_check):
+                title = str(prod.get("name") or "").strip()
+                url = str(prod.get("url") or "").strip()
+                if url.startswith("/"):
+                    url = f"https://prom.ua{url}"
+                if not title or len(title) < 4 or not is_direct_product_url(url, "prom") or url in seen_urls:
+                    continue
+                offers_blk = prod.get("offers")
+                if isinstance(offers_blk, list) and offers_blk:
+                    offers_blk = offers_blk[0]
+                if not isinstance(offers_blk, dict):
+                    continue
+                low_raw = offers_blk.get("lowPrice") or offers_blk.get("price")
+                price_val = parse_price_value(str(low_raw)) if low_raw is not None else None
+                if price_val is None or price_val <= 20:
+                    continue
+                seen_urls.add(url)
+                raw_img = prod.get("image")
+                img_url = raw_img[0] if isinstance(raw_img, list) and raw_img else (raw_img if isinstance(raw_img, str) else "")
+                match_id = re.search(r"p(\d+)", url) or re.search(r"m(\d+)", url)
+                offer_id = (
+                    f"prom_{match_id.group(1)}"
+                    if match_id
+                    else f"prom_ld_{hashlib.sha1(url.encode('utf-8')).hexdigest()[:10]}_{idx}"
+                )
+                snippet = f"{int(price_val) if float(price_val).is_integer() else price_val} ₴"
+                offers.append(
+                    {
+                        "offer_id": offer_id,
+                        "task_id": task_id,
+                        "channel": "prom",
+                        "route_country": "UA",
+                        "store_name": "Магазин Prom",
+                        "trust_tier": 2,
+                        "title": title,
+                        "url": url,
+                        "image_url": str(img_url or ""),
+                        "price_raw": price_val,
+                        "currency": "UAH",
+                        "shipping_raw": 0.0,
+                        "raw_price_snippet": snippet,
+                        "raw_condition": "Нове",
+                        "in_stock": True,
+                        "delivery_days": 2,
+                        "warranty_months": 12,
+                        "specs": {"presence": "В наявності", "escrow": "Prom-оплата", "source": "json_ld"},
+                    }
+                )
+
+    if not offers:
         return [], _make_manual_link(
             task,
             channel="prom",
@@ -1301,6 +1487,8 @@ def harvest_prom(
     task: dict[str, Any],
     query: str,
     *,
+    use_chrome: bool = False,
+    chrome_path: Optional[str] = None,
     timeout: float = 15.0,
     max_pages: int = 1,
     page_delay_sec: Optional[float] = None,
@@ -1321,6 +1509,18 @@ def harvest_prom(
         try:
             sc, body, final_url = http_get(url, referer=referer, timeout=timeout)
         except Exception as exc:
+            if page == 1 and use_chrome and chrome_path:
+                chrome_body = _dump_dom_with_chrome(
+                    chrome_path,
+                    url,
+                    timeout=max(22.0, timeout),
+                    virtual_time_budget_ms=5000,
+                )
+                if chrome_body and not is_antibot_challenge(200, chrome_body):
+                    page_offers, mlink = parse_prom_html(chrome_body, task, url)
+                    added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+                    if added > 0:
+                        continue
             if page == 1:
                 manual_links.append(
                     _make_manual_link(
@@ -1336,6 +1536,18 @@ def harvest_prom(
             break
 
         if is_antibot_challenge(sc, body):
+            if page == 1 and use_chrome and chrome_path and sc not in (403, 429, 503):
+                chrome_body = _dump_dom_with_chrome(
+                    chrome_path,
+                    url,
+                    timeout=max(22.0, timeout),
+                    virtual_time_budget_ms=5000,
+                )
+                if chrome_body and not is_antibot_challenge(200, chrome_body):
+                    page_offers, mlink = parse_prom_html(chrome_body, task, url)
+                    added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
+                    if added > 0:
+                        continue
             if page == 1:
                 manual_links.append(
                     _make_manual_link(
@@ -1350,6 +1562,24 @@ def harvest_prom(
             break
 
         page_offers, mlink = parse_prom_html(body, task, url)
+        if not page_offers and page == 1 and use_chrome and chrome_path:
+            chrome_body = _dump_dom_with_chrome(
+                chrome_path,
+                url,
+                timeout=max(22.0, timeout),
+                virtual_time_budget_ms=5000,
+            )
+            if chrome_body and not is_antibot_challenge(200, chrome_body):
+                page_offers, mlink = parse_prom_html(chrome_body, task, url)
+            elif chrome_body and is_antibot_challenge(200, chrome_body):
+                mlink = _make_manual_link(
+                    task,
+                    channel="prom",
+                    route_country="UA",
+                    currency="UAH",
+                    reason_status="ANTIBOT_OR_WAF_BLOCKED",
+                    direct_search_url=final_url or url,
+                )
         added = _dedup_append_offers(all_offers, page_offers, seen_ids, seen_urls)
         if added == 0:
             if page == 1 and mlink:
@@ -1588,42 +1818,84 @@ def harvest_hotline(
     url = build_hotline_search_url(query)
     body = ""
     final_url = url
+    tried_chrome = False
     if use_chrome and chrome_path:
+        tried_chrome = True
         body = _dump_dom_with_chrome(
             chrome_path,
             url,
             timeout=max(25.0, timeout),
             virtual_time_budget_ms=8000,
         )
-    if not body:
-        try:
-            sc, body, final_url = http_get(url, referer="https://hotline.ua/", timeout=timeout)
-        except Exception as exc:
+        if body:
+            if is_antibot_challenge(200, body):
+                offers, mlink = parse_hotline_html(body, task, url)
+                return offers, ([mlink] if mlink else [])
+            offers, mlink = parse_hotline_html(body, task, url)
+            if offers:
+                return offers, []
+            low_b = body.lower()
+            has_cards_or_price = any(
+                m in low_b for m in ("list-item", "product-item", "product-card", "data-product-id")
+            ) and ("грн" in low_b or "₴" in body)
+            if not has_cards_or_price:
+                body2 = _dump_dom_with_chrome(
+                    chrome_path,
+                    url,
+                    timeout=max(30.0, timeout),
+                    virtual_time_budget_ms=14000,
+                )
+                if body2:
+                    body = body2
+                    if is_antibot_challenge(200, body2):
+                        offers, mlink = parse_hotline_html(body2, task, url)
+                        return offers, ([mlink] if mlink else [])
+                    offers, mlink = parse_hotline_html(body2, task, url)
+                    if offers:
+                        return offers, []
+
+    try:
+        sc, http_body, final_url = http_get(url, referer="https://hotline.ua/", timeout=timeout)
+    except Exception as exc:
+        if tried_chrome:
             return [], [
                 _make_manual_link(
                     task,
                     channel="hotline",
                     route_country="UA",
                     currency="UAH",
-                    reason_status="HTTP_ERROR",
+                    reason_status="SPA_UNHYDRATED_EMPTY",
                     direct_search_url=url,
                     note=str(exc),
                 )
             ]
+        return [], [
+            _make_manual_link(
+                task,
+                channel="hotline",
+                route_country="UA",
+                currency="UAH",
+                reason_status="HTTP_ERROR",
+                direct_search_url=url,
+                note=str(exc),
+            )
+        ]
 
-        if is_antibot_challenge(sc, body):
-            return [], [
-                _make_manual_link(
-                    task,
-                    channel="hotline",
-                    route_country="UA",
-                    currency="UAH",
-                    reason_status=f"ANTIBOT_HTTP_{sc}",
-                    direct_search_url=final_url or url,
-                )
-            ]
+    if is_antibot_challenge(sc, http_body):
+        return [], [
+            _make_manual_link(
+                task,
+                channel="hotline",
+                route_country="UA",
+                currency="UAH",
+                reason_status=f"ANTIBOT_HTTP_{sc}",
+                direct_search_url=final_url or url,
+            )
+        ]
 
-    offers, mlink = parse_hotline_html(body, task, final_url or url)
+    offers, mlink = parse_hotline_html(http_body, task, final_url or url)
+    if not offers and tried_chrome and mlink and mlink.get("reason_status") == "EMPTY_DOM_OR_WAF":
+        mlink["reason_status"] = "SPA_UNHYDRATED_EMPTY"
     return offers, ([mlink] if mlink else [])
 
 
@@ -2119,7 +2391,8 @@ def harvest_aliexpress(
     sort_by = task.get("aliexpress_sort")
     base_url = build_aliexpress_search_url(query, sort_by=str(sort_by) if sort_by else None)
     apify_token = _get_apify_token()
-    if apify_token and not _APIFY_LOW_BALANCE:
+    apify_first = os.environ.get("OMNI_APIFY_FIRST", "0").strip().lower() in ("1", "true", "yes")
+    if apify_first and apify_token and not _APIFY_LOW_BALANCE:
         try:
             apify_offers = _harvest_aliexpress_via_apify(task, query, apify_token)
             if apify_offers:
@@ -2133,6 +2406,8 @@ def harvest_aliexpress(
     seen_ids: set[str] = set()
     seen_urls: set[str] = set()
 
+    raw_prof = (_ACTIVE_CHROME_PROFILE or os.environ.get("OMNI_CHROME_PROFILE_DIR", "")).strip()
+    profile_locked = bool(use_chrome and chrome_path and raw_prof and _is_chrome_profile_locked(raw_prof))
     profile_dir = _resolve_chrome_profile_dir() if (use_chrome and chrome_path) else None
     # When using a logged-in Chrome profile, stay strictly on page 1 (40-60 items/query)
     # and use slow human-paced 12-20s intervals so we never stress the user's session.
@@ -2247,6 +2522,39 @@ def harvest_aliexpress(
             if page == 1 and mlink:
                 manual_links.append(mlink)
             break
+
+    if not all_offers and not apify_first and apify_token and not _APIFY_LOW_BALANCE:
+        try:
+            apify_offers = _harvest_aliexpress_via_apify(task, query, apify_token)
+            if apify_offers:
+                return apify_offers, []
+        except Exception as exc:
+            print(f"[apify] AliExpress fallback failed ({exc})", file=sys.stderr)
+
+    if profile_locked:
+        if all_offers:
+            for off in all_offers:
+                sp = dict(off.get("specs") or {})
+                sp["chrome_profile_locked_fallback"] = True
+                off["specs"] = sp
+        else:
+            if manual_links:
+                manual_links[0]["reason_status"] = "CHROME_PROFILE_LOCKED"
+                manual_links[0]["breakeven_hint_uk"] = (
+                    "Закрий вікно Chrome Hub (OPEN_OMNI_CHROME.bat) перед сканом для реальних цін AliExpress"
+                )
+            else:
+                manual_links.append(
+                    _make_manual_link(
+                        task,
+                        channel="aliexpress",
+                        route_country="UA",
+                        currency="USD",
+                        reason_status="CHROME_PROFILE_LOCKED",
+                        direct_search_url=base_url,
+                        note="Закрий вікно Chrome Hub перед сканом",
+                    )
+                )
 
     return all_offers, manual_links
 
@@ -2745,8 +3053,8 @@ CHANNEL_HARVESTERS = {
     "rozetka": lambda t, q, _uc, _cp, timeout, max_pages=1, page_delay_sec=None: harvest_rozetka(
         t, q, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
     ),
-    "prom": lambda t, q, _uc, _cp, timeout, max_pages=1, page_delay_sec=None: harvest_prom(
-        t, q, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
+    "prom": lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None: harvest_prom(
+        t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout, max_pages=max_pages, page_delay_sec=page_delay_sec
     ),
     "hotline": lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None: harvest_hotline(
         t, q, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout
@@ -2881,6 +3189,7 @@ def run_task_harvest(
     manual_links: list[dict[str, Any]] = []
     seen_offer_keys: set[str] = set()
     seen_manual_urls: set[str] = set()
+    first_ml_reason: dict[str, str] = {}
     channel_summary: dict[str, dict[str, Any]] = {
         ch: {
             "status": "PENDING",
@@ -2927,6 +3236,8 @@ def run_task_harvest(
                 channel_summary[ch]["offers_count"] += 1
             for ml in mls:
                 u = ml.get("direct_search_url", "")
+                if ch not in first_ml_reason and ml.get("reason_status"):
+                    first_ml_reason[ch] = str(ml.get("reason_status") or "")
                 if u and u not in seen_manual_urls:
                     seen_manual_urls.add(u)
                     manual_links.append(ml)
@@ -2935,10 +3246,13 @@ def run_task_harvest(
     for ch, stat in channel_summary.items():
         if stat["offers_count"] > 0:
             stat["status"] = "VERIFIED"
+            stat["reason"] = "OK"
         elif stat["manual_links_count"] > 0:
             stat["status"] = "MANUAL_CHECK_LINK"
+            stat["reason"] = first_ml_reason.get(ch) or "MANUAL_CHECK_LINK"
         else:
             stat["status"] = "EMPTY"
+            stat["reason"] = "EMPTY"
 
     return {
         "task_id": task.get("task_id", ""),
@@ -2962,9 +3276,10 @@ def run_task_harvest(
         "pickup_regions": task.get("pickup_regions") or [],
         "require_local_pickup": bool(task.get("require_local_pickup", False)),
         "min_ram_gb": task.get("min_ram_gb"),
-        "min_price_uah": task.get("min_price_uah"),
         "must_include_any": task.get("must_include_any") or [],
         "exclude_terms": task.get("exclude_terms") or [],
+        "expert_tiers": task.get("expert_tiers") or {},
+        "tier_summary_uk": task.get("tier_summary_uk") or "",
         "channels": channels,
         "pages_requested": effective_max_pages,
         "wide_scout": bool(wide_scout),

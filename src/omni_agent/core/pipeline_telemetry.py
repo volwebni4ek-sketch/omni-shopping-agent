@@ -285,9 +285,51 @@ WIFI_MESH_POSITIVE_KEYWORDS: tuple[str, ...] = (
 )
 
 
-def matches_positive_category_guard(title: str, category: str) -> bool:
+TONOMETER_POSITIVE_KEYWORDS: tuple[str, ...] = (
+    "тонометр",
+    "тиск",
+    "давлен",
+    "omron",
+    "m7",
+    "x7",
+    "m6",
+    "m4",
+    "m3",
+    "hem-7",
+    "blutdruck",
+    "blood pressure",
+)
+
+WIFI_ROUTER_POSITIVE_KEYWORDS: tuple[str, ...] = (
+    "router",
+    "роутер",
+    "маршрутизатор",
+    "rt-ax",
+    "rt-be",
+    "tuf-ax",
+    "tuf gaming ax",
+    "zenwifi",
+    "mesh",
+    "wi-fi",
+    "wifi",
+    "wlan",
+    "ax4200",
+    "ax6000",
+    "ax86u",
+    "ax59u",
+    "be58u",
+)
+
+
+def matches_positive_category_guard(
+    title: str,
+    category: str,
+    *,
+    must_include_any: Optional[list[str]] = None,
+) -> bool:
     """
-    Require explicit positive category evidence for high-false-positive categories.
+    Require explicit positive category evidence for high-false-positive categories
+    and optional task-level ``must_include_any`` tokens.
 
     For ``screen_protector``, rejects phone cases/covers that omit the word ``case``
     unless the title explicitly includes a known glass/protector keyword.
@@ -295,9 +337,15 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
     For ``laser_level``, rejects standalone tripods, batteries, and unrelated accessories.
     For ``midi_synth``, rejects Bluetooth speakers, projectors, microphones, and guitar pedals.
     For ``wifi_mesh``, rejects wall mounts, brackets, and standalone power adapters.
+    For ``tonometer``, rejects unrelated medical gear/cuffs/adapters without device cues.
+    For ``wifi_router``, rejects USB dongles, PCIe cards, and unrelated brackets.
     """
     cat = (category or "").strip().lower()
     lowered = (title or "").lower()
+    if must_include_any:
+        tokens = [str(tok).strip().lower() for tok in must_include_any if str(tok).strip()]
+        if tokens and not any(tok in lowered for tok in tokens):
+            return False
     if cat == "screen_protector":
         return any(kw in lowered for kw in SCREEN_PROTECTOR_POSITIVE_KEYWORDS)
     if cat in {"gaming_mouse", "mouse"}:
@@ -308,4 +356,8 @@ def matches_positive_category_guard(title: str, category: str) -> bool:
         return any(kw in lowered for kw in MIDI_SYNTH_POSITIVE_KEYWORDS)
     if cat == "wifi_mesh":
         return any(kw in lowered for kw in WIFI_MESH_POSITIVE_KEYWORDS)
+    if cat in {"tonometer", "blood_pressure"}:
+        return any(kw in lowered for kw in TONOMETER_POSITIVE_KEYWORDS)
+    if cat in {"wifi_router", "router"}:
+        return any(kw in lowered for kw in WIFI_ROUTER_POSITIVE_KEYWORDS)
     return True

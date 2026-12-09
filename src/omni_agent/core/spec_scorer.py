@@ -533,6 +533,15 @@ class DomainSpecScorer:
     def score_offer(cls, offer: NormalizedOffer, task: ShoppingTask) -> NormalizedOffer:
         from omni_agent.core.expert_ranker import evaluate_offer_expertise
 
+        if offer.specs.get("expert_domain") == "declarative" and offer.specs.get("expert_score") is not None:
+            q = float(offer.specs["expert_score"])
+            eff_q = round(q * offer.condition.factor, 1)
+            ch = cls.compute_channel_score(offer, urgency_days=task.urgency_days)
+            offer.quality_score = q
+            offer.effective_quality_score = eff_q
+            offer.channel_score = ch
+            return offer
+
         q = cls.compute_quality_score(offer, task)
         exp = evaluate_offer_expertise(
             offer.title,

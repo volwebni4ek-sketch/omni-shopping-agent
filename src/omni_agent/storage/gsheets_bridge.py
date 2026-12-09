@@ -1,3 +1,9 @@
+"""
+LEGACY / FROZEN (v2.1): Google Sheets Two-Way Sync Bridge.
+Primary daily control plane is now the Telegram Bot (`omni_agent.remote.telegram_bot_daemon`).
+Preserved for backward compatibility and regression tests; no active feature work planned.
+"""
+
 from __future__ import annotations
 
 import os

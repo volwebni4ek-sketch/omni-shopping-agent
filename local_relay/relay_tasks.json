@@ -112,6 +112,128 @@
       "next_tier_benefit_uk": "Перехід з A-класу (Deco X50, €100–120) у S-клас (Deco BE25 / XE75, €145–180) дає Wi-Fi 7 MLO або окремий 6 ГГц канал для швидкого бездротового зв'язку між вузлами + 2.5G порти."
     },
     {
+      "task_id": "TASK-ROUTER-ASUS",
+      "raw_query": "Потужний одиночний Wi-Fi роутер ASUS (AiMesh + WireGuard VPN, 2.5G WAN, Wi-Fi 6/7)",
+      "category": "wifi_router",
+      "channels": [
+        "hotline",
+        "prom",
+        "rozetka",
+        "olx",
+        "amazon_de",
+        "idealo_de"
+      ],
+      "min_price_uah": 2400.0,
+      "max_budget_uah": 8500.0,
+      "target_price_uah": 5200.0,
+      "estimated_weight_kg": 1.3,
+      "customs_mode": "standard_150eur",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "canonical_mpns": [
+        "RT-AX86U Pro",
+        "TUF-AX6000",
+        "TUF-AX4200",
+        "RT-AX59U",
+        "RT-BE58U",
+        "TUF-AX3000 V2",
+        "RT-AX58U V2"
+      ],
+      "queries_i18n": {
+        "uk": "роутер ASUS TUF-AX4200 TUF-AX6000 RT-AX86U Pro",
+        "en": "ASUS RT-AX86U Pro TUF-AX6000 TUF-AX4200 router",
+        "de": "ASUS TUF-AX4200 RT-AX86U Pro WLAN Router"
+      },
+      "search_queries": [
+        "ASUS RT-AX86U Pro",
+        "ASUS TUF-AX6000",
+        "ASUS TUF-AX4200",
+        "ASUS RT-AX59U",
+        "ASUS RT-BE58U"
+      ],
+      "channel_queries": {
+        "hotline": [
+          "ASUS RT-AX86U Pro",
+          "ASUS TUF-AX6000",
+          "ASUS TUF-AX4200",
+          "ASUS RT-AX59U",
+          "ASUS RT-BE58U"
+        ],
+        "prom": [
+          "ASUS TUF-AX4200",
+          "ASUS TUF-AX6000",
+          "ASUS RT-AX86U Pro",
+          "ASUS RT-AX59U",
+          "ASUS TUF-AX3000 V2"
+        ],
+        "rozetka": [
+          "маршрутизатор ASUS TUF-AX4200",
+          "маршрутизатор ASUS TUF-AX6000",
+          "маршрутизатор ASUS RT-AX86U Pro",
+          "маршрутизатор ASUS RT-AX59U",
+          "маршрутизатор ASUS RT-BE58U"
+        ],
+        "olx": [
+          "ASUS RT-AX86U",
+          "ASUS TUF-AX4200",
+          "ASUS TUF-AX6000",
+          "ASUS RT-AX58U"
+        ],
+        "amazon_de": [
+          "ASUS TUF-AX4200",
+          "ASUS TUF-AX6000",
+          "ASUS RT-AX86U Pro",
+          "ASUS RT-BE58U"
+        ],
+        "idealo_de": [
+          "ASUS TUF-AX4200",
+          "ASUS RT-AX86U Pro",
+          "ASUS TUF-AX6000"
+        ]
+      },
+      "must_include_any": [
+        "asus",
+        "rt-",
+        "tuf-"
+      ],
+      "exclude_keywords": [
+        "USB-AX",
+        "PCE-AX",
+        "RP-AX",
+        "репітер",
+        "repeater",
+        "кронштейн",
+        "кріплення",
+        "mount",
+        "bracket",
+        "блок живлення",
+        "power supply",
+        "adapter",
+        "антена",
+        "antenna"
+      ],
+      "expert_tiers": {
+        "S": [
+          {"name": "ASUS RT-AX86U Pro", "pattern": "\\brt-?ax86u\\s*pro\\b", "score": 95.0, "summary_uk": "Флагман ASUS: 4-ядерний 2.0 ГГц, 2.5G порт, найдальше покриття 5 ГГц і AiMesh"},
+          {"name": "ASUS TUF-AX6000", "pattern": "\\btuf-?ax6000\\b", "score": 92.0, "summary_uk": "2× 2.5G порти (WAN+LAN), 6 антенових каналів 4×4, WireGuard без гальм"},
+          {"name": "ASUS RT-BE86U / RT-BE58U", "pattern": "\\brt-?be(?:86u|58u)\\b", "score": 90.0, "summary_uk": "Нове покоління Wi-Fi 7 + AiMesh + 2.5G WAN"}
+        ],
+        "A": [
+          {"name": "ASUS TUF-AX4200", "pattern": "\\btuf-?ax4200\\b", "score": 87.0, "summary_uk": "Хіт ціна/потужність: 2.5G WAN, потужні підсилювачі 5 ГГц, WireGuard + AiMesh"},
+          {"name": "ASUS RT-AX59U", "pattern": "\\brt-?ax59u\\b", "score": 84.0, "summary_uk": "Компактний вертикальний корпус для полиці, потужний Wi-Fi 6 + AiMesh"},
+          {"name": "ASUS TUF-AX3000 V2", "pattern": "\\btuf-?ax3000\\s*v2\\b", "score": 83.0, "summary_uk": "Перевірений 2.5G WAN + міцний сигнал для 2–3 кімнат"},
+          {"name": "ASUS RT-AX58U V2", "pattern": "\\brt-?ax58u\\b", "score": 81.0, "summary_uk": "Класика AiMesh + OpenVPN/WireGuard за помірну ціну"}
+        ],
+        "B": [
+          {"name": "ASUS RT-AX57 / RT-AX53U", "pattern": "\\brt-?ax5[37]u?\\b", "score": 73.0, "summary_uk": "Бюджетний вхід у ASUS AiMesh без 2.5G портів"}
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~6 000–8 500 ₴): ASUS RT-AX86U Pro, TUF-AX6000, RT-BE86U/RT-BE58U (2.5G + максимальна дальність і CPU під VPN)\n🥇 A-клас (~3 600–5 800 ₴ / €90–130 в ЄС): ASUS TUF-AX4200, RT-AX59U, TUF-AX3000 V2, RT-AX58U V2 (ідеальна база AiMesh)\n🥈 B-клас (~2 400–3 500 ₴): ASUS RT-AX57 / RT-AX53U (простіший CPU, без 2.5G)",
+      "next_tier_benefit_uk": "Один потужний роутер ASUS (TUF-AX4200 або RT-AX86U Pro) закриває більшість квартир до 80–100 м², а за потреби розширюється другим вузлом ASUS через AiMesh по кабелю або повітрю."
+    },
+    {
       "task_id": "TASK-MIDI-SYNTH",
       "raw_query": "Компактний MIDI-контролер / міні-синтезатор (25 клавіш + педи, автономний або BT/USB для ШІ, $50–150)",
       "category": "midi_synth",
@@ -398,23 +520,82 @@
     },
     {
       "task_id": "TASK-TONOM-007",
-      "raw_query": "Тонометр OMRON M7 Intelli IT (манжета Intelli Wrap 22-42 см, AFib)",
+      "raw_query": "Тонометр OMRON M7 Intelli IT / X7 Smart (манжета Intelli Wrap 22-42 см, AFib, Bluetooth)",
       "canonical_mpns": [
-        "M7",
-        "HEM-7361T"
+        "M7 Intelli IT",
+        "HEM-7361T-EBK",
+        "HEM-7361T",
+        "X7 Smart",
+        "HEM-7361T-ESL"
       ],
       "queries_i18n": {
-        "uk": "OMRON M7 Intelli IT",
-        "en": "OMRON M7 Intelli IT",
-        "de": "OMRON M7 Intelli IT"
+        "uk": "тонометр OMRON M7 Intelli IT",
+        "en": "OMRON M7 Intelli IT HEM-7361T",
+        "de": "OMRON X7 Smart M7 Intelli IT Blutdruckmessgerät"
       },
       "search_queries": [
-        "OMRON M7 Intelli IT"
+        "OMRON M7 Intelli IT",
+        "OMRON HEM-7361T",
+        "OMRON X7 Smart"
       ],
-      "category": "general",
+      "channel_queries": {
+        "hotline": [
+          "OMRON M7 Intelli IT",
+          "OMRON HEM-7361T"
+        ],
+        "prom": [
+          "тонометр OMRON M7 Intelli IT",
+          "OMRON HEM-7361T-EBK",
+          "OMRON X7 Smart"
+        ],
+        "rozetka": [
+          "тонометр OMRON M7 Intelli IT",
+          "тонометр OMRON HEM-7361T"
+        ],
+        "olx": [
+          "OMRON M7 Intelli IT",
+          "OMRON X7 Smart"
+        ],
+        "amazon_de": [
+          "OMRON X7 Smart Blutdruckmessgerät",
+          "OMRON M7 Intelli IT"
+        ],
+        "idealo_de": [
+          "OMRON X7 Smart",
+          "OMRON M7 Intelli IT"
+        ]
+      },
+      "must_include_any": [
+        "m7",
+        "x7",
+        "7361"
+      ],
+      "exclude_keywords": [
+        "манжета",
+        "HEM-FL31",
+        "cuff",
+        "Manschette",
+        "блок живлення",
+        "Netzteil",
+        "чохол",
+        "футляр",
+        "Tasche",
+        "M2",
+        "M3",
+        "M4",
+        "RS2",
+        "RS4",
+        "RS7",
+        "на зап'ястя",
+        "на запястье",
+        "wrist"
+      ],
+      "category": "tonometer",
       "allowed_conditions": [
-        "brand_new"
+        "brand_new",
+        "open_box"
       ],
+      "min_price_uah": 2200.0,
       "max_budget_uah": 5500.0,
       "target_price_uah": 3800.0,
       "estimated_weight_kg": 0.9,
@@ -422,12 +603,23 @@
       "pickup_regions": [],
       "require_local_pickup": false,
       "channels": [
-        "rozetka",
         "hotline",
         "prom",
+        "rozetka",
+        "olx",
         "amazon_de",
         "idealo_de"
-      ]
+      ],
+      "expert_tiers": {
+        "S": [
+          {"name": "OMRON M7 Intelli IT / HEM-7361T", "pattern": "\\b(?:m7\\s*intelli|hem-?7361t)\\b", "score": 94.0, "summary_uk": "Флагман UA: виявлення AFib, жорстка манжета Intelli Wrap 22–42 см, BT, 2 користувачі"},
+          {"name": "OMRON X7 Smart", "pattern": "\\bx7\\s*smart\\b", "score": 94.0, "summary_uk": "Європейський близнюк M7 Intelli IT (той самий HEM-7361T для Amazon.de / Idealo.de)"}
+        ],
+        "A": [
+          {"name": "OMRON M6 Comfort / M4 Intelli IT", "pattern": "\\b(?:m6\\s*comfort|m4\\s*intelli)\\b", "score": 83.0, "summary_uk": "Чудова альтернатива з Intelli Wrap, але без розширеного AFib/BT-пакету M7"}
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~3 200–4 600 ₴): OMRON M7 Intelli IT (UA) / OMRON X7 Smart (EU-близнюк HEM-7361T, часто €70–95 без мита!)\n🥇 A-клас (~2 400–3 400 ₴): OMRON M6 Comfort або M4 Intelli IT (та ж манжета 22–42 см, простіший функціонал)"
     },
     {
       "task_id": "TASK-SMARTHOME-003",

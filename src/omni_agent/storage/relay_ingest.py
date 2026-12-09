@@ -98,6 +98,9 @@ class RelayTaskBundle(BaseModel):
     min_ram_gb: Optional[int] = None
     channels: list[str] = Field(default_factory=list)
     exclude_keywords: list[str] = Field(default_factory=list)
+    must_include_any: list[str] = Field(default_factory=list)
+    expert_tiers: dict[str, Any] = Field(default_factory=dict)
+    tier_summary_uk: str = ""
     target_device_id: Optional[str] = None
     offers: list[RelayOfferInput] = Field(default_factory=list)
     manual_links: list[RelayManualLinkInput] = Field(default_factory=list)
@@ -418,6 +421,20 @@ _PRODUCT_HARD_EXCLUDE_HINTS = (
     "welding pins",
     "електрод",
     "стрічк",
+    "манжет",
+    "cuff",
+    "manschette",
+    "блок живлення",
+    "netzteil",
+    "футляр",
+    "tasche",
+    "кронштейн",
+    "wall mount",
+    "bracket",
+    "репітер",
+    "repeater",
+    "usb-ax",
+    "pce-ax",
 )
 
 
@@ -556,6 +573,11 @@ async def ingest_relay_bundle(
             if not matches_positive_category_guard(o.title, task.category):
                 tracker.record_drop(ch_key, f"category_guard:{task.category}", o.title)
                 continue
+            if r_task.must_include_any and not matches_positive_category_guard(
+                o.title, "", must_include_any=r_task.must_include_any
+            ):
+                tracker.record_drop(ch_key, "must_include_missing", o.title)
+                continue
             after_cat_cnt[ch_key] = after_cat_cnt.get(ch_key, 0) + 1
 
             if device_aliases and not _matches_device_aliases(o.title, device_aliases):
@@ -629,10 +651,34 @@ async def ingest_relay_bundle(
         for ch_k, cnt in _Counter(str(o.channel or "").lower() for o in offers).items():
             tracker.record_stage(ch_k, "after_price_bounds", cnt)
 
+        if r_task.expert_tiers and offers:
+            from omni_agent.core.expert_ranker import evaluate_offer_expertise
+
+            for o in offers:
+                exp = evaluate_offer_expertise(
+                    o.title,
+                    category=task.category,
+                    raw_query=task.raw_query,
+                    task_tiers=r_task.expert_tiers,
+                )
+                if exp.get("expert_domain") == "declarative":
+                    o.specs["expert_domain"] = "declarative"
+                    o.specs["expert_score"] = exp["expert_score"]
+                    o.specs["expert_tier"] = exp["expert_tier"]
+                    o.specs["expert_badge"] = exp["expert_badge"]
+                    o.specs["expert_brand"] = exp["expert_brand"]
+                    o.specs["expert_summary_uk"] = exp["expert_summary_uk"]
+
         # Sprint 13/14 Dual-Panel Jury (Panel A Relevance + Panel B Fraud/Risk + RALC)
         # + 100% Vision-Verified Refill Gate, governed by BlackoutPowerManager (strict fail-open)
         import os as _os
 
+        effective_skip_ai = bool(skip_local_ai) or (
+            _os.environ.get("OMNI_SKIP_LOCAL_AI", "0").strip().lower() in ("1", "true", "yes")
+        )
+        sku_in_fast_mode = _os.environ.get("OMNI_SKU_IN_FAST_MODE", "0").strip().lower() in (
+            "1", "true", "yes"
+        )
         local_ai_enabled = bool(
             _os.environ.get("OMNI_LOCAL_VERIFIER_URL", "").strip()
             or _os.environ.get("OMNI_JEV_DECIDER_URL", "").strip()
@@ -671,7 +717,7 @@ async def ingest_relay_bundle(
         # Panel A: Relevance Jury (5 jurors + Jev) when local AI is configured & power allows
         t_pa = _time.monotonic()
         is_eco_mode = power_profile is not None and getattr(power_profile.mode, "value", "") == "BATTERY_ECO"
-        if local_ai_enabled and jev_allowed_by_power and not skip_local_ai and offers:
+        if local_ai_enabled and jev_allowed_by_power and not effective_skip_ai and offers:
             if progress_callback is not None:
                 await progress_callback(
                     f"🧠 [2/4] Панель A (релевантність): перевіряю {len(offers)} пропозицій…"
@@ -722,7 +768,7 @@ async def ingest_relay_bundle(
             "0", "false", "no", "off"
         )
         prof_dir = Path((_os.environ.get("OMNI_CHROME_PROFILE_DIR") or "data/chrome_profile").strip()).expanduser()
-        if offers and not skip_local_ai and sku_resolver_enabled and prof_dir.is_dir():
+        if offers and (not skip_local_ai or sku_in_fast_mode) and sku_resolver_enabled and prof_dir.is_dir():
             ali_cands = [o for o in offers if str(o.channel or "").lower() == "aliexpress" and "/item/" in (o.url or "").lower()]
             if ali_cands:
                 try:
@@ -775,11 +821,15 @@ async def ingest_relay_bundle(
                 except Exception:
                     pass
 
+        for o in offers:
+            if str(o.channel or "").lower() == "aliexpress" and not o.specs.get("sku_resolved"):
+                o.specs["sku_unverified_from_price"] = True
+
         # Panel B: Fraud & Risk Jury (4 deterministic jurors ALWAYS + Risk-Jev when local AI & power allow) + RALC
         t_pb = _time.monotonic()
         if offers:
             if progress_callback is not None:
-                mode_lbl = "детерміновано" if (skip_local_ai or not local_ai_enabled) else "з Risk-Jev"
+                mode_lbl = "детерміновано" if (effective_skip_ai or not local_ai_enabled) else "з Risk-Jev"
                 await progress_callback(
                     f"🛡️ [3/4] Панель B (антифрод + RALC, {mode_lbl}): {len(offers)} пропозицій…"
                 )
@@ -791,7 +841,7 @@ async def ingest_relay_bundle(
                 eff_threads = power_profile.ollama_threads if power_profile is not None else 6
                 eff_keep_alive = power_profile.keep_alive if power_profile is not None else "2m"
                 risk_adapter = RiskJevAdapter(
-                    enabled=bool(local_ai_enabled and jev_allowed_by_power and not skip_local_ai),
+                    enabled=bool(local_ai_enabled and jev_allowed_by_power and not effective_skip_ai),
                     num_thread=eff_threads,
                     keep_alive=eff_keep_alive,
                     use_battery_guard=not allow_battery_ai,
@@ -834,8 +884,8 @@ async def ingest_relay_bundle(
 
         # 100% Vision-Verified Refill Gate (Gemma 4 Vision) when local AI & power profile allow
         t_vis = _time.monotonic()
-        vision_gate_status = "SKIPPED_FAST_SCOUT" if skip_local_ai else ""
-        if local_ai_enabled and not skip_local_ai and offers:
+        vision_gate_status = "SKIPPED_FAST_SCOUT" if effective_skip_ai else ""
+        if local_ai_enabled and not effective_skip_ai and offers:
             if not (ai_allowed_by_power and vision_allowed_by_power):
                 vision_gate_status = "PAUSED_BATTERY"
                 for o in offers[:10]:

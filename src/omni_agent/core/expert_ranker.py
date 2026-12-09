@@ -166,12 +166,68 @@ def _detect_expert_domain(category: str, raw_query: str, title: str) -> str:
     return "general"
 
 
+_TIER_DEFAULT_SCORES: dict[str, float] = {
+    "S": 93.0,
+    "A": 84.0,
+    "B": 74.0,
+    "C": 58.0,
+    "D": 42.0,
+}
+
+
+def _evaluate_declarative_tiers(title: str, task_tiers: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """Evaluate an offer title against task-level declarative expert_tiers (S/A/B/C/D)."""
+    t = (title or "").strip()
+    if not t or not isinstance(task_tiers, dict):
+        return None
+    for tier_code in ("S", "A", "B", "C", "D"):
+        entries = task_tiers.get(tier_code) or task_tiers.get(tier_code.lower()) or []
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if isinstance(entry, dict):
+                name = str(entry.get("name") or entry.get("model") or "").strip()
+                raw_pat = str(entry.get("pattern") or "").strip()
+                score_val = float(entry.get("score") or _TIER_DEFAULT_SCORES[tier_code])
+                summary = str(entry.get("summary_uk") or "").strip()
+            else:
+                name = str(entry or "").strip()
+                raw_pat = ""
+                score_val = _TIER_DEFAULT_SCORES[tier_code]
+                summary = ""
+            if not name and not raw_pat:
+                continue
+            if raw_pat:
+                try:
+                    matched = bool(re.search(raw_pat, t, re.IGNORECASE))
+                except re.error:
+                    matched = raw_pat.lower() in t.lower()
+            else:
+                tokens = [re.escape(tok) for tok in re.split(r"\s+", name) if tok]
+                flex_pat = r"\b" + r"[\s\-_/]+".join(tokens) + r"\b" if tokens else ""
+                matched = bool(flex_pat and re.search(flex_pat, t, re.IGNORECASE)) or (name.lower() in t.lower())
+            if matched:
+                t_norm, badge = _score_to_tier(score_val)
+                if not summary:
+                    summary = f"Модель із паспорта задачі ({badge}: {name or raw_pat})"
+                return {
+                    "expert_domain": "declarative",
+                    "expert_score": round(max(10.0, min(99.0, score_val)), 1),
+                    "expert_tier": t_norm,
+                    "expert_badge": badge,
+                    "expert_brand": name or raw_pat,
+                    "expert_summary_uk": summary,
+                }
+    return None
+
+
 def evaluate_offer_expertise(
     title: str,
     *,
     category: str = "",
     raw_query: str = "",
     base_quality_score: float = 0.0,
+    task_tiers: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """
     Price-independent expert quality & brand ranking for an offer.
@@ -179,6 +235,10 @@ def evaluate_offer_expertise(
     expert_brand, and a concise Ukrainian explanation (expert_summary_uk).
     """
     t = (title or "").strip()
+    if task_tiers:
+        decl = _evaluate_declarative_tiers(t, task_tiers)
+        if decl is not None:
+            return decl
     t_low = t.lower()
     domain = _detect_expert_domain(category, raw_query, t)
 
@@ -366,8 +426,19 @@ def evaluate_offer_expertise(
     }
 
 
-def get_tier_legend_uk(category: str = "", raw_query: str = "") -> str:
+def get_tier_legend_uk(
+    category: str = "",
+    raw_query: str = "",
+    *,
+    task: Optional[dict[str, Any]] = None,
+) -> str:
     """Return a concise Ukrainian explanation of S/A/B/C/D tier criteria & typical price ranges for this product."""
+    if isinstance(task, dict):
+        tsum = str(task.get("tier_summary_uk") or "").strip()
+        if tsum:
+            import html as _html
+
+            return _html.escape(tsum, quote=False)
     domain = _detect_expert_domain(category, raw_query, "")
     if domain == "gaming_mouse":
         return (
@@ -516,9 +587,23 @@ def get_tier_expansion_models(
     category: str = "",
     raw_query: str = "",
     limit: int = 5,
+    task: Optional[dict[str, Any]] = None,
 ) -> list[str]:
     """Return curated model/brand names strictly for the requested tier ('S', 'A', or 'B')."""
     t_code = (tier or "").strip().upper()
+    if isinstance(task, dict) and isinstance(task.get("expert_tiers"), dict):
+        decl_entries = task["expert_tiers"].get(t_code) or task["expert_tiers"].get(t_code.lower()) or []
+        if isinstance(decl_entries, list) and decl_entries:
+            decl_models: list[str] = []
+            for entry in decl_entries:
+                if isinstance(entry, dict):
+                    nm = str(entry.get("name") or entry.get("model") or "").strip()
+                else:
+                    nm = str(entry or "").strip()
+                if nm and nm not in decl_models:
+                    decl_models.append(nm)
+            if decl_models:
+                return decl_models[: max(1, int(limit))]
     domain = _detect_expert_domain(category, raw_query, "")
     dom_map = _TIER_EXPANSION_CATALOG.get(domain) or {}
     models = list(dom_map.get(t_code) or ())
@@ -540,7 +625,7 @@ def build_tier_expansion_task(base_task: dict[str, Any], tier: str) -> dict[str,
     cat = str(task_copy.get("category") or "")
     raw_q = str(task_copy.get("raw_query") or "")
     domain = _detect_expert_domain(cat, raw_q, "")
-    models = get_tier_expansion_models(t_code, category=cat, raw_query=raw_q, limit=5)
+    models = get_tier_expansion_models(t_code, category=cat, raw_query=raw_q, limit=5, task=task_copy)
     if not models:
         return task_copy
 

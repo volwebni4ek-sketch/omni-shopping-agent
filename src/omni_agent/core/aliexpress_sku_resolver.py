@@ -341,6 +341,8 @@ def _find_local_chrome() -> Optional[str]:
         shutil.which("google-chrome") or "",
         shutil.which("chromium") or "",
         shutil.which("chrome") or "",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
     ]
@@ -404,6 +406,11 @@ def resolve_aliexpress_offer_sku(
     """
     if (offer.channel or "").lower() != "aliexpress" or "/item/" not in (offer.url or "").lower():
         return {"status": "SKIPPED_NON_ALI"}
+
+    if html_fetcher is None and chrome_profile_dir and chrome_profile_dir.is_dir():
+        if is_chrome_profile_locked(chrome_profile_dir):
+            offer.specs["sku_resolver_status"] = "CHROME_PROFILE_LOCKED"
+            return {"status": "CHROME_PROFILE_LOCKED", "variants_count": 0}
 
     fetcher = html_fetcher or (
         lambda u: _fetch_page_via_chrome_dom(u, chrome_profile_dir=chrome_profile_dir, timeout_s=timeout_s)

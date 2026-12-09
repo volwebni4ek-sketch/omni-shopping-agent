@@ -25,12 +25,14 @@ if %ERRORLEVEL%==0 (
 REM Auto-pull relay_tasks.json (validated as JSON). Python code updates require explicit --update-code + SHA-256 check.
 set "DO_UPDATE_TASKS=1"
 set "DO_UPDATE_CODE=0"
+set "DO_PARSE_SAVED=0"
 set "TASKS_FILE=relay_tasks.json"
 for %%A in (%*) do (
     if /I "%%~A"=="--no-update" set "DO_UPDATE_TASKS=0"
     if /I "%%~A"=="--update-code" set "DO_UPDATE_CODE=1"
+    if /I "%%~A"=="--parse-saved" set "DO_PARSE_SAVED=1"
 )
-if not "%~1"=="" if /I not "%~1"=="--no-update" if /I not "%~1"=="--update-code" set "TASKS_FILE=%~1"
+if not "%~1"=="" if /I not "%~1"=="--no-update" if /I not "%~1"=="--update-code" if /I not "%~1"=="--parse-saved" set "TASKS_FILE=%~1"
 
 if "%DO_UPDATE_TASKS%"=="1" (
     where curl >nul 2>nul
@@ -73,8 +75,16 @@ if "%DO_UPDATE_CODE%"=="1" (
     )
 )
 
-echo [1/3] Zapusk zboru z vashoho domashnyoho IP (%TASKS_FILE%)...
-%PY_CMD% omni_residential_harvester.py --tasks "%TASKS_FILE%" --chrome
+if "%DO_PARSE_SAVED%"=="1" (
+    echo [1/3] Offline parse of saved browser HTML pages ^(saved_pages\^)...
+    %PY_CMD% omni_residential_harvester.py --parse-saved
+) else if exist "..\data\chrome_profile" (
+    echo [1/3] Zapusk zboru z vashoho domashnyoho IP ^(%TASKS_FILE% + Chrome Hub^)...
+    %PY_CMD% omni_residential_harvester.py --tasks "%TASKS_FILE%" --chrome --chrome-profile "..\data\chrome_profile"
+) else (
+    echo [1/3] Zapusk zboru z vashoho domashnyoho IP ^(%TASKS_FILE%^)...
+    %PY_CMD% omni_residential_harvester.py --tasks "%TASKS_FILE%" --chrome
+)
 
 if %ERRORLEVEL% NEQ 0 (
     echo.

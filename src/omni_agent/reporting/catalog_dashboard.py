@@ -1,5 +1,6 @@
 """
-Deterministic, Zero-Hallucination Multi-Channel Catalog Report Generator.
+LEGACY / FROZEN (v2.1): Deterministic, Zero-Hallucination Multi-Channel Catalog Report Generator.
+(HTML upload in Telegram is opt-in via OMNI_SEND_CATALOG_HTML=1; primary UI is Telegram Bot cards.)
 
 Guarantees:
   - Strictly 1 Task = 1 uniform expandable product card (NEVER mixes products).

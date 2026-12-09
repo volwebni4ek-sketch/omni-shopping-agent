@@ -1,6 +1,6 @@
 # Omni Shopping Agent — Концепція, архітектурні принципи та робоча модель (Рівень 2)
 
-> Трикратне розширення стратегічного плану [`01_VISION_AND_STRATEGY.md`](01_VISION_AND_STRATEGY.md). Актуально для версії **`v2.0` (Sprint 13–16)**. Розкриває ринкову проблему, двофазний цикл **Radar → Sniper**, 3-рівневу модель даних, Dual-Panel Jury + Vision Gate, Blackout-Aware Power Manager, покрокову телеметрію та принципи роботи системи.
+> Трикратне розширення стратегічного плану [`01_VISION_AND_STRATEGY.md`](01_VISION_AND_STRATEGY.md). Актуально для версії **`v2.1` (Sprint 19–22)**. Розкриває ринкову проблему, Big 4 Reliability Ladder, декларативні тири, 3-рівневу модель даних, Dual-Panel Jury + Vision Gate, Blackout-Aware Power Manager, прозору телеметрію, підготовку до Mac Mini 24/7 та Legacy Freeze.
 > Практичний гайд із налаштування Chrome Hub, резервних каналів і стандартів Telegram UX див. у [`05_RADAR_SNIPER_AND_CHROME_HUB.md`](05_RADAR_SNIPER_AND_CHROME_HUB.md).
 
 ---
@@ -52,47 +52,47 @@
    - Бюджетний планувальник ділить задачі на `S_QUICK` (< 1 500 ₴), `M_STANDARD` (1 500–8 000 ₴) та `L_MARATHON` (> 8 000 ₴).
 4. **Резидентний релей та Chrome Hub (`local_relay/` + `core/chrome_hub.py`):** `omni_residential_harvester.py` працює з домашнього IP без зовнішніх залежностей, `OPEN_OMNI_CHROME.bat` готує залогінений профіль `data/chrome_profile`, `inspect_chrome_profile()` контролює lock-файли (`SingletonLock`) і cookies для `/diag`, плюс підтримуються `saved_pages/` (`--parse-saved`), `Apify` backup і воркспейси (`the_pashyny`).
 5. **Віддалений Telegram-пульт і синхронізація (`remote/` + `connectors/aliexpress_orders_sync.py`):**
-   - Pull-демон `telegram_bot_daemon.py` із живим оновленням прогресу в одному повідомленні (`⏳ [1/4]` → `✅ Готово`) та картками `<blockquote>` / `<blockquote expandable>`.
-   - Смарт-компілятор задач `task_refiner.py` (Ollama `gemma4:e4b` → Gemini → детермінований фолбек + прив'язка до `my_devices.json`).
+   - Pull-демон `telegram_bot_daemon.py` із живим оновленням прогресу в одному повідомленні (`⏳ [1/4]` → `✅ Готово`), картками `<blockquote>` / `<blockquote expandable>`, індикатором `⚠️ ціна «від»` та модулем діагностики `remote/funnel_diagnostics.py` (`📡 Воронка`, кнопка `👀 Відсіяне`, кнопка `📥 Імпорт HTML`).
+   - Смарт-компілятор задач `task_refiner.py` + підтримка декларативних полів `expert_tiers`, `tier_summary_uk` і `must_include_any` у `relay_tasks.json`.
    - Локальна синхронізація покупок AliExpress (`/sync_orders`) з авто-архівацією задач у `archived_tasks.json`.
-6. **Шар збереження, телеметрії та звітності (`storage/`, `core/pipeline_telemetry.py`, `reporting/`):**
+6. **Шар збереження, телеметрії та заморожений Legacy-шар (`storage/`, `core/pipeline_telemetry.py`, `reporting/`):**
    - SQLite WAL (`shopping_hub.db` з таблицями оферів, векторів, кешів журі, Vision та стану живлення).
    - `data/logs/pipeline_runs.jsonl` (покрокова статистика воронки по 9 етапах для кожного каналу) + безпечний `/report` у гілку `inbox/laptop` (`remote/inbox_sync.py`).
-   - Google Drive бекапи, двосторонній Google Sheets (`W:Y`), FastAPI HITL Portal і HTML-каталог.
+   - **Legacy Freeze (`v2.1`):** Web HITL Portal (`ui/dashboard_app.py`), Google Sheets міст (`storage/gsheets_bridge.py`, `W:Y`), `CATALOG_REPORT.html` (`reporting/catalog_dashboard.py`, тепер opt-in через `OMNI_SEND_CATALOG_HTML=1`) та `aliexpress-deals-finder` переведено в режим замороженої зворотної сумісності.
 
 ---
 
 ## 4. Сім фундаментальних принципів
 
-### Принцип 1. Нуль галюцинацій і `Price Grounding`
-Кожна ціна звіряється з сирим фрагментом сторінки (`UAH / грн. / ₴`, `USD`, `EUR`), кожне посилання веде прямо на товар, а порожні/заблоковані канали чесно відображаються з причиною та прямим лінком.
+### Принцип 1. Нуль галюцинацій, `Price Grounding` та Big 4 Reliability Ladder
+Кожна ціна звіряється з сирим фрагментом сторінки (`UAH / грн. / ₴`, `USD`, `EUR`), а канали Big 4 (`AliExpress`, `Prom.ua`, `Hotline`, `OLX`) використовують чітку драбину фолбеків: `Prom`/`OLX` (`HTTP → Chrome DOM → JSON-LD`), `Hotline` (`Chrome SPA 8s → retry 14s → HTTP fallback → SPA_UNHYDRATED_EMPTY`), `AliExpress` (`Chrome Hub / HTTP → Apify fallback`, із явним попередженням `CHROME_PROFILE_LOCKED` при відкритому вікні Chrome та міткою `⚠️ ціна «від»` для неверифікованих SKU).
 
 ### Принцип 2. Чесна економіка «під ключ» + `RALC`
 Єдиний `rates.json` + живі курси Monobank дають ідентичний розрахунок у ядрі та релеї (подвійний маршрут DE `-19% VAT` vs форвардер, `energy_exempt`, `optimize_parcel_split`), а Panel B додає `RALC` як справедливий штраф за ризик продавця чи логістики.
 
 ### Принцип 3. Fail-Closed комплаєнс та локальна приватність
-Жодного обходу CAPTCHA/WAF/`x5sec`: при перешкоді парсер або `/sync_orders` зупиняється (`MANUAL_CHECK_LINK` / `WAITING_HUMAN`), передаючи керування людині. Локальний профіль Chrome (`data/chrome_profile`) зберігається тільки на ПК користувача; вебхук Google Apps Script захищено секретом, а авто-оновлення релею перевіряється по `SHA-256`.
+Жодного обходу CAPTCHA/WAF/`x5sec`: при перешкоді парсер або `/sync_orders` зупиняється (`MANUAL_CHECK_LINK` / `WAITING_HUMAN`), передаючи керування людині (плюс швидкий імпорт `saved_pages/` прямо через кнопку `📥 Імпорт HTML` у Telegram). Локальний профіль Chrome (`data/chrome_profile`) зберігається тільки на ПК користувача; авто-оновлення релею перевіряється по `SHA-256`.
 
-### Принцип 4. Трирівневий захист від шуму (Воронка → Панель A/B → Vision Gate)
-Позитивні категорійні гарди та суб-кластеризована IQR-воронка відсіюють грубий шум, Panel A/B прибирають приховані конфлікти й шахраїв, а `VisionRefillGate` (`gemma4:e4b`) перевіряє фіналістів очима. Кожен фільтр покладається на суворий fail-open при офлайні Ollama.
+### Принцип 4. Декларативний захист від шуму (Guards → Funnel → Panel A/B → Vision)
+Позитивні категорійні гарди (`tonometer`, `wifi_router`, `wifi_mesh`, `screen_protector`, `gaming_mouse`, `laser_level`, `midi_synth`), токенний фільтр `must_include_any`, жорсткі анти-аксесуарні виключення (`манжет`, `кронштейн`, `repeater`) та декларативні `expert_tiers` (збережені через `spec_scorer.py`) захищають видачу ще до запуску AI.
 
 ### Принцип 5. Людина в контурі (`Human-in-the-Loop`)
-Агент не здійснює оплату автоматично. Користувач керує переходом від Phase 1 до Phase 2, обирає пріоритет (`expert / ralc / safe / price`), фіксує покупки (`APPROVE`, `✍️ Вписати вручну`, `/sync_orders`) та отримує автоматичне очищення активної черги.
+Агент не здійснює оплату автоматично. Робочий цикл **«Чат з агентом (налаштування паспорта задачі) → Telegram-пульт (Оновити → Топ → Купив)»** дає людині повний контроль над покупкою та фіксацією в `purchase_log.json` / `archived_tasks.json`.
 
-### Принцип 6. Розділення когнітивної та виконавчої фаз + Енергосвідомість
-Складні покупки проходять `omni-iterative-research` і Phase 1 Radar перед Phase 2 Sniper; на 16 GB ноутбуках моделі `e2b` і `e4b` не тримаються в пам'яті одночасно, а `BlackoutPowerManager` береже батарею без ручного втручання.
+### Принцип 6. Швидке детерміноване ядро, енергосвідомість та шлях на 24/7 Mac Mini
+Пайплайн може працювати повністю без блокуючого локального AI (`OMNI_SKIP_LOCAL_AI=1` або `⚡ Швидка`); на Windows-ноутбуці `BlackoutPowerManager` береже батарею (`40% → 100%`). Крос-платформена підтримка macOS Chrome/Edge шляхів закладає базу для міграції на цілодобовий енергоефективний **Apple Mac Mini**.
 
 ### Принцип 7. Спостережуваність і гібридна автономність за 0 ₴
-Кожен прогін записує 9-етапний слід у `pipeline_runs.jsonl`, що робить будь-який баг видимим через `/report`. Базове ядро, локальний AI на Ollama, SQLite WAL та Telegram-пульт працюють за 0 ₴; `Gemini` та `Apify` є опціональними підсилювачами.
+Кожен прогін записує 9-етапний слід у `pipeline_runs.jsonl`, виводить рядок `📡 Воронка` прямо на картці в Telegram та розкриває деталі по кнопці `👀 Відсіяне` й `/report`. Базове ядро, харвестер, SQLite WAL та Telegram-пульт працюють за 0 ₴; `Gemini` та `Apify` (строго fallback) є опціональними.
 
 ---
 
-## 5. Операційний контур
+## 5. Операційний контур (`v2.1`)
 
-1. **Постановка задачі (Phase 1 Radar):** `/add` або вільний текст у Telegram → `compile_new_task_from_prompt` (підтягує `my_devices.json` і гарди) → `⚡ Швидка розвідка` → користувач бачить моделі й ранги **`S/A/B/C/D`**.
-2. **Уточнення та прицілювання (Phase 2 Sniper):** користувач обирає модель/канал або натискає `✏️ Переформувати` → запускається `🔬 Глибока (AI)` із локального IP + `data/chrome_profile`.
+1. **Підготовка паспорта задачі (Чат-Агент або `/add`):** узгодження моделей `expert_tiers`, `must_include_any`, `min_price_uah` і каналів у `local_relay/relay_tasks.json` + `/update` у Telegram.
+2. **Оновлення та збір (Big 4 + ЄС):** натискання `⚡ Швидка` або `🔬 Глибока` запускає резидентний харвестер із домашнього IP + `data/chrome_profile` (із прозорою діагностикою блокувань).
 3. **Аналітичний конвеєр (`relay_ingest.py`):**
-   `Raw Offers → Category/Device/Excludes/Budget Guards → Panel A (Relevance Jury + Jev E2B) → Panel B (Fraud Jury + Risk-Jev + RALC) → Unload E2B → Gemma 4 Vision Refill Gate (E4B) → StatisticalFunnel + Vectorizer + 4D TOPSIS → CanonicalProduct → SQLite WAL + pipeline_runs.jsonl`.
-4. **Доставка та закриття покупки:** Telegram оновлює єдине статус-повідомлення та надсилає картку з фото, медіаною, цінами і кнопками рішень; після покупки `/sync_orders` або кнопка `✅ Купив` фіксує лот у `purchase_log.json` і переносить задачу в `archived_tasks.json`.
+   `Raw Offers → Category/Must-Include/Device/Excludes/Budget Guards → Declarative Expert Tiers → [Optional Panel A + AliExpress SKU Resolver] → Panel B (Fraud Jury + RALC) → [Optional Gemma 4 Vision] → StatisticalFunnel + 4D TOPSIS → SQLite WAL + pipeline_runs.jsonl`.
+4. **Рішення та закриття покупки:** Telegram показує чисту картку з `📡 Воронка`, `👀 Відсіяне` та `📥 Імпорт HTML`; після оплати `/sync_orders` або `✅ Купив` фіксує лот у `purchase_log.json` і архівує задачу.
 
 Детальна інженерна реалізація базових модулів описана у [`03_TECHNICAL_IMPLEMENTATION_GUIDE.md`](03_TECHNICAL_IMPLEMENTATION_GUIDE.md), а практична інструкція щодо Phase 1/2, Chrome Hub, резервних каналів та Telegram-карток — у [`05_RADAR_SNIPER_AND_CHROME_HUB.md`](05_RADAR_SNIPER_AND_CHROME_HUB.md).

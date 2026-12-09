@@ -64,6 +64,8 @@ CHANNEL_LABELS: dict[str, str] = {
     "olx": "OLX 🇺🇦",
     "aliexpress": "AliExpress 🇨🇳",
     "amazon_de": "Amazon DE 🇩🇪",
+    "idealo_de": "Idealo DE 🇩🇪",
+    "ceneo_pl": "Ceneo PL 🇵🇱",
     "allegro": "Allegro 🇵🇱",
     "ebay": "eBay 🌍",
     "telegram_promo": "Telegram 🇺🇦",
@@ -586,9 +588,17 @@ class TelegramRelayDaemon:
             task = store.get_task(task_id)
             if task is None:
                 return None
-            return store.get_task_bundle(task_id)
+            bundle = store.get_task_bundle(task_id)
         finally:
             store.close()
+        if bundle and isinstance(bundle.get("task"), dict):
+            manifest_task = self._get_task_from_manifest(task_id)
+            if manifest_task:
+                t_dict = bundle["task"]
+                for fld in ("channels", "expert_tiers", "tier_summary_uk", "next_tier_benefit_uk", "must_include_any"):
+                    if not t_dict.get(fld) and manifest_task.get(fld):
+                        t_dict[fld] = manifest_task[fld]
+        return bundle
 
     @staticmethod
     def _pick_bundle_hero_photo(bundle: dict[str, Any]) -> tuple[str, str]:
@@ -701,6 +711,8 @@ class TelegramRelayDaemon:
             meta_bits.append(str(specs["jury_badge"]))
         if specs.get("multi_sku_select_model"):
             meta_bits.append("⚙️ обери модель")
+        elif ch_raw == "aliexpress" and not specs.get("sku_resolved") and specs.get("sku_unverified_from_price"):
+            meta_bits.append("⚠️ ціна «від»")
         traps = specs.get("vision_traps") or []
         if traps:
             meta_bits.append("пастка: " + ", ".join(str(t) for t in traps[:2]))
@@ -1042,6 +1054,7 @@ class TelegramRelayDaemon:
                         category=cat,
                         raw_query=raw_q,
                         base_quality_score=float(o.get("quality_score") or 0.0),
+                        task_tiers=task.get("expert_tiers") if isinstance(task, dict) else None,
                     )
                 except Exception:
                     cand = {}
@@ -1058,6 +1071,7 @@ class TelegramRelayDaemon:
         max_offers: int = 10,
         *,
         collapse_all_tiers: bool = False,
+        log_path: Optional[str | Path] = None,
     ) -> str:
         task = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task.get("task_id") or "")
@@ -1067,9 +1081,27 @@ class TelegramRelayDaemon:
 
         lines = [f"🛍 <b><u>{_esc(query)}</u></b>"]
 
+        funnel_summary_html = ""
+        try:
+            from omni_agent.remote.funnel_diagnostics import format_channel_funnel_summary_html
+
+            funnel_summary_html = format_channel_funnel_summary_html(
+                tid,
+                configured_channels=list(task.get("channels") or []),
+                ranked_offers=ranked,
+                manual_links=list(bundle.get("manual_links") or []),
+                log_path=log_path or Path("data/logs/pipeline_runs.jsonl"),
+                channel_labels=CHANNEL_LABELS,
+            )
+        except Exception:
+            funnel_summary_html = ""
+
         if not ranked:
             lines.append("")
             lines.append("Поки немає знайдених пропозицій. Натисніть «⚡ Швидка розвідка» або оберіть канал нижче.")
+            if funnel_summary_html:
+                lines.append("")
+                lines.append(funnel_summary_html)
             ml_block = cls._format_manual_links_html(bundle, set())
             if ml_block:
                 lines.append("")
@@ -1084,6 +1116,8 @@ class TelegramRelayDaemon:
             )
             lines.append("")
             lines.append(f"🏪 <b>Канали:</b> {_esc(ch_str)}")
+        if funnel_summary_html:
+            lines.append(funnel_summary_html)
 
         if len(groups) == 1:
             g = groups[0]
@@ -1266,6 +1300,7 @@ class TelegramRelayDaemon:
             legend_html = get_tier_legend_uk(
                 category=str(task.get("category") or ""),
                 raw_query=query,
+                task=task,
             )
             if legend_html:
                 lines.append(
@@ -1431,6 +1466,7 @@ class TelegramRelayDaemon:
             "hotline": "🔎 Hotline",
             "olx": "🔎 OLX",
             "idealo_de": "🔎 Idealo",
+            "ceneo_pl": "🔎 Ceneo",
         }
         chs = [str(c).strip().lower() for c in (channels or []) if str(c).strip()]
         if not chs:
@@ -1480,6 +1516,7 @@ class TelegramRelayDaemon:
                     "hotline": "Hotline",
                     "olx": "OLX",
                     "idealo_de": "Idealo",
+                    "ceneo_pl": "Ceneo",
                 }
                 chips = [
                     {
@@ -1524,7 +1561,7 @@ class TelegramRelayDaemon:
 
     @classmethod
     def _build_task_more_buttons(cls, bundle: dict[str, Any]) -> dict[str, Any]:
-        """Secondary submenu ('⚙️ Ще…'): per-channel manual scan, model profiles, refine & delete."""
+        """Secondary submenu ('⚙️ Ще…'): per-channel manual scan, model profiles, drops, saved HTML, refine & delete."""
         task_dict = bundle.get("task") or {}
         tid = str(bundle.get("task_id") or task_dict.get("task_id") or "")
         groups = cls._group_offers_by_model(bundle)
@@ -1545,6 +1582,12 @@ class TelegramRelayDaemon:
             if buf:
                 rows.append(buf)
 
+        rows.append(
+            [
+                {"text": "👀 Відсіяне", "callback_data": f"drops:{tid[:48]}"},
+                {"text": "📥 Імпорт HTML", "callback_data": f"import_saved:{tid[:44]}"},
+            ]
+        )
         rows.append(
             [
                 {"text": "✏️ Переформувати", "callback_data": f"refine:{tid[:50]}"},
@@ -1571,6 +1614,7 @@ class TelegramRelayDaemon:
             "hotline": "Hotline",
             "olx": "OLX",
             "idealo_de": "Idealo",
+            "ceneo_pl": "Ceneo",
             "allegro": "Allegro",
             "ebay": "eBay",
         }
@@ -1777,11 +1821,21 @@ class TelegramRelayDaemon:
         collapse_all_tiers: bool = False,
     ) -> None:
         """Send ONE clean overview message (no multi-message spam); user drills down on demand via buttons."""
+        tid = str(bundle.get("task_id") or (bundle.get("task") or {}).get("task_id") or "")
+        if tid and isinstance(bundle.get("task"), dict):
+            manifest_task = self._get_task_from_manifest(tid)
+            if manifest_task:
+                t_dict = bundle["task"]
+                for fld in ("channels", "expert_tiers", "tier_summary_uk", "next_tier_benefit_uk", "must_include_any"):
+                    if not t_dict.get(fld) and manifest_task.get(fld):
+                        t_dict[fld] = manifest_task[fld]
         groups = self._group_offers_by_model(bundle)
+        log_file = self.db_path.parent / "logs" / "pipeline_runs.jsonl"
         body_html = self.format_task_results_html(
             bundle,
             max_offers=max_offers,
             collapse_all_tiers=collapse_all_tiers,
+            log_path=log_file,
         )
         inline_kb = self._build_task_card_buttons(bundle, collapse_all_tiers=collapse_all_tiers)
 
@@ -2498,8 +2552,11 @@ class TelegramRelayDaemon:
                 if not silent_no_change:
                     await self.send_message(chat_id, self._last_run_summary, reply_markup=MAIN_MENU_KEYBOARD)
 
+            send_catalog_html = os.environ.get("OMNI_SEND_CATALOG_HTML", "0").strip().lower() in (
+                "1", "true", "yes"
+            )
             catalog_html = self.output_dir / "CATALOG_REPORT.html"
-            if catalog_html.exists() and not silent_no_change:
+            if send_catalog_html and catalog_html.exists() and not silent_no_change:
                 await self.send_document(chat_id, catalog_html, caption="📦 Повний каталог знайдених пропозицій")
             return bundles
         except Exception as exc:
@@ -3006,6 +3063,81 @@ class TelegramRelayDaemon:
             await self.send_message(chat_id, more_text, parse_mode="HTML", reply_markup=more_kb)
             return
 
+        if data.startswith("drops:"):
+            tid = data.split(":", 1)[1].strip()
+            await self.answer_callback(callback_id)
+            from omni_agent.remote.funnel_diagnostics import format_dropped_offers_html
+
+            label = self._find_task_label(tid)
+            log_file = self.db_path.parent / "logs" / "pipeline_runs.jsonl"
+            drops_html = format_dropped_offers_html(
+                tid,
+                label,
+                log_path=log_file,
+                channel_labels=CHANNEL_LABELS,
+            )
+            await self.send_message(
+                chat_id,
+                drops_html,
+                parse_mode="HTML",
+                reply_markup={"inline_keyboard": [[{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}]]},
+            )
+            return
+
+        if data.startswith("import_saved:"):
+            tid = data.split(":", 1)[1].strip()
+            task_obj = self._get_task_from_manifest(tid) or {"task_id": tid, "raw_query": self._find_task_label(tid)}
+            saved_dir = self.tasks_path.parent / "saved_pages"
+            await self.answer_callback(callback_id, "📥 Шукаю збережені HTML…")
+            from omni_agent.remote.funnel_diagnostics import import_saved_pages_for_task
+
+            out_json, cnt, status = await asyncio.to_thread(
+                import_saved_pages_for_task,
+                saved_dir,
+                self.harvester_script,
+                task_obj,
+                self.output_dir,
+            )
+            if status == "NO_HTML_FILES":
+                await self.send_message(
+                    chat_id,
+                    "📥 <b>Імпорт збережених сторінок</b>\n\n"
+                    f"У теці <code>{_esc(str(saved_dir))}</code> поки немає файлів <code>.html</code>.\n"
+                    "1. Відкрийте потрібний пошук у браузері (<code>Ctrl+S</code>) → збережіть у <code>local_relay/saved_pages/</code>.\n"
+                    "2. Натисніть <b>«📥 Імпорт HTML»</b> ще раз 👇",
+                    parse_mode="HTML",
+                    reply_markup={
+                        "inline_keyboard": [
+                            [{"text": "📥 Імпорт HTML", "callback_data": f"import_saved:{tid[:44]}"}],
+                            [{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}],
+                        ]
+                    },
+                )
+                return
+            if status != "OK" or out_json is None:
+                await self.send_message(
+                    chat_id,
+                    f"😕 Не вдалося розпізнати товари у збережених HTML (<code>{_esc(status)}</code>).",
+                    parse_mode="HTML",
+                    reply_markup={"inline_keyboard": [[{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}]]},
+                )
+                return
+            if self.run_ingest:
+                from omni_agent.storage.relay_ingest import ingest_relay_file
+
+                bundles = await ingest_relay_file(out_json, db_path=self.db_path, skip_local_ai=True)
+                if bundles:
+                    for b in bundles[:2]:
+                        await self.send_task_card(chat_id, b, max_offers=10)
+                    return
+            await self.send_message(
+                chat_id,
+                f"✅ Імпортовано <code>{cnt}</code> пропозицій зі збережених HTML.",
+                parse_mode="HTML",
+                reply_markup={"inline_keyboard": [[{"text": "⬅️ Назад до картки", "callback_data": f"show:{tid[:52]}"}]]},
+            )
+            return
+
         if data.startswith("tiers_view:"):
             parts = data.split(":", 2)
             if len(parts) == 3:
@@ -3018,7 +3150,10 @@ class TelegramRelayDaemon:
                 bundle = self._get_bundle_from_db(tid)
                 if bundle is not None:
                     body_html = self.format_task_results_html(
-                        bundle, max_offers=10, collapse_all_tiers=collapse_all
+                        bundle,
+                        max_offers=10,
+                        collapse_all_tiers=collapse_all,
+                        log_path=self.db_path.parent / "logs" / "pipeline_runs.jsonl",
                     )
                     kb = self._build_task_card_buttons(bundle, collapse_all_tiers=collapse_all)
                     if message_id:
@@ -3047,7 +3182,7 @@ class TelegramRelayDaemon:
                 from omni_agent.core.expert_ranker import get_tier_expansion_models
 
                 for t_code, icon in (("S", "🏆"), ("A", "🥇"), ("B", "🥈")):
-                    ms = get_tier_expansion_models(t_code, category=cat, raw_query=raw_q, limit=4)
+                    ms = get_tier_expansion_models(t_code, category=cat, raw_query=raw_q, limit=4, task=task_obj)
                     if ms:
                         preview_lines.append(f"{icon} <b>{t_code}-клас:</b> {_esc(', '.join(ms))}")
             except Exception:

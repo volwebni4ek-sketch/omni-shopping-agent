@@ -1,3 +1,9 @@
+"""
+LEGACY / FROZEN (v2.1): Web HITL Portal (FastAPI).
+Primary daily control plane is now the Telegram Bot (`omni_agent.remote.telegram_bot_daemon`).
+Preserved for backward compatibility and regression tests; no active feature work planned.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path
