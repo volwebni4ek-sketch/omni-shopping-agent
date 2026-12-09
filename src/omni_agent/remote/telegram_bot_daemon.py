@@ -490,7 +490,7 @@ class TelegramRelayDaemon:
         manifest = self._load_tasks_manifest()
         for t in manifest.get("tasks") or []:
             if str(t.get("task_id") or "") == task_id:
-                return str(t.get("raw_query") or task_id)
+                return str(t.get("short_label") or t.get("raw_query") or task_id)
         return task_id
 
     def _delete_task(self, task_id: str) -> Optional[str]:
@@ -731,7 +731,7 @@ class TelegramRelayDaemon:
                 )
                 exp_badge = str(exp.get("expert_badge") or "")
                 exp_score = exp.get("expert_score")
-                if not exp_summary and exp.get("expert_domain") in {"screen_protector", "gaming_mouse"}:
+                if not exp_summary and exp.get("expert_domain") not in {"", "generic", None}:
                     exp_summary = str(exp.get("expert_summary_uk") or "")
             except Exception:
                 pass
@@ -882,9 +882,20 @@ class TelegramRelayDaemon:
         cps = bundle.get("canonical_products") or []
         cp_by_id = {str(cp.get("canonical_id") or ""): cp for cp in cps if cp.get("canonical_id")}
 
-        use_brand_grouping = cat in {"screen_protector", "gaming_mouse", "mouse", "laser_level", "midi_synth", "midi_synth_controller", "wifi_mesh"} or any(
-            k in raw_q.lower() for k in ("мишк", "мышк", "gaming mouse", "zaopin", "keychron m", "лазерний рівень", "нівелір", "laser level", "midi", "синтезатор", "m-vave", "akai mpk", "mesh", "deco", "zenwifi")
+        task_tiers = task.get("expert_tiers") if isinstance(task.get("expert_tiers"), dict) else None
+        has_precomputed_brand = any(
+            str((o.get("specs") or {}).get("expert_brand") or "").strip().lower()
+            not in {"", "ноунейм", "невідома модель", "unknown"}
+            for o in ranked
         )
+        use_brand_grouping = bool(task_tiers) or has_precomputed_brand
+        if not use_brand_grouping:
+            try:
+                from omni_agent.core.expert_ranker import _detect_expert_domain
+
+                use_brand_grouping = _detect_expert_domain(cat, raw_q, "") != "generic"
+            except Exception:
+                use_brand_grouping = False
         buckets: dict[str, list[dict[str, Any]]] = {}
         brand_label_by_key: dict[str, str] = {}
         for off in ranked:
@@ -901,6 +912,7 @@ class TelegramRelayDaemon:
                             category=cat,
                             raw_query=raw_q,
                             base_quality_score=float(off.get("quality_score") or 0.0),
+                            task_tiers=task_tiers,
                         )
                         b_name = str(exp.get("expert_brand") or "").strip()
                     except Exception:
@@ -1857,33 +1869,19 @@ class TelegramRelayDaemon:
         await self.send_message(chat_id, body_html, parse_mode="HTML", reply_markup=inline_kb)
 
     @staticmethod
-    def _compact_task_label(raw_query: str, max_len: int = 34) -> str:
-        """Turn a long procurement query into a crisp, immediately recognizable button title."""
+    def _compact_task_label(raw_query: str, max_len: int = 34, short_label: str = "") -> str:
+        """Turn a task into a crisp button title using declarative `short_label` or generic smart truncation."""
+        explicit = re.sub(r"\s+", " ", (short_label or "").strip())
+        if explicit:
+            if len(explicit) > max_len:
+                return explicit[: max_len - 1].rstrip() + "…"
+            return explicit
         q = (raw_query or "").strip()
         if not q:
             return "Товар"
-        # Strip everything after ':' (model brand lists) and parenthetical notes
+        # Generic cleanup: strip everything after ':' (model brand lists) and parenthetical notes
         head = q.split(":", 1)[0].strip()
         head = re.sub(r"\([^)]*\)", "", head).strip()
-        # Shorten common verbose Ukrainian/English prefixes
-        replacements = (
-            (r"^Захисне\s+скло\s+Google\s+", "Скло "),
-            (r"^Захисне\s+скло\s+", "Скло "),
-            (r"^Ігрова\s+мишка.*$", "Ігрова мишка BT"),
-            (r"^Бокорізи\s*/\s*кусачки.*$", "Бокорізи Knipex/LAOA"),
-            (r"^Гідравлічна\s+обжимка.*$", "Обжимка YQK-70"),
-            (r"^Unified\s+Memory\s+Mini-PC.*$", "AI Mini-PC 64–128GB"),
-            (r"^Smart\s+Home\s*&\s*Server.*$", "SmartHome (SLZB-06)"),
-            (r"^Wi-Fi\s+Mesh\s+система.*$", "Wi-Fi Mesh 2-pack"),
-            (r"^Потужний\s+одиночний\s+Wi-Fi\s+роутер\s+ASUS.*$", "Роутер ASUS (AiMesh/VPN)"),
-            (r"^Тонометр\s+OMRON\s+M7.*X7.*$", "Тонометр OMRON M7 / X7"),
-            (r"^Тонометр\s+OMRON\s+M7.*$", "Тонометр OMRON M7"),
-            (r"^Мультиметр.*$", "Мультиметр + кліщі"),
-        )
-        for pat, rep in replacements:
-            if re.match(pat, head, re.IGNORECASE):
-                head = re.sub(pat, rep, head, flags=re.IGNORECASE).strip()
-                break
         head = re.sub(r"\s+", " ", head).strip(" -–—,./")
         if len(head) > max_len:
             head = head[: max_len - 1].rstrip() + "…"
@@ -1909,7 +1907,7 @@ class TelegramRelayDaemon:
         for idx, t in enumerate(tasks[:15], start=1):
             tid = str(t.get("task_id") or "")
             raw_q = str(t.get("raw_query") or tid)
-            short_label = self._compact_task_label(raw_q, max_len=34)
+            short_label = self._compact_task_label(raw_q, max_len=34, short_label=str(t.get("short_label") or ""))
             bundle = self._get_bundle_from_db(tid)
             has_offers = bool(bundle and (bundle.get("ranked_offers") or []))
             if has_offers:

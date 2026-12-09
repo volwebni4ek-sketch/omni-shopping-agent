@@ -549,7 +549,7 @@ class DomainSpecScorer:
             raw_query=task.raw_query,
             base_quality_score=q,
         )
-        if exp["expert_domain"] in {"screen_protector", "gaming_mouse"}:
+        if exp["expert_domain"] not in {"", "generic", None}:
             q = float(exp["expert_score"])
         eff_q = round(q * offer.condition.factor, 1)
         ch = cls.compute_channel_score(offer, urgency_days=task.urgency_days)

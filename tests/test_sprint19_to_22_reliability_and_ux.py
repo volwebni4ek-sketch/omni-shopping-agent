@@ -493,6 +493,19 @@ def test_tasks_manifest_omron_asus_and_bat_crlf() -> None:
     assert "RT-AX86U Pro" in asus["canonical_mpns"]
     assert "S" in asus["expert_tiers"] and "A" in asus["expert_tiers"]
 
+    # Every active task must be self-contained & declarative (no Python label/tier crutches)
+    assert "TASK-MIDI-SYNTH" not in by_id
+    arch = json.loads((REPO_ROOT / "local_relay" / "archived_tasks.json").read_text(encoding="utf-8"))
+    assert any(t.get("task_id") == "TASK-MIDI-SYNTH" for t in arch.get("archived_tasks", []))
+    for tid, t in by_id.items():
+        assert t.get("short_label"), f"Missing short_label on {tid}"
+        assert t.get("channel_queries"), f"Missing channel_queries on {tid}"
+        assert t.get("expert_tiers"), f"Missing expert_tiers on {tid}"
+
+    # Generic _compact_task_label respects declarative short_label without product-specific regexes
+    assert TelegramRelayDaemon._compact_task_label("Довга назва (з дужками): модель 1", short_label="Мій товар") == "Мій товар"
+    assert TelegramRelayDaemon._compact_task_label("Джинси Levi's 501 (W32 L32): прямі") == "Джинси Levi's 501"
+
     bat_raw = (REPO_ROOT / "local_relay" / "START_LOCAL_HARVEST.bat").read_bytes()
     assert b"\r\n" in bat_raw and b"\n" not in bat_raw.replace(b"\r\n", b"")
     bat_txt = bat_raw.decode("utf-8")

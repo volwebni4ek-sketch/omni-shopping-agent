@@ -587,6 +587,109 @@
       "archived_at": "2026-12-04T22:54:51.056156+00:00",
       "archive_reason": "purchased",
       "purchased_title": "Attack Shark X3 Wireless PAW3395 Bluetooth (AliExpress, $30)"
+    },
+    {
+      "task_id": "TASK-MIDI-SYNTH",
+      "raw_query": "Компактний MIDI-контролер / міні-синтезатор (25 клавіш + педи, автономний або BT/USB для ШІ, $50–150)",
+      "category": "midi_synth",
+      "channels": [
+        "aliexpress",
+        "rozetka",
+        "prom",
+        "hotline",
+        "amazon_de"
+      ],
+      "max_budget_uah": 6450.0,
+      "target_price_uah": 4500.0,
+      "canonical_mpns": [
+        "Akai MPK Mini Play Mk3",
+        "M-VAVE SMK-37 Pro",
+        "Arturia MiniLab 3",
+        "Akai MPK Mini Mk3",
+        "M-VAVE SMK-25 II",
+        "M-VAVE FM-1",
+        "M-VAVE SMC-PAD",
+        "Novation Launchkey Mini Mk3"
+      ],
+      "search_queries": [
+        "Akai MPK Mini Play Mk3",
+        "Akai MPK Mini Mk3",
+        "Arturia MiniLab 3",
+        "Novation Launchkey Mini",
+        "M-VAVE SMK-25 II MIDI keyboard"
+      ],
+      "channel_queries": {
+        "aliexpress": [
+          "M-VAVE SMK-37 Pro MIDI keyboard synth",
+          "M-VAVE SMK-25 II bluetooth MIDI keyboard",
+          "M-VAVE FM-1 pocket FM synthesizer",
+          "M-VAVE SMC-PAD bluetooth MIDI",
+          "Akai MPK Mini Play Mk3"
+        ],
+        "rozetka": [
+          "MIDI клавіатура Akai MPK Mini Play",
+          "MIDI клавіатура Akai MPK Mini Mk3",
+          "MIDI клавіатура Arturia MiniLab 3",
+          "MIDI клавіатура Novation Launchkey Mini",
+          "MIDI клавіатура 25 клавіш педи"
+        ],
+        "prom": [
+          "Akai MPK Mini Play Mk3",
+          "Akai MPK Mini Mk3",
+          "Arturia MiniLab 3",
+          "M-VAVE SMK-25 MIDI клавіатура"
+        ],
+        "hotline": [
+          "Akai MPK Mini Play",
+          "Akai MPK Mini Mk3",
+          "Arturia MiniLab 3",
+          "Novation Launchkey Mini"
+        ],
+        "amazon_de": [
+          "Akai MPK Mini Play Mk3",
+          "Arturia MiniLab 3",
+          "Akai MPK Mini Mk3"
+        ]
+      },
+      "exclude_keywords": [
+        "чохол",
+        "чехол",
+        "кейс",
+        "case",
+        "сумка",
+        "bag",
+        "кабель",
+        "cable",
+        "підставка",
+        "стойка",
+        "stand",
+        "дитячий",
+        "детский",
+        "іграшка",
+        "игрушка",
+        "toy",
+        "наклейки",
+        "stickers",
+        "блок живлення",
+        "adapter",
+        "speaker",
+        "колонка",
+        "projector",
+        "проектор",
+        "microphone",
+        "мікрофон",
+        "guitar",
+        "гітар",
+        "pedal",
+        "педаль",
+        "headphones",
+        "навушники"
+      ],
+      "tier_summary_uk": "🏆 S-клас (~4 800–6 500 ₴): Akai MPK Mini Play Mk3 (автономні 128 звуків + динамік + USB MIDI), Arturia MiniLab 3\n🥇 A-клас (~3 000–4 800 ₴): M-VAVE SMK-37 Pro (37 клавіш + 16 педів + ВБУДОВАНИЙ DX7 FM-синтезатор + BT + АКБ!), Akai MPK Mini Mk3, Novation Launchkey Mini\n🥈 B-клас (~1 500–3 200 ₴): M-VAVE SMK-25 II (25 клавіш + 16 педів + BT + АКБ), M-VAVE FM-1 (кишеньковий DX7 FM-синт), M-VAVE SMC-PAD (16 педів)",
+      "next_tier_benefit_uk": "За $160–220 (Akai MPK Mini Plus або Arturia MicroFreak / Sonicware Liven) з'являються 37 клавіш, повноцінний апаратний секвенсор і CV/MIDI DIN виходи.",
+      "archived_at": "2026-12-09T18:47:28.701477+00:00",
+      "archive_reason": "purchased",
+      "purchased_title": "MIDI-клавіатура M-VAVE SMK-37 / SCM-37 (Temu)"
     }
   ]
 }

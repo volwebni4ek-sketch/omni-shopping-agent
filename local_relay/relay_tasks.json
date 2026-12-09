@@ -1,7 +1,7 @@
 {
   "manifest_version": "1.0",
-  "wave": "Wave 5 — Full Multi-Channel Harvest (Custom Jerseys 10-15x, BMW F30 OBD2, Cutters, Multimeter & Load, Spot Welder, YQK-70, OMRON M7, Wi-Fi Mesh, SmartHome, AI Mini-PC, 43in Monitor)",
-  "description": "Comprehensive multi-channel queue covering all active purchases across AliExpress, Prom, Rozetka, Hotline, OLX, Amazon.de, Idealo.de",
+  "wave": "Wave 6 (v2.1) — Active Multi-Channel Queue (OMRON M7/X7, ASUS Router, Mesh, Laser, Tools, SmartHome, AI Mini-PC, 43in Monitor)",
+  "description": "Declarative multi-channel procurement queue (short_label + channel_queries + must_include_any + expert_tiers) across Hotline, Prom, Rozetka, OLX, AliExpress, Amazon.de, Idealo.de, Ceneo.pl.",
   "tasks": [
     {
       "task_id": "TASK-MESH-008",
@@ -109,7 +109,72 @@
         "Deco S4"
       ],
       "tier_summary_uk": "🏆 S-клас (~6 500–10 000 ₴ / €145–220): TP-Link Deco BE25 (Wi-Fi 7 + 2.5G!), Deco XE75 (Wi-Fi 6E 6 ГГц), ASUS ZenWiFi BD4/XT8\n🥇 A-клас (~4 200–6 500 ₴ / €95–145 — без мита з ЄС!): TP-Link Deco X50/X55 (AX3000), ASUS ZenWiFi XD5 (AiMesh + WireGuard), Cudy M3000 (2.5G + VPN)\n🥈 B-клас (~2 600–4 200 ₴ / €60–95): Mercusys Halo H80X (AX3000), TP-Link Deco X20/X10, Xiaomi Mesh AX3000",
-      "next_tier_benefit_uk": "Перехід з A-класу (Deco X50, €100–120) у S-клас (Deco BE25 / XE75, €145–180) дає Wi-Fi 7 MLO або окремий 6 ГГц канал для швидкого бездротового зв'язку між вузлами + 2.5G порти."
+      "next_tier_benefit_uk": "Перехід з A-класу (Deco X50, €100–120) у S-клас (Deco BE25 / XE75, €145–180) дає Wi-Fi 7 MLO або окремий 6 ГГц канал для швидкого бездротового зв'язку між вузлами + 2.5G порти.",
+      "short_label": "Wi-Fi Mesh 2-pack",
+      "min_price_uah": 2200.0,
+      "must_include_any": [
+        "mesh",
+        "deco",
+        "zenwifi",
+        "halo",
+        "m3000",
+        "cudy",
+        "ax3000",
+        "be25",
+        "xe75",
+        "xd5",
+        "bd4"
+      ],
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "TP-Link Deco BE25 / BE65",
+            "pattern": "\\bdeco\\s+(?:be25|be65|be85)\\b",
+            "score": 93.0,
+            "summary_uk": "Wi-Fi 7 Mesh: MLO, два 2.5G порти, найвища швидкість backhaul"
+          },
+          {
+            "name": "TP-Link Deco XE75",
+            "pattern": "\\bdeco\\s+xe75\\b",
+            "score": 90.0,
+            "summary_uk": "Wi-Fi 6E Tri-Band: окремий 6 ГГц канал зв'язку між вузлами"
+          },
+          {
+            "name": "ASUS ZenWiFi BD4 / XT8",
+            "pattern": "\\bzenwifi\\s+(?:bd4|xt8|xd6|pro)\\b",
+            "score": 89.0,
+            "summary_uk": "ASUS AiMesh + вбудований WireGuard VPN та гнучке налаштування"
+          }
+        ],
+        "A": [
+          {
+            "name": "TP-Link Deco X50 / X55",
+            "pattern": "\\bdeco\\s+x5[05]\\b",
+            "score": 85.0,
+            "summary_uk": "Народний хіт ЄС/УА: Wi-Fi 6 AX3000, 3× Gigabit, часто €95–125 без мита"
+          },
+          {
+            "name": "ASUS ZenWiFi XD5",
+            "pattern": "\\bzenwifi\\s+xd5\\b",
+            "score": 84.0,
+            "summary_uk": "Компактний ASUS AX3000 з AiMesh та WireGuard"
+          },
+          {
+            "name": "Cudy M3000",
+            "pattern": "\\bcudy\\s+m3000\\b",
+            "score": 82.0,
+            "summary_uk": "AX3000 + 2.5G WAN + WireGuard/OpenVPN за бюджетну ціну"
+          }
+        ],
+        "B": [
+          {
+            "name": "Mercusys Halo H80X / Deco X20",
+            "pattern": "\\b(?:halo\\s+h80x|deco\\s+x(?:10|20))\\b",
+            "score": 75.0,
+            "summary_uk": "Доступний Wi-Fi 6 базового рівня"
+          }
+        ]
+      }
     },
     {
       "task_id": "TASK-ROUTER-ASUS",
@@ -216,122 +281,63 @@
       ],
       "expert_tiers": {
         "S": [
-          {"name": "ASUS RT-AX86U Pro", "pattern": "\\brt-?ax86u\\s*pro\\b", "score": 95.0, "summary_uk": "Флагман ASUS: 4-ядерний 2.0 ГГц, 2.5G порт, найдальше покриття 5 ГГц і AiMesh"},
-          {"name": "ASUS TUF-AX6000", "pattern": "\\btuf-?ax6000\\b", "score": 92.0, "summary_uk": "2× 2.5G порти (WAN+LAN), 6 антенових каналів 4×4, WireGuard без гальм"},
-          {"name": "ASUS RT-BE86U / RT-BE58U", "pattern": "\\brt-?be(?:86u|58u)\\b", "score": 90.0, "summary_uk": "Нове покоління Wi-Fi 7 + AiMesh + 2.5G WAN"}
+          {
+            "name": "ASUS RT-AX86U Pro",
+            "pattern": "\\brt-?ax86u\\s*pro\\b",
+            "score": 95.0,
+            "summary_uk": "Флагман ASUS: 4-ядерний 2.0 ГГц, 2.5G порт, найдальше покриття 5 ГГц і AiMesh"
+          },
+          {
+            "name": "ASUS TUF-AX6000",
+            "pattern": "\\btuf-?ax6000\\b",
+            "score": 92.0,
+            "summary_uk": "2× 2.5G порти (WAN+LAN), 6 антенових каналів 4×4, WireGuard без гальм"
+          },
+          {
+            "name": "ASUS RT-BE86U / RT-BE58U",
+            "pattern": "\\brt-?be(?:86u|58u)\\b",
+            "score": 90.0,
+            "summary_uk": "Нове покоління Wi-Fi 7 + AiMesh + 2.5G WAN"
+          }
         ],
         "A": [
-          {"name": "ASUS TUF-AX4200", "pattern": "\\btuf-?ax4200\\b", "score": 87.0, "summary_uk": "Хіт ціна/потужність: 2.5G WAN, потужні підсилювачі 5 ГГц, WireGuard + AiMesh"},
-          {"name": "ASUS RT-AX59U", "pattern": "\\brt-?ax59u\\b", "score": 84.0, "summary_uk": "Компактний вертикальний корпус для полиці, потужний Wi-Fi 6 + AiMesh"},
-          {"name": "ASUS TUF-AX3000 V2", "pattern": "\\btuf-?ax3000\\s*v2\\b", "score": 83.0, "summary_uk": "Перевірений 2.5G WAN + міцний сигнал для 2–3 кімнат"},
-          {"name": "ASUS RT-AX58U V2", "pattern": "\\brt-?ax58u\\b", "score": 81.0, "summary_uk": "Класика AiMesh + OpenVPN/WireGuard за помірну ціну"}
+          {
+            "name": "ASUS TUF-AX4200",
+            "pattern": "\\btuf-?ax4200\\b",
+            "score": 87.0,
+            "summary_uk": "Хіт ціна/потужність: 2.5G WAN, потужні підсилювачі 5 ГГц, WireGuard + AiMesh"
+          },
+          {
+            "name": "ASUS RT-AX59U",
+            "pattern": "\\brt-?ax59u\\b",
+            "score": 84.0,
+            "summary_uk": "Компактний вертикальний корпус для полиці, потужний Wi-Fi 6 + AiMesh"
+          },
+          {
+            "name": "ASUS TUF-AX3000 V2",
+            "pattern": "\\btuf-?ax3000\\s*v2\\b",
+            "score": 83.0,
+            "summary_uk": "Перевірений 2.5G WAN + міцний сигнал для 2–3 кімнат"
+          },
+          {
+            "name": "ASUS RT-AX58U V2",
+            "pattern": "\\brt-?ax58u\\b",
+            "score": 81.0,
+            "summary_uk": "Класика AiMesh + OpenVPN/WireGuard за помірну ціну"
+          }
         ],
         "B": [
-          {"name": "ASUS RT-AX57 / RT-AX53U", "pattern": "\\brt-?ax5[37]u?\\b", "score": 73.0, "summary_uk": "Бюджетний вхід у ASUS AiMesh без 2.5G портів"}
+          {
+            "name": "ASUS RT-AX57 / RT-AX53U",
+            "pattern": "\\brt-?ax5[37]u?\\b",
+            "score": 73.0,
+            "summary_uk": "Бюджетний вхід у ASUS AiMesh без 2.5G портів"
+          }
         ]
       },
       "tier_summary_uk": "🏆 S-клас (~6 000–8 500 ₴): ASUS RT-AX86U Pro, TUF-AX6000, RT-BE86U/RT-BE58U (2.5G + максимальна дальність і CPU під VPN)\n🥇 A-клас (~3 600–5 800 ₴ / €90–130 в ЄС): ASUS TUF-AX4200, RT-AX59U, TUF-AX3000 V2, RT-AX58U V2 (ідеальна база AiMesh)\n🥈 B-клас (~2 400–3 500 ₴): ASUS RT-AX57 / RT-AX53U (простіший CPU, без 2.5G)",
-      "next_tier_benefit_uk": "Один потужний роутер ASUS (TUF-AX4200 або RT-AX86U Pro) закриває більшість квартир до 80–100 м², а за потреби розширюється другим вузлом ASUS через AiMesh по кабелю або повітрю."
-    },
-    {
-      "task_id": "TASK-MIDI-SYNTH",
-      "raw_query": "Компактний MIDI-контролер / міні-синтезатор (25 клавіш + педи, автономний або BT/USB для ШІ, $50–150)",
-      "category": "midi_synth",
-      "channels": [
-        "aliexpress",
-        "rozetka",
-        "prom",
-        "hotline",
-        "amazon_de"
-      ],
-      "max_budget_uah": 6450.0,
-      "target_price_uah": 4500.0,
-      "canonical_mpns": [
-        "Akai MPK Mini Play Mk3",
-        "M-VAVE SMK-37 Pro",
-        "Arturia MiniLab 3",
-        "Akai MPK Mini Mk3",
-        "M-VAVE SMK-25 II",
-        "M-VAVE FM-1",
-        "M-VAVE SMC-PAD",
-        "Novation Launchkey Mini Mk3"
-      ],
-      "search_queries": [
-        "Akai MPK Mini Play Mk3",
-        "Akai MPK Mini Mk3",
-        "Arturia MiniLab 3",
-        "Novation Launchkey Mini",
-        "M-VAVE SMK-25 II MIDI keyboard"
-      ],
-      "channel_queries": {
-        "aliexpress": [
-          "M-VAVE SMK-37 Pro MIDI keyboard synth",
-          "M-VAVE SMK-25 II bluetooth MIDI keyboard",
-          "M-VAVE FM-1 pocket FM synthesizer",
-          "M-VAVE SMC-PAD bluetooth MIDI",
-          "Akai MPK Mini Play Mk3"
-        ],
-        "rozetka": [
-          "MIDI клавіатура Akai MPK Mini Play",
-          "MIDI клавіатура Akai MPK Mini Mk3",
-          "MIDI клавіатура Arturia MiniLab 3",
-          "MIDI клавіатура Novation Launchkey Mini",
-          "MIDI клавіатура 25 клавіш педи"
-        ],
-        "prom": [
-          "Akai MPK Mini Play Mk3",
-          "Akai MPK Mini Mk3",
-          "Arturia MiniLab 3",
-          "M-VAVE SMK-25 MIDI клавіатура"
-        ],
-        "hotline": [
-          "Akai MPK Mini Play",
-          "Akai MPK Mini Mk3",
-          "Arturia MiniLab 3",
-          "Novation Launchkey Mini"
-        ],
-        "amazon_de": [
-          "Akai MPK Mini Play Mk3",
-          "Arturia MiniLab 3",
-          "Akai MPK Mini Mk3"
-        ]
-      },
-      "exclude_keywords": [
-        "чохол",
-        "чехол",
-        "кейс",
-        "case",
-        "сумка",
-        "bag",
-        "кабель",
-        "cable",
-        "підставка",
-        "стойка",
-        "stand",
-        "дитячий",
-        "детский",
-        "іграшка",
-        "игрушка",
-        "toy",
-        "наклейки",
-        "stickers",
-        "блок живлення",
-        "adapter",
-        "speaker",
-        "колонка",
-        "projector",
-        "проектор",
-        "microphone",
-        "мікрофон",
-        "guitar",
-        "гітар",
-        "pedal",
-        "педаль",
-        "headphones",
-        "навушники"
-      ],
-      "tier_summary_uk": "🏆 S-клас (~4 800–6 500 ₴): Akai MPK Mini Play Mk3 (автономні 128 звуків + динамік + USB MIDI), Arturia MiniLab 3\n🥇 A-клас (~3 000–4 800 ₴): M-VAVE SMK-37 Pro (37 клавіш + 16 педів + ВБУДОВАНИЙ DX7 FM-синтезатор + BT + АКБ!), Akai MPK Mini Mk3, Novation Launchkey Mini\n🥈 B-клас (~1 500–3 200 ₴): M-VAVE SMK-25 II (25 клавіш + 16 педів + BT + АКБ), M-VAVE FM-1 (кишеньковий DX7 FM-синт), M-VAVE SMC-PAD (16 педів)",
-      "next_tier_benefit_uk": "За $160–220 (Akai MPK Mini Plus або Arturia MicroFreak / Sonicware Liven) з'являються 37 клавіш, повноцінний апаратний секвенсор і CV/MIDI DIN виходи."
+      "next_tier_benefit_uk": "Один потужний роутер ASUS (TUF-AX4200 або RT-AX86U Pro) закриває більшість квартир до 80–100 м², а за потреби розширюється другим вузлом ASUS через AiMesh по кабелю або повітрю.",
+      "short_label": "Роутер ASUS (AiMesh/VPN)"
     },
     {
       "task_id": "TASK-LASER-LEVEL",
@@ -416,7 +422,104 @@
           "акумулятор окремо",
           "батарея окремо"
         ]
-      }
+      },
+      "short_label": "Лазерний рівень 3D/4D",
+      "min_price_uah": 1400.0,
+      "max_budget_uah": 7500.0,
+      "target_price_uah": 3500.0,
+      "estimated_weight_kg": 1.4,
+      "customs_mode": "standard_150eur",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "must_include_any": [
+        "лазер",
+        "рівень",
+        "уровень",
+        "нівелір",
+        "нивелир",
+        "laser",
+        "huepar",
+        "clubiona",
+        "fukuda",
+        "firecore",
+        "hilda",
+        "deko",
+        "bosch gll"
+      ],
+      "exclude_keywords": [
+        "штатив",
+        "тринога",
+        "tripod",
+        "окуляри",
+        "очки",
+        "glasses",
+        "мішень",
+        "мишень",
+        "target",
+        "приймач",
+        "receiver",
+        "чохол",
+        "кейс",
+        "акумулятор окремо",
+        "батарея окремо",
+        "кронштейн",
+        "кріплення",
+        "mount",
+        "bracket",
+        "тримач",
+        "holder",
+        "рейка",
+        "штатив окремо",
+        "зарядний пристрій",
+        "charger",
+        "адаптер",
+        "adapter",
+        "червоний промінь",
+        "red beam",
+        "2 лінії",
+        "2 lines"
+      ],
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Huepar S04CG / 904DG",
+            "pattern": "\\bhuepar\\s+(?:s04cg|904dg|p04cg)\\b",
+            "score": 94.0,
+            "summary_uk": "Флагман 4D 16 ліній: LCD-екран, Bluetooth, діоди Osram, Li-ion + Type-C"
+          },
+          {
+            "name": "Bosch GLL 3-80 G",
+            "pattern": "\\bbosch\\s+gll\\s*3-?80\\b",
+            "score": 93.0,
+            "summary_uk": "Промисловий 3D стандарт Bosch із високою точністю та сервісом"
+          }
+        ],
+        "A": [
+          {
+            "name": "Huepar 903CG / B03CG",
+            "pattern": "\\bhuepar\\s+(?:903cg|b03cg|603cg)\\b",
+            "score": 87.0,
+            "summary_uk": "Перевірений 3D 12 ліній Osram: яскравий промінь, Type-C, надійний маятник"
+          },
+          {
+            "name": "Clubiona IE16 / Fukuda MW-94D",
+            "pattern": "\\b(?:clubiona\\s+ie16|fukuda\\s+mw-?94d|firecore\\s+f94t)\\b",
+            "score": 85.0,
+            "summary_uk": "Надійні 4D 16 ліній із добрим калібруванням і багатим комплектом"
+          }
+        ],
+        "B": [
+          {
+            "name": "Hilda / Deko / Dnipro-M 3D-4D",
+            "pattern": "\\b(?:hilda|deko|dnipro-?m)\\b",
+            "score": 74.0,
+            "summary_uk": "Бюджетний 3D/4D для домашнього ремонту (варто перевіряти точність по приїзду)"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~4 500–7 500 ₴): Huepar S04CG / P04CG (4D 16 ліній, Osram, LCD), Bosch GLL 3-80 G\n🥇 A-клас (~2 600–4 500 ₴): Huepar 903CG / B03CG (3D 12 ліній), Clubiona IE16, Fukuda MW-94D-4GX, Firecore F94T-XG\n🥈 B-клас (~1 400–2 600 ₴): Hilda 4D, Deko, Dnipro-M"
     },
     {
       "task_id": "TASK-CUTTERS-011",
@@ -452,15 +555,97 @@
         "aliexpress",
         "prom",
         "rozetka",
+        "hotline",
         "amazon_de"
-      ]
+      ],
+      "short_label": "Бокорізи Knipex / LAOA",
+      "min_price_uah": 180.0,
+      "must_include_any": [
+        "knipex",
+        "laoa",
+        "tsunoda",
+        "78 61",
+        "7861",
+        "95 11",
+        "9511",
+        "бокоріз",
+        "кусачк",
+        "кабелеріз",
+        "cutter",
+        "knips"
+      ],
+      "exclude_keywords": [
+        "чохол",
+        "кейс",
+        "пружина окремо",
+        "накладки",
+        "ручка окремо",
+        "гвинт",
+        "запчастина"
+      ],
+      "channel_queries": {
+        "aliexpress": [
+          "LAOA flush wire cutter electronic",
+          "LAOA cable cutter 6 inch 160mm",
+          "Tsunoda flush cutter electronics"
+        ],
+        "prom": [
+          "Knipex 78 61 125",
+          "Knipex 95 11 160",
+          "бокорізи LAOA електроніка",
+          "кабелеріз LAOA"
+        ],
+        "rozetka": [
+          "Knipex 78 61 125",
+          "Knipex 95 11 160",
+          "бокорізи електроніка Knipex"
+        ],
+        "hotline": [
+          "Knipex 78 61 125",
+          "Knipex 95 11 160"
+        ],
+        "amazon_de": [
+          "Knipex 78 61 125 Electronic Super Knips",
+          "Knipex 95 11 160 Kabelschere"
+        ]
+      },
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Knipex 78 61 125 / 95 11 160",
+            "pattern": "\\bknipex\\s+(?:78\\s*61\\s*125|95\\s*11\\s*160|78\\s*03\\s*125)\\b",
+            "score": 95.0,
+            "summary_uk": "Еталонна німецька сталь, безлюфтовий шарнір, ідеальний рівний різ міді та ніжок SMD"
+          }
+        ],
+        "A": [
+          {
+            "name": "Tsunoda / Engineer / Knipex (інші)",
+            "pattern": "\\b(?:tsunoda|engineer|knipex)\\b",
+            "score": 86.0,
+            "summary_uk": "Японська/німецька прецизійна сталь високого ресурсу"
+          }
+        ],
+        "B": [
+          {
+            "name": "LAOA CR-V / Flush Cutter",
+            "pattern": "\\blaoa\\b",
+            "score": 78.0,
+            "summary_uk": "Найкращий бюджетний баланс ціни та якості для домашньої майстерні"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~1 100–2 000 ₴): Knipex 78 61 125 (Super Knips) / Knipex 95 11 160 (кабелеріз)\n🥇 A-клас (~600–1 100 ₴): Tsunoda (Японія), інші серії Knipex\n🥈 B-клас (~220–550 ₴): LAOA (топ ціна/якість з AliExpress/Prom)"
     },
     {
       "task_id": "TASK-MULTIMETER-013",
       "raw_query": "Мультиметр + струмові кліщі AC/DC для щитка 230V та електроніки (UNI-T UT210E / UT139C)",
       "canonical_mpns": [
         "UT210E",
-        "UT139C"
+        "UT139C",
+        "UT216C",
+        "UT204R",
+        "ANENG ST209"
       ],
       "queries_i18n": {
         "uk": "UNI-T UT210E",
@@ -484,8 +669,92 @@
       "channels": [
         "aliexpress",
         "prom",
-        "rozetka"
-      ]
+        "rozetka",
+        "hotline",
+        "amazon_de"
+      ],
+      "short_label": "Мультиметр + кліщі UNI-T",
+      "min_price_uah": 700.0,
+      "must_include_any": [
+        "ut210e",
+        "ut139c",
+        "ut216",
+        "ut204",
+        "uni-t",
+        "мультиметр",
+        "кліщі",
+        "клещи",
+        "clamp meter"
+      ],
+      "exclude_keywords": [
+        "щупи окремо",
+        "щупы",
+        "probes",
+        "чохол",
+        "чехол",
+        "case",
+        "сумка",
+        "запобіжник",
+        "fuse",
+        "термопара окремо"
+      ],
+      "channel_queries": {
+        "aliexpress": [
+          "UNI-T UT210E clamp meter AC DC",
+          "UNI-T UT139C True RMS multimeter",
+          "UNI-T UT216C clamp meter"
+        ],
+        "prom": [
+          "UNI-T UT210E",
+          "UNI-T UT139C",
+          "UNI-T UT216C"
+        ],
+        "rozetka": [
+          "струмовимірювальні кліщі UNI-T UT210E",
+          "мультиметр UNI-T UT139C"
+        ],
+        "hotline": [
+          "UNI-T UT210E",
+          "UNI-T UT139C"
+        ],
+        "amazon_de": [
+          "UNI-T UT210E",
+          "UNI-T UT139C"
+        ]
+      },
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "UNI-T UT210E (AC/DC 1mA True RMS)",
+            "pattern": "\\but210e\\b",
+            "score": 94.0,
+            "summary_uk": "Хіт для електроніки й щитка: міряє постійний струм DC від 1 мА (режим 2A), True RMS, NCV, компактний"
+          },
+          {
+            "name": "UNI-T UT216C",
+            "pattern": "\\but216c\\b",
+            "score": 91.0,
+            "summary_uk": "Старші AC/DC кліщі до 600A + True RMS + Inrush"
+          }
+        ],
+        "A": [
+          {
+            "name": "UNI-T UT139C",
+            "pattern": "\\but139c\\b",
+            "score": 88.0,
+            "summary_uk": "Надійний класичний True RMS мультиметр CAT III 600V із підсвіткою та термопарою"
+          }
+        ],
+        "B": [
+          {
+            "name": "UNI-T UT204 / UT210D / інші",
+            "pattern": "\\b(?:ut204|ut210d|ut139[ab])\\b",
+            "score": 77.0,
+            "summary_uk": "Добрі альтернативи, але без ультрачутливого діапазону 2A DC як у UT210E"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~1 500–2 600 ₴): UNI-T UT210E (AC/DC кліщі від 1 мА + True RMS), UNI-T UT216C\n🥇 A-клас (~1 200–2 000 ₴): UNI-T UT139C (класичний True RMS CAT III 600V)\n🥈 B-клас (~700–1 300 ₴): UT210D / UT204 (перевіряйте наявність діапазону 2A DC)"
     },
     {
       "task_id": "TASK-BMS-015",
@@ -516,7 +785,66 @@
       "channels": [
         "aliexpress",
         "prom"
-      ]
+      ],
+      "short_label": "BMS 1S 15A + Kafuter K-705",
+      "min_price_uah": 25.0,
+      "must_include_any": [
+        "bms",
+        "1s",
+        "15a",
+        "6mos",
+        "kafuter",
+        "k-705",
+        "k-704",
+        "705",
+        "704"
+      ],
+      "exclude_keywords": [
+        "2s",
+        "3s",
+        "4s",
+        "6s",
+        "7s",
+        "10s",
+        "13s",
+        "lifepo4 3.2v"
+      ],
+      "channel_queries": {
+        "aliexpress": [
+          "1S 3.7V 15A 6MOS BMS 18650 protection board",
+          "Kafuter K-705 K-704 neutral silicone sealant 45g"
+        ],
+        "prom": [
+          "BMS 1S 15A 6MOS 18650",
+          "Kafuter K-705 герметик",
+          "Kafuter K-704 герметик"
+        ]
+      },
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "BMS 1S 15A 6MOS (3.7V 18650)",
+            "pattern": "\\b1s\\b.*\\b15a\\b.*(?:6\\s*mos|mos)",
+            "score": 90.0,
+            "summary_uk": "Правильна 6-транзисторна плата на реальні 15A для 5×18650 у паралелі"
+          },
+          {
+            "name": "Kafuter K-705 / K-704 (нейтральний)",
+            "pattern": "\\bkafuter\\b.*\\bk-?70[45]\\b|\\bk-?70[45]\\b",
+            "score": 90.0,
+            "summary_uk": "Безкислотний електронний силікон — безпечний для плат і мідних доріжок"
+          }
+        ],
+        "A": [
+          {
+            "name": "BMS 1S 15A (уточнити кількість MOS)",
+            "pattern": "\\b1s\\b.*\\b15a\\b",
+            "score": 78.0,
+            "summary_uk": "Підходить для 1S, але перевір на фото 6 MOSFET"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~40–250 ₴): BMS 1S 15A 6MOS (для Li-ion 3.7V) + нейтральний силікон Kafuter K-705 / K-704"
     },
     {
       "task_id": "TASK-TONOM-007",
@@ -612,20 +940,40 @@
       ],
       "expert_tiers": {
         "S": [
-          {"name": "OMRON M7 Intelli IT / HEM-7361T", "pattern": "\\b(?:m7\\s*intelli|hem-?7361t)\\b", "score": 94.0, "summary_uk": "Флагман UA: виявлення AFib, жорстка манжета Intelli Wrap 22–42 см, BT, 2 користувачі"},
-          {"name": "OMRON X7 Smart", "pattern": "\\bx7\\s*smart\\b", "score": 94.0, "summary_uk": "Європейський близнюк M7 Intelli IT (той самий HEM-7361T для Amazon.de / Idealo.de)"}
+          {
+            "name": "OMRON M7 Intelli IT / HEM-7361T",
+            "pattern": "\\b(?:m7\\s*intelli|hem-?7361t)\\b",
+            "score": 94.0,
+            "summary_uk": "Флагман UA: виявлення AFib, жорстка манжета Intelli Wrap 22–42 см, BT, 2 користувачі"
+          },
+          {
+            "name": "OMRON X7 Smart",
+            "pattern": "\\bx7\\s*smart\\b",
+            "score": 94.0,
+            "summary_uk": "Європейський близнюк M7 Intelli IT (той самий HEM-7361T для Amazon.de / Idealo.de)"
+          }
         ],
         "A": [
-          {"name": "OMRON M6 Comfort / M4 Intelli IT", "pattern": "\\b(?:m6\\s*comfort|m4\\s*intelli)\\b", "score": 83.0, "summary_uk": "Чудова альтернатива з Intelli Wrap, але без розширеного AFib/BT-пакету M7"}
+          {
+            "name": "OMRON M6 Comfort / M4 Intelli IT",
+            "pattern": "\\b(?:m6\\s*comfort|m4\\s*intelli)\\b",
+            "score": 83.0,
+            "summary_uk": "Чудова альтернатива з Intelli Wrap, але без розширеного AFib/BT-пакету M7"
+          }
         ]
       },
-      "tier_summary_uk": "🏆 S-клас (~3 200–4 600 ₴): OMRON M7 Intelli IT (UA) / OMRON X7 Smart (EU-близнюк HEM-7361T, часто €70–95 без мита!)\n🥇 A-клас (~2 400–3 400 ₴): OMRON M6 Comfort або M4 Intelli IT (та ж манжета 22–42 см, простіший функціонал)"
+      "tier_summary_uk": "🏆 S-клас (~3 200–4 600 ₴): OMRON M7 Intelli IT (UA) / OMRON X7 Smart (EU-близнюк HEM-7361T, часто €70–95 без мита!)\n🥇 A-клас (~2 400–3 400 ₴): OMRON M6 Comfort або M4 Intelli IT (та ж манжета 22–42 см, простіший функціонал)",
+      "short_label": "Тонометр OMRON M7 / X7"
     },
     {
       "task_id": "TASK-SMARTHOME-003",
       "raw_query": "Smart Home & Server Essentials: SLZB-06 Zigbee PoE, NVMe USB4 40Gbps enclosure, HDMI 2.1 certified cable",
       "canonical_mpns": [
-        "SLZB-06"
+        "SLZB-06",
+        "SLZB-06M",
+        "SLZB-06P7",
+        "ASM2464PD",
+        "HDMI 2.1 Ultra High Speed"
       ],
       "queries_i18n": {
         "uk": "SLZB-06 Zigbee PoE",
@@ -650,16 +998,90 @@
       "channels": [
         "aliexpress",
         "prom",
-        "rozetka"
-      ]
+        "rozetka",
+        "hotline",
+        "amazon_de"
+      ],
+      "short_label": "SmartHome (SLZB-06 / USB4)",
+      "min_price_uah": 300.0,
+      "must_include_any": [
+        "slzb-06",
+        "slzb06",
+        "smlight",
+        "usb4",
+        "asm2464",
+        "40gbps",
+        "hdmi 2.1",
+        "8k 60hz"
+      ],
+      "exclude_keywords": [
+        "корпус пластик окремо",
+        "антена окремо",
+        "кріплення окремо",
+        "usb 3.0",
+        "10gbps",
+        "hdmi 2.0",
+        "hdmi 1.4"
+      ],
+      "channel_queries": {
+        "aliexpress": [
+          "SMLIGHT SLZB-06 Zigbee PoE LAN coordinator",
+          "ASM2464PD NVMe USB4 40Gbps enclosure",
+          "Ugreen HDMI 2.1 Ultra High Speed 48Gbps cable"
+        ],
+        "prom": [
+          "SMLIGHT SLZB-06 Zigbee PoE",
+          "кишеня NVMe USB4 40Gbps",
+          "кабель HDMI 2.1 48Gbps сертифікований"
+        ],
+        "rozetka": [
+          "SMLIGHT SLZB-06",
+          "кишеня NVMe USB4 40Gbps",
+          "кабель HDMI 2.1 48Gbps Ugreen"
+        ],
+        "hotline": [
+          "SMLIGHT SLZB-06",
+          "HDMI 2.1 Ugreen 48Gbps"
+        ],
+        "amazon_de": [
+          "SMLIGHT SLZB-06 Zigbee PoE",
+          "NVMe USB4 40Gbps ASM2464PD enclosure"
+        ]
+      },
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "SMLIGHT SLZB-06 / 06M / 06P7 PoE",
+            "pattern": "\\bslzb-?06[mp0-9]*\\b",
+            "score": 95.0,
+            "summary_uk": "Золотий стандарт Zigbee2MQTT / Home Assistant із PoE живленням"
+          },
+          {
+            "name": "USB4 40Gbps NVMe (ASM2464PD)",
+            "pattern": "\\b(?:asm2464|usb4.*40\\s*gbps|40\\s*gbps.*nvme)\\b",
+            "score": 91.0,
+            "summary_uk": "Топ-контролер ASM2464PD ~3800 MB/s під зовнішній NVMe"
+          }
+        ],
+        "A": [
+          {
+            "name": "HDMI 2.1 Ultra High Speed (48Gbps)",
+            "pattern": "\\bhdmi\\s*2\\.1\\b.*(?:48\\s*gbps|ultra\\s*high\\s*speed|8k)",
+            "score": 86.0,
+            "summary_uk": "Справжні 48 Гбіт/с для 4K@120Hz 10-bit RGB без зривів"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~1 400–3 800 ₴): SMLIGHT SLZB-06 / 06M / 06P7 (Zigbee PoE), NVMe USB4 40Gbps на чіпі ASM2464PD\n🥇 A-клас (~300–900 ₴): Сертифікований HDMI 2.1 Ultra High Speed 48Gbps (Ugreen / Cable Matters)"
     },
     {
       "task_id": "TASK-AI-PC-002",
       "raw_query": "Unified Memory Mini-PC 64GB-128GB (Mac Studio M2 Ultra / M4 Max / Ryzen AI Max+ 395)",
       "canonical_mpns": [
-        "395",
-        "M2 Ultra",
-        "M4 Max"
+        "Mac Studio M2 Ultra",
+        "Mac Studio M4 Max",
+        "Mac mini M4 Pro 64GB",
+        "Ryzen AI Max+ 395"
       ],
       "queries_i18n": {
         "uk": "Mac Studio 128GB",
@@ -693,7 +1115,84 @@
         "hotline",
         "idealo_de",
         "amazon_de"
-      ]
+      ],
+      "short_label": "AI Mini-PC 64–128GB",
+      "min_price_uah": 45000.0,
+      "must_include_any": [
+        "mac studio",
+        "mac mini",
+        "ryzen ai max",
+        "395",
+        "64gb",
+        "96gb",
+        "128gb",
+        "192gb"
+      ],
+      "exclude_keywords": [
+        "підставка",
+        "подставка",
+        "stand",
+        "mount",
+        "кронштейн",
+        "чохол",
+        "кейс",
+        "хаб",
+        "hub",
+        "док-станція",
+        "dock",
+        "кабель",
+        "16gb",
+        "24gb",
+        "32gb"
+      ],
+      "channel_queries": {
+        "olx": [
+          "Mac Studio 64GB",
+          "Mac Studio 128GB",
+          "Mac mini M4 Pro 64GB",
+          "Ryzen AI Max 395"
+        ],
+        "hotline": [
+          "Apple Mac Studio 64GB",
+          "Apple Mac Studio 128GB",
+          "Apple Mac mini M4 Pro 64GB"
+        ],
+        "idealo_de": [
+          "Apple Mac Studio 128GB",
+          "Apple Mac mini M4 Pro 64GB",
+          "Ryzen AI Max+ 395 128GB"
+        ],
+        "amazon_de": [
+          "Apple Mac Studio 64GB",
+          "Apple Mac mini M4 Pro 64GB",
+          "Ryzen AI Max 395 128GB Mini PC"
+        ]
+      },
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Mac Studio M2 Ultra / M4 Max 128GB+",
+            "pattern": "\\bmac\\s+studio\\b.*(?:128\\s*gb|192\\s*gb|m2\\s*ultra|m4\\s*max)",
+            "score": 96.0,
+            "summary_uk": "546–800 GB/s пропускна здатність пам'яті: локальні 70B+ LLM на високій швидкості"
+          },
+          {
+            "name": "Ryzen AI Max+ 395 (Strix Halo) 128GB",
+            "pattern": "\\b(?:ryzen\\s+ai\\s+max|strix\\s+halo|395)\\b.*128\\s*gb",
+            "score": 92.0,
+            "summary_uk": "128GB unified LPDDR5X на x86 + Linux/ROCm/Vulkan"
+          }
+        ],
+        "A": [
+          {
+            "name": "Mac mini M4 Pro 64GB / Mac Studio 64GB",
+            "pattern": "\\bmac\\s+(?:mini|studio)\\b.*64\\s*gb",
+            "score": 88.0,
+            "summary_uk": "Ідеальний енергоефективний 24/7 сервер + локальні 32B моделі (273–400 GB/s)"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~120–210 тис. ₴): Mac Studio M2 Ultra / M4 Max 128GB+, Ryzen AI Max+ 395 128GB\n🥇 A-клас (~70–115 тис. ₴): Mac mini M4 Pro 64GB / Mac Studio 64GB (24/7 енергоефективний сервер + LLM)"
     },
     {
       "task_id": "TASK-MON-001",
@@ -728,7 +1227,82 @@
         "rozetka",
         "hotline",
         "prom"
-      ]
+      ],
+      "short_label": "Монітор 43\" 4K IPS",
+      "min_price_uah": 8000.0,
+      "must_include_any": [
+        "43",
+        "43un700",
+        "43sq700",
+        "u4323",
+        "u4320",
+        "монітор",
+        "монитор",
+        "monitor"
+      ],
+      "exclude_keywords": [
+        "кронштейн",
+        "кріплення",
+        "mount",
+        "підставка окремо",
+        "кабель",
+        "пульт окремо",
+        "телевізор",
+        "телевизор",
+        "битий",
+        "розбитий",
+        "дефект матриці",
+        "на запчастини"
+      ],
+      "channel_queries": {
+        "olx": [
+          "LG 43UN700",
+          "LG 43SQ700S",
+          "Dell U4323QE",
+          "Dell U4320Q",
+          "монітор 43 4K IPS"
+        ],
+        "rozetka": [
+          "монітор LG 43UN700",
+          "монітор LG 43SQ700S",
+          "монітор Dell U4323QE"
+        ],
+        "hotline": [
+          "LG 43UN700-B",
+          "LG 43SQ700S-W",
+          "Dell U4323QE"
+        ],
+        "prom": [
+          "LG 43UN700-B",
+          "LG 43SQ700S-W",
+          "Dell U4323QE"
+        ]
+      },
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Dell UltraSharp U4323QE",
+            "pattern": "\\bu4323qe\\b",
+            "score": 96.0,
+            "summary_uk": "Топ 43\" 4K IPS: KVM, USB-C 90W, LAN RJ-45, PbP до 4 екранів, антивідблиск"
+          }
+        ],
+        "A": [
+          {
+            "name": "LG 43UN700-B / 43UN700P",
+            "pattern": "\\b43un700\\w*\\b",
+            "score": 89.0,
+            "summary_uk": "4× HDMI + DP + USB-C 60W, матова IPS, режим 4×FHD"
+          },
+          {
+            "name": "LG 43SQ700S-W / Dell U4320Q",
+            "pattern": "\\b(?:43sq700\\w*|u4320q)\\b",
+            "score": 86.0,
+            "summary_uk": "Якісна 43\" 4K IPS панель із USB-C 65–90W"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (~20–25 тис. ₴ б/в або акція): Dell U4323QE (IPS + KVM + USB-C 90W + RJ-45)\n🥇 A-клас (~13–21 тис. ₴): LG 43UN700-B (4×HDMI + USB-C), LG 43SQ700S-W, Dell U4320Q"
     }
   ]
 }
