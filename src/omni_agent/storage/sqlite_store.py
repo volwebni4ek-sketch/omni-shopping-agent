@@ -205,6 +205,37 @@ class SQLiteStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_embeddings_type_space
                     ON entity_embeddings(entity_type, space);
+
+                INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (5, 'preference_feedback_and_deal_alerts');
+
+                CREATE TABLE IF NOT EXISTS user_preference_feedback (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    offer_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT 'general',
+                    channel TEXT NOT NULL DEFAULT '',
+                    action TEXT NOT NULL,
+                    title TEXT NOT NULL DEFAULT '',
+                    brand TEXT NOT NULL DEFAULT '',
+                    price_uah REAL,
+                    tokens_json TEXT NOT NULL DEFAULT '[]',
+                    notes TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_pref_feedback_cat
+                    ON user_preference_feedback(category, action);
+                CREATE INDEX IF NOT EXISTS idx_pref_feedback_offer
+                    ON user_preference_feedback(offer_id);
+
+                CREATE TABLE IF NOT EXISTS sent_deal_alerts (
+                    alert_key TEXT PRIMARY KEY,
+                    offer_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL DEFAULT '',
+                    alert_type TEXT NOT NULL DEFAULT 'instant',
+                    discount_pct REAL,
+                    landed_uah REAL,
+                    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
                 """
             )
             cols = {
@@ -878,3 +909,126 @@ class SQLiteStore:
             elif dec in ("REJECT", "REJECTED"):
                 rejected.append(vec)
         return compute_preference_vector(approved, rejected)
+
+    # ------------------------------------------------------------------
+    # Sprint 24: Online Preference Feedback & Deal Alert Deduplication
+    # ------------------------------------------------------------------
+    def record_preference_feedback(
+        self,
+        *,
+        offer_id: str,
+        action: str,
+        task_id: str = "",
+        category: str = "general",
+        channel: str = "",
+        title: str = "",
+        brand: str = "",
+        price_uah: Optional[float] = None,
+        tokens: Optional[list[str]] = None,
+        notes: str = "",
+    ) -> int:
+        with self._conn:
+            cur = self._conn.execute(
+                """
+                INSERT INTO user_preference_feedback (
+                    offer_id, task_id, category, channel, action,
+                    title, brand, price_uah, tokens_json, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(offer_id or ""),
+                    str(task_id or ""),
+                    str(category or "general").lower(),
+                    str(channel or "").lower(),
+                    str(action or "").lower(),
+                    str(title or ""),
+                    str(brand or ""),
+                    float(price_uah) if price_uah is not None else None,
+                    json.dumps(list(tokens or []), ensure_ascii=False),
+                    str(notes or ""),
+                ),
+            )
+            return int(cur.lastrowid or 0)
+
+    def list_preference_feedback(
+        self,
+        *,
+        category: Optional[str] = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        if category:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM user_preference_feedback
+                WHERE category = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (category.strip().lower(), int(limit)),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM user_preference_feedback ORDER BY id DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["tokens"] = json.loads(d.get("tokens_json") or "[]")
+            except Exception:
+                d["tokens"] = []
+            out.append(d)
+        return out
+
+    def clear_preference_feedback(self, category: Optional[str] = None) -> int:
+        with self._conn:
+            if category:
+                cur = self._conn.execute(
+                    "DELETE FROM user_preference_feedback WHERE category = ?",
+                    (category.strip().lower(),),
+                )
+            else:
+                cur = self._conn.execute("DELETE FROM user_preference_feedback")
+            return int(cur.rowcount or 0)
+
+    def has_deal_alert_been_sent(self, alert_key: str, *, ttl_hours: int = 72) -> bool:
+        row = self._conn.execute(
+            """
+            SELECT 1 FROM sent_deal_alerts
+            WHERE alert_key = ?
+              AND sent_at >= datetime('now', ?)
+            """,
+            (str(alert_key), f"-{int(max(1, ttl_hours))} hours"),
+        ).fetchone()
+        return row is not None
+
+    def mark_deal_alert_sent(
+        self,
+        *,
+        alert_key: str,
+        offer_id: str,
+        task_id: str = "",
+        alert_type: str = "instant",
+        discount_pct: Optional[float] = None,
+        landed_uah: Optional[float] = None,
+    ) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO sent_deal_alerts (
+                    alert_key, offer_id, task_id, alert_type, discount_pct, landed_uah, sent_at
+                ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(alert_key) DO UPDATE SET
+                    discount_pct = excluded.discount_pct,
+                    landed_uah = excluded.landed_uah,
+                    sent_at = CURRENT_TIMESTAMP
+                """,
+                (
+                    str(alert_key),
+                    str(offer_id),
+                    str(task_id),
+                    str(alert_type),
+                    float(discount_pct) if discount_pct is not None else None,
+                    float(landed_uah) if landed_uah is not None else None,
+                ),
+            )

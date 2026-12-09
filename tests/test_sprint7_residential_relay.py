@@ -42,7 +42,10 @@ def test_relay_script_self_test_exits_zero() -> None:
 
 def test_starter_relay_tasks_json_valid_and_covers_3_channels() -> None:
     data = json.loads(STARTER_TASKS_PATH.read_text(encoding="utf-8"))
-    tasks = data["tasks"]
+    tasks = list(data["tasks"])
+    arch_path = STARTER_TASKS_PATH.parent / "archived_tasks.json"
+    if arch_path.is_file():
+        tasks.extend(json.loads(arch_path.read_text(encoding="utf-8")).get("archived_tasks") or [])
     ids = {t["task_id"] for t in tasks}
     assert {"TASK-MON-001", "TASK-AI-PC-002", "TASK-SMARTHOME-003"}.issubset(ids)
 

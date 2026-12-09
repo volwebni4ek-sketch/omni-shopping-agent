@@ -1,181 +1,8 @@
 {
   "manifest_version": "1.0",
-  "wave": "Wave 6 (v2.1) — Active Multi-Channel Queue (OMRON M7/X7, ASUS Router, Mesh, Laser, Tools, SmartHome, AI Mini-PC, 43in Monitor)",
+  "wave": "Wave 7 (v2.2) — Active Queue (OMRON M7/X7, ASUS Router, Laser Level, Multimeter, BMS, 43in Monitor + EU Wardrobe Radar)",
   "description": "Declarative multi-channel procurement queue (short_label + channel_queries + must_include_any + expert_tiers) across Hotline, Prom, Rozetka, OLX, AliExpress, Amazon.de, Idealo.de, Ceneo.pl.",
   "tasks": [
-    {
-      "task_id": "TASK-MESH-008",
-      "raw_query": "Wi-Fi Mesh система (2 вузли / 2-pack, Wi-Fi 6/6E/7, €90–160 без мита з ЄС + УА)",
-      "category": "wifi_mesh",
-      "channels": [
-        "amazon_de",
-        "idealo_de",
-        "ceneo_pl",
-        "rozetka",
-        "hotline",
-        "prom"
-      ],
-      "max_budget_uah": 9500.0,
-      "target_price_uah": 5800.0,
-      "estimated_weight_kg": 1.6,
-      "customs_mode": "standard_150eur",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box"
-      ],
-      "canonical_mpns": [
-        "Deco BE25",
-        "Deco XE75",
-        "Deco X50",
-        "Deco X55",
-        "ZenWiFi XD5",
-        "ZenWiFi BD4",
-        "Cudy M3000",
-        "Halo H80X"
-      ],
-      "queries_i18n": {
-        "uk": "Wi-Fi Mesh система 2-pack TP-Link Deco X50 ASUS ZenWiFi",
-        "en": "TP-Link Deco X50 BE25 2-pack Wi-Fi Mesh",
-        "de": "TP-Link Deco X50 2er Set Mesh WLAN"
-      },
-      "search_queries": [
-        "TP-Link Deco X50 2-pack",
-        "TP-Link Deco BE25 2-pack",
-        "TP-Link Deco XE75 2-pack",
-        "ASUS ZenWiFi XD5 2-pack",
-        "Cudy M3000 2-pack"
-      ],
-      "channel_queries": {
-        "amazon_de": [
-          "TP-Link Deco X50 2er Set",
-          "TP-Link Deco X55 2er Set",
-          "TP-Link Deco BE25 2er Set",
-          "TP-Link Deco XE75 2er Set",
-          "ASUS ZenWiFi XD5 2er Set",
-          "Cudy M3000 2er Set"
-        ],
-        "idealo_de": [
-          "TP-Link Deco X50 2-Pack",
-          "TP-Link Deco BE25 2-Pack",
-          "TP-Link Deco XE75 2-Pack",
-          "ASUS ZenWiFi XD5 2er"
-        ],
-        "ceneo_pl": [
-          "TP-Link Deco X50 2-pack",
-          "TP-Link Deco BE25 2-pack",
-          "ASUS ZenWiFi XD5 2-pack"
-        ],
-        "rozetka": [
-          "Mesh система TP-Link Deco X50 2-pack",
-          "Mesh система TP-Link Deco BE25",
-          "Mesh система ASUS ZenWiFi XD5",
-          "Mesh система Cudy M3000",
-          "Mesh система Mercusys Halo H80X"
-        ],
-        "prom": [
-          "TP-Link Deco X50 2-pack",
-          "TP-Link Deco BE25 2-pack",
-          "ASUS ZenWiFi XD5 2-pack",
-          "Cudy M3000 2-pack"
-        ],
-        "hotline": [
-          "TP-Link Deco X50",
-          "TP-Link Deco BE25",
-          "ASUS ZenWiFi XD5",
-          "TP-Link Deco XE75"
-        ]
-      },
-      "exclude_keywords": [
-        "wall mount",
-        "mount",
-        "holder",
-        "bracket",
-        "кронштейн",
-        "кріплення",
-        "тримач",
-        "підставка",
-        "power supply",
-        "adapter",
-        "блок живлення",
-        "кабель",
-        "cable",
-        "outdoor",
-        "вуличний",
-        "1-pack",
-        "1er Set",
-        "1 шт",
-        "Deco E4",
-        "Deco M4",
-        "Deco S4"
-      ],
-      "tier_summary_uk": "🏆 S-клас (~6 500–10 000 ₴ / €145–220): TP-Link Deco BE25 (Wi-Fi 7 + 2.5G!), Deco XE75 (Wi-Fi 6E 6 ГГц), ASUS ZenWiFi BD4/XT8\n🥇 A-клас (~4 200–6 500 ₴ / €95–145 — без мита з ЄС!): TP-Link Deco X50/X55 (AX3000), ASUS ZenWiFi XD5 (AiMesh + WireGuard), Cudy M3000 (2.5G + VPN)\n🥈 B-клас (~2 600–4 200 ₴ / €60–95): Mercusys Halo H80X (AX3000), TP-Link Deco X20/X10, Xiaomi Mesh AX3000",
-      "next_tier_benefit_uk": "Перехід з A-класу (Deco X50, €100–120) у S-клас (Deco BE25 / XE75, €145–180) дає Wi-Fi 7 MLO або окремий 6 ГГц канал для швидкого бездротового зв'язку між вузлами + 2.5G порти.",
-      "short_label": "Wi-Fi Mesh 2-pack",
-      "min_price_uah": 2200.0,
-      "must_include_any": [
-        "mesh",
-        "deco",
-        "zenwifi",
-        "halo",
-        "m3000",
-        "cudy",
-        "ax3000",
-        "be25",
-        "xe75",
-        "xd5",
-        "bd4"
-      ],
-      "expert_tiers": {
-        "S": [
-          {
-            "name": "TP-Link Deco BE25 / BE65",
-            "pattern": "\\bdeco\\s+(?:be25|be65|be85)\\b",
-            "score": 93.0,
-            "summary_uk": "Wi-Fi 7 Mesh: MLO, два 2.5G порти, найвища швидкість backhaul"
-          },
-          {
-            "name": "TP-Link Deco XE75",
-            "pattern": "\\bdeco\\s+xe75\\b",
-            "score": 90.0,
-            "summary_uk": "Wi-Fi 6E Tri-Band: окремий 6 ГГц канал зв'язку між вузлами"
-          },
-          {
-            "name": "ASUS ZenWiFi BD4 / XT8",
-            "pattern": "\\bzenwifi\\s+(?:bd4|xt8|xd6|pro)\\b",
-            "score": 89.0,
-            "summary_uk": "ASUS AiMesh + вбудований WireGuard VPN та гнучке налаштування"
-          }
-        ],
-        "A": [
-          {
-            "name": "TP-Link Deco X50 / X55",
-            "pattern": "\\bdeco\\s+x5[05]\\b",
-            "score": 85.0,
-            "summary_uk": "Народний хіт ЄС/УА: Wi-Fi 6 AX3000, 3× Gigabit, часто €95–125 без мита"
-          },
-          {
-            "name": "ASUS ZenWiFi XD5",
-            "pattern": "\\bzenwifi\\s+xd5\\b",
-            "score": 84.0,
-            "summary_uk": "Компактний ASUS AX3000 з AiMesh та WireGuard"
-          },
-          {
-            "name": "Cudy M3000",
-            "pattern": "\\bcudy\\s+m3000\\b",
-            "score": 82.0,
-            "summary_uk": "AX3000 + 2.5G WAN + WireGuard/OpenVPN за бюджетну ціну"
-          }
-        ],
-        "B": [
-          {
-            "name": "Mercusys Halo H80X / Deco X20",
-            "pattern": "\\b(?:halo\\s+h80x|deco\\s+x(?:10|20))\\b",
-            "score": 75.0,
-            "summary_uk": "Доступний Wi-Fi 6 базового рівня"
-          }
-        ]
-      }
-    },
     {
       "task_id": "TASK-ROUTER-ASUS",
       "raw_query": "Потужний одиночний Wi-Fi роутер ASUS (AiMesh + WireGuard VPN, 2.5G WAN, Wi-Fi 6/7)",
@@ -522,122 +349,6 @@
       "tier_summary_uk": "🏆 S-клас (~4 500–7 500 ₴): Huepar S04CG / P04CG (4D 16 ліній, Osram, LCD), Bosch GLL 3-80 G\n🥇 A-клас (~2 600–4 500 ₴): Huepar 903CG / B03CG (3D 12 ліній), Clubiona IE16, Fukuda MW-94D-4GX, Firecore F94T-XG\n🥈 B-клас (~1 400–2 600 ₴): Hilda 4D, Deko, Dnipro-M"
     },
     {
-      "task_id": "TASK-CUTTERS-011",
-      "raw_query": "Бокорізи / кусачки для електроніки (Knipex 78 61 125 / LAOA / Tsunoda) та кабелеріз (Knipex 95 11 160 / LAOA)",
-      "canonical_mpns": [
-        "78 61 125",
-        "95 11 160",
-        "LAOA"
-      ],
-      "queries_i18n": {
-        "uk": "Бокорізи Knipex 78 61 125 кабелеріз",
-        "en": "LAOA flush cutter cable cutter",
-        "de": "Knipex 78 61 125 Electronic Super Knips"
-      },
-      "search_queries": [
-        "LAOA flush wire cutter",
-        "LAOA cable cutter",
-        "Knipex 78 61 125",
-        "Knipex 95 11 160"
-      ],
-      "category": "general",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box"
-      ],
-      "max_budget_uah": 2000.0,
-      "target_price_uah": 900.0,
-      "estimated_weight_kg": 0.35,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": [
-        "aliexpress",
-        "prom",
-        "rozetka",
-        "hotline",
-        "amazon_de"
-      ],
-      "short_label": "Бокорізи Knipex / LAOA",
-      "min_price_uah": 180.0,
-      "must_include_any": [
-        "knipex",
-        "laoa",
-        "tsunoda",
-        "78 61",
-        "7861",
-        "95 11",
-        "9511",
-        "бокоріз",
-        "кусачк",
-        "кабелеріз",
-        "cutter",
-        "knips"
-      ],
-      "exclude_keywords": [
-        "чохол",
-        "кейс",
-        "пружина окремо",
-        "накладки",
-        "ручка окремо",
-        "гвинт",
-        "запчастина"
-      ],
-      "channel_queries": {
-        "aliexpress": [
-          "LAOA flush wire cutter electronic",
-          "LAOA cable cutter 6 inch 160mm",
-          "Tsunoda flush cutter electronics"
-        ],
-        "prom": [
-          "Knipex 78 61 125",
-          "Knipex 95 11 160",
-          "бокорізи LAOA електроніка",
-          "кабелеріз LAOA"
-        ],
-        "rozetka": [
-          "Knipex 78 61 125",
-          "Knipex 95 11 160",
-          "бокорізи електроніка Knipex"
-        ],
-        "hotline": [
-          "Knipex 78 61 125",
-          "Knipex 95 11 160"
-        ],
-        "amazon_de": [
-          "Knipex 78 61 125 Electronic Super Knips",
-          "Knipex 95 11 160 Kabelschere"
-        ]
-      },
-      "expert_tiers": {
-        "S": [
-          {
-            "name": "Knipex 78 61 125 / 95 11 160",
-            "pattern": "\\bknipex\\s+(?:78\\s*61\\s*125|95\\s*11\\s*160|78\\s*03\\s*125)\\b",
-            "score": 95.0,
-            "summary_uk": "Еталонна німецька сталь, безлюфтовий шарнір, ідеальний рівний різ міді та ніжок SMD"
-          }
-        ],
-        "A": [
-          {
-            "name": "Tsunoda / Engineer / Knipex (інші)",
-            "pattern": "\\b(?:tsunoda|engineer|knipex)\\b",
-            "score": 86.0,
-            "summary_uk": "Японська/німецька прецизійна сталь високого ресурсу"
-          }
-        ],
-        "B": [
-          {
-            "name": "LAOA CR-V / Flush Cutter",
-            "pattern": "\\blaoa\\b",
-            "score": 78.0,
-            "summary_uk": "Найкращий бюджетний баланс ціни та якості для домашньої майстерні"
-          }
-        ]
-      },
-      "tier_summary_uk": "🏆 S-клас (~1 100–2 000 ₴): Knipex 78 61 125 (Super Knips) / Knipex 95 11 160 (кабелеріз)\n🥇 A-клас (~600–1 100 ₴): Tsunoda (Японія), інші серії Knipex\n🥈 B-клас (~220–550 ₴): LAOA (топ ціна/якість з AliExpress/Prom)"
-    },
-    {
       "task_id": "TASK-MULTIMETER-013",
       "raw_query": "Мультиметр + струмові кліщі AC/DC для щитка 230V та електроніки (UNI-T UT210E / UT139C)",
       "canonical_mpns": [
@@ -966,235 +677,6 @@
       "short_label": "Тонометр OMRON M7 / X7"
     },
     {
-      "task_id": "TASK-SMARTHOME-003",
-      "raw_query": "Smart Home & Server Essentials: SLZB-06 Zigbee PoE, NVMe USB4 40Gbps enclosure, HDMI 2.1 certified cable",
-      "canonical_mpns": [
-        "SLZB-06",
-        "SLZB-06M",
-        "SLZB-06P7",
-        "ASM2464PD",
-        "HDMI 2.1 Ultra High Speed"
-      ],
-      "queries_i18n": {
-        "uk": "SLZB-06 Zigbee PoE",
-        "en": "SMLIGHT SLZB-06 Zigbee PoE"
-      },
-      "search_queries": [
-        "SLZB-06 Zigbee PoE",
-        "NVMe USB4 40Gbps enclosure",
-        "HDMI 2.1 4K 120Hz certified cable"
-      ],
-      "category": "general",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box"
-      ],
-      "max_budget_uah": 4500.0,
-      "target_price_uah": 2200.0,
-      "estimated_weight_kg": 0.4,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [],
-      "require_local_pickup": false,
-      "channels": [
-        "aliexpress",
-        "prom",
-        "rozetka",
-        "hotline",
-        "amazon_de"
-      ],
-      "short_label": "SmartHome (SLZB-06 / USB4)",
-      "min_price_uah": 300.0,
-      "must_include_any": [
-        "slzb-06",
-        "slzb06",
-        "smlight",
-        "usb4",
-        "asm2464",
-        "40gbps",
-        "hdmi 2.1",
-        "8k 60hz"
-      ],
-      "exclude_keywords": [
-        "корпус пластик окремо",
-        "антена окремо",
-        "кріплення окремо",
-        "usb 3.0",
-        "10gbps",
-        "hdmi 2.0",
-        "hdmi 1.4"
-      ],
-      "channel_queries": {
-        "aliexpress": [
-          "SMLIGHT SLZB-06 Zigbee PoE LAN coordinator",
-          "ASM2464PD NVMe USB4 40Gbps enclosure",
-          "Ugreen HDMI 2.1 Ultra High Speed 48Gbps cable"
-        ],
-        "prom": [
-          "SMLIGHT SLZB-06 Zigbee PoE",
-          "кишеня NVMe USB4 40Gbps",
-          "кабель HDMI 2.1 48Gbps сертифікований"
-        ],
-        "rozetka": [
-          "SMLIGHT SLZB-06",
-          "кишеня NVMe USB4 40Gbps",
-          "кабель HDMI 2.1 48Gbps Ugreen"
-        ],
-        "hotline": [
-          "SMLIGHT SLZB-06",
-          "HDMI 2.1 Ugreen 48Gbps"
-        ],
-        "amazon_de": [
-          "SMLIGHT SLZB-06 Zigbee PoE",
-          "NVMe USB4 40Gbps ASM2464PD enclosure"
-        ]
-      },
-      "expert_tiers": {
-        "S": [
-          {
-            "name": "SMLIGHT SLZB-06 / 06M / 06P7 PoE",
-            "pattern": "\\bslzb-?06[mp0-9]*\\b",
-            "score": 95.0,
-            "summary_uk": "Золотий стандарт Zigbee2MQTT / Home Assistant із PoE живленням"
-          },
-          {
-            "name": "USB4 40Gbps NVMe (ASM2464PD)",
-            "pattern": "\\b(?:asm2464|usb4.*40\\s*gbps|40\\s*gbps.*nvme)\\b",
-            "score": 91.0,
-            "summary_uk": "Топ-контролер ASM2464PD ~3800 MB/s під зовнішній NVMe"
-          }
-        ],
-        "A": [
-          {
-            "name": "HDMI 2.1 Ultra High Speed (48Gbps)",
-            "pattern": "\\bhdmi\\s*2\\.1\\b.*(?:48\\s*gbps|ultra\\s*high\\s*speed|8k)",
-            "score": 86.0,
-            "summary_uk": "Справжні 48 Гбіт/с для 4K@120Hz 10-bit RGB без зривів"
-          }
-        ]
-      },
-      "tier_summary_uk": "🏆 S-клас (~1 400–3 800 ₴): SMLIGHT SLZB-06 / 06M / 06P7 (Zigbee PoE), NVMe USB4 40Gbps на чіпі ASM2464PD\n🥇 A-клас (~300–900 ₴): Сертифікований HDMI 2.1 Ultra High Speed 48Gbps (Ugreen / Cable Matters)"
-    },
-    {
-      "task_id": "TASK-AI-PC-002",
-      "raw_query": "Unified Memory Mini-PC 64GB-128GB (Mac Studio M2 Ultra / M4 Max / Ryzen AI Max+ 395)",
-      "canonical_mpns": [
-        "Mac Studio M2 Ultra",
-        "Mac Studio M4 Max",
-        "Mac mini M4 Pro 64GB",
-        "Ryzen AI Max+ 395"
-      ],
-      "queries_i18n": {
-        "uk": "Mac Studio 128GB",
-        "en": "Apple Mac Studio 128GB",
-        "de": "Apple Mac Studio 128GB"
-      },
-      "search_queries": [
-        "Apple Mac Studio 128GB",
-        "Apple Mac mini M4 Pro 64GB",
-        "Ryzen AI Max 395 128GB"
-      ],
-      "category": "ai_mini_pc",
-      "allowed_conditions": [
-        "brand_new",
-        "open_box",
-        "used_good",
-        "refurbished"
-      ],
-      "max_budget_uah": 210000.0,
-      "target_price_uah": 145000.0,
-      "estimated_weight_kg": 4.0,
-      "customs_mode": "standard_150eur",
-      "pickup_regions": [
-        "Київ",
-        "Житомир"
-      ],
-      "require_local_pickup": true,
-      "min_ram_gb": 64,
-      "channels": [
-        "olx",
-        "hotline",
-        "idealo_de",
-        "amazon_de"
-      ],
-      "short_label": "AI Mini-PC 64–128GB",
-      "min_price_uah": 45000.0,
-      "must_include_any": [
-        "mac studio",
-        "mac mini",
-        "ryzen ai max",
-        "395",
-        "64gb",
-        "96gb",
-        "128gb",
-        "192gb"
-      ],
-      "exclude_keywords": [
-        "підставка",
-        "подставка",
-        "stand",
-        "mount",
-        "кронштейн",
-        "чохол",
-        "кейс",
-        "хаб",
-        "hub",
-        "док-станція",
-        "dock",
-        "кабель",
-        "16gb",
-        "24gb",
-        "32gb"
-      ],
-      "channel_queries": {
-        "olx": [
-          "Mac Studio 64GB",
-          "Mac Studio 128GB",
-          "Mac mini M4 Pro 64GB",
-          "Ryzen AI Max 395"
-        ],
-        "hotline": [
-          "Apple Mac Studio 64GB",
-          "Apple Mac Studio 128GB",
-          "Apple Mac mini M4 Pro 64GB"
-        ],
-        "idealo_de": [
-          "Apple Mac Studio 128GB",
-          "Apple Mac mini M4 Pro 64GB",
-          "Ryzen AI Max+ 395 128GB"
-        ],
-        "amazon_de": [
-          "Apple Mac Studio 64GB",
-          "Apple Mac mini M4 Pro 64GB",
-          "Ryzen AI Max 395 128GB Mini PC"
-        ]
-      },
-      "expert_tiers": {
-        "S": [
-          {
-            "name": "Mac Studio M2 Ultra / M4 Max 128GB+",
-            "pattern": "\\bmac\\s+studio\\b.*(?:128\\s*gb|192\\s*gb|m2\\s*ultra|m4\\s*max)",
-            "score": 96.0,
-            "summary_uk": "546–800 GB/s пропускна здатність пам'яті: локальні 70B+ LLM на високій швидкості"
-          },
-          {
-            "name": "Ryzen AI Max+ 395 (Strix Halo) 128GB",
-            "pattern": "\\b(?:ryzen\\s+ai\\s+max|strix\\s+halo|395)\\b.*128\\s*gb",
-            "score": 92.0,
-            "summary_uk": "128GB unified LPDDR5X на x86 + Linux/ROCm/Vulkan"
-          }
-        ],
-        "A": [
-          {
-            "name": "Mac mini M4 Pro 64GB / Mac Studio 64GB",
-            "pattern": "\\bmac\\s+(?:mini|studio)\\b.*64\\s*gb",
-            "score": 88.0,
-            "summary_uk": "Ідеальний енергоефективний 24/7 сервер + локальні 32B моделі (273–400 GB/s)"
-          }
-        ]
-      },
-      "tier_summary_uk": "🏆 S-клас (~120–210 тис. ₴): Mac Studio M2 Ultra / M4 Max 128GB+, Ryzen AI Max+ 395 128GB\n🥇 A-клас (~70–115 тис. ₴): Mac mini M4 Pro 64GB / Mac Studio 64GB (24/7 енергоефективний сервер + LLM)"
-    },
-    {
       "task_id": "TASK-MON-001",
       "raw_query": "Монітор 43\" 4K IPS LG 43SQ700S-W / 43UN700-B / Dell U4323QE",
       "canonical_mpns": [
@@ -1303,6 +785,744 @@
         ]
       },
       "tier_summary_uk": "🏆 S-клас (~20–25 тис. ₴ б/в або акція): Dell U4323QE (IPS + KVM + USB-C 90W + RJ-45)\n🥇 A-клас (~13–21 тис. ₴): LG 43UN700-B (4×HDMI + USB-C), LG 43SQ700S-W, Dell U4320Q"
+    },
+    {
+      "task_id": "TASK-WARDROBE-JEANS",
+      "short_label": "Джинси W32 L30–32 (Selvedge/100%)",
+      "raw_query": "Чоловічі джинси W32 L30/32 straight / relaxed, 98-100% бавовна / selvedge (Edwin, Nudie, Carhartt WIP, Levi's 501/505/550/568, Wrangler, Dickies, Uniqlo)",
+      "category": "wardrobe_jeans",
+      "deal_radar": true,
+      "size_spec": {
+        "allowed_waists": [
+          32
+        ],
+        "allowed_lengths": [
+          30,
+          31,
+          32,
+          34
+        ],
+        "notes": "W32, ідеал L30 (L32/34 ок — підрізати/підкотити); крій строго НЕ slim (straight / relaxed)"
+      },
+      "size_filters": {
+        "zalando_de": "sizes=32x30.32x32",
+        "zalando_pl": "sizes=32x30.32x32",
+        "vinted_pl": "size_ids[]=208"
+      },
+      "channels": [
+        "idealo_de",
+        "amazon_de",
+        "zalando_de",
+        "zalando_pl",
+        "zalando_lounge",
+        "modivo_pl",
+        "answear_pl",
+        "aboutyou_de",
+        "asos",
+        "yoox",
+        "bestsecret",
+        "vinted_pl"
+      ],
+      "min_price_uah": 1600.0,
+      "max_budget_uah": 6500.0,
+      "target_price_uah": 3500.0,
+      "estimated_weight_kg": 0.85,
+      "customs_mode": "standard_150eur",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "canonical_mpns": [
+        "Edwin Made in Japan",
+        "Edwin Regular Straight",
+        "Nudie Jeans Selvedge",
+        "Carhartt WIP Newel",
+        "Carhartt WIP Simple Pant",
+        "Levi's 501 Original",
+        "Levi's 505 Regular",
+        "Levi's 568 Stay Loose",
+        "Wrangler 13MWZ",
+        "Uniqlo Selvedge",
+        "Naked & Famous"
+      ],
+      "queries_i18n": {
+        "de": "Herren Jeans W32 L30 Straight Selvedge Edwin Nudie Carhartt Levis 501",
+        "pl": "Jeansy męskie W32 L30 straight Carhartt Edwin Nudie Levis 501",
+        "en": "Men jeans W32 L30 straight relaxed selvedge Edwin Nudie Carhartt Levis 501"
+      },
+      "search_queries": [
+        "Edwin selvedge jeans 32",
+        "Nudie Jeans straight 32",
+        "Carhartt WIP jeans 32",
+        "Levis 501 original 32 30",
+        "Wrangler 13MWZ 32 30"
+      ],
+      "channel_queries": {
+        "idealo_de": [
+          "Edwin Jeans Herren Selvedge",
+          "Nudie Jeans Herren Straight",
+          "Carhartt WIP Jeans Herren",
+          "Levi's 501 Original Herren W32 L30",
+          "Levi's 568 Stay Loose Herren"
+        ],
+        "amazon_de": [
+          "Levi's 501 Original Herren W32 L30",
+          "Levi's 505 Regular Herren W32 L30",
+          "Wrangler Texas Straight Herren W32 L30",
+          "Lee Straight Fit Herren W32 L30",
+          "Carhartt Jeans Herren 32x30"
+        ],
+        "zalando_de": [
+          "Edwin Selvedge Jeans",
+          "Nudie Jeans Straight",
+          "Carhartt WIP Jeans",
+          "Levi's 501 Original",
+          "Levi's 568 Loose"
+        ],
+        "zalando_pl": [
+          "Carhartt WIP Jeans",
+          "Edwin Jeans",
+          "Nudie Jeans",
+          "Levi's 501 Original"
+        ],
+        "zalando_lounge": [
+          "Levi's 501",
+          "Carhartt WIP Jeans",
+          "Edwin Jeans"
+        ],
+        "modivo_pl": [
+          "Carhartt WIP jeansy",
+          "Levi's 501",
+          "Wrangler jeansy straight",
+          "Lee jeansy straight"
+        ],
+        "answear_pl": [
+          "Carhartt WIP jeansy",
+          "Levi's 501",
+          "Dickies jeansy"
+        ],
+        "aboutyou_de": [
+          "Carhartt WIP Jeans",
+          "Levi's 501 Original",
+          "Edwin Jeans"
+        ],
+        "asos": [
+          "Carhartt WIP relaxed jeans",
+          "Edwin selvedge jeans",
+          "Levi's 501 568 jeans"
+        ],
+        "yoox": [
+          "Edwin selvedge denim",
+          "Nudie Jeans straight",
+          "Naked Famous denim"
+        ],
+        "bestsecret": [
+          "Edwin jeans",
+          "Nudie jeans",
+          "Levi's 501"
+        ],
+        "vinted_pl": [
+          "Edwin selvedge 32",
+          "Nudie jeans 32",
+          "Carhartt WIP jeans 32",
+          "Levis 501 32 30"
+        ]
+      },
+      "must_include_any": [
+        "jeans",
+        "jeansy",
+        "denim",
+        "джинс",
+        "selvedge",
+        "501",
+        "505",
+        "550",
+        "568",
+        "edwin",
+        "nudie",
+        "carhartt",
+        "wrangler",
+        "dickies",
+        "naked",
+        "uniqlo",
+        "lee"
+      ],
+      "exclude_keywords": [
+        "slim",
+        "skinny",
+        "super skinny",
+        "ultra skinny",
+        "510",
+        "511",
+        "512",
+        "711",
+        "721",
+        "ripped",
+        "distressed",
+        "destroyed",
+        "torn",
+        "holes",
+        "рвані",
+        "потерті",
+        "дірки",
+        "jeggings",
+        "shorts",
+        "шорти",
+        "short",
+        "bermuda",
+        "jacket",
+        "куртка",
+        "trucker",
+        "shirt",
+        "сорочка",
+        "belt",
+        "ремінь",
+        "cap",
+        "кепка",
+        "women",
+        "woman",
+        "damen",
+        "damskie",
+        "жіночі",
+        "ladies",
+        "kids",
+        "kinder",
+        "дитячі"
+      ],
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Selvedge / Japanese Denim (13–15oz)",
+            "pattern": "\\b(?:selvedge|selvage|made\\s+in\\s+japan|kaihara|kurabo|raw\\s+denim|naked\\s*&?\\s*famous|14\\s*oz|15\\s*oz)\\b",
+            "score": 96.0,
+            "summary_uk": "Топ-матеріал: японський/selvedge денім 13–15 oz, 100% бавовна, служить роками"
+          },
+          {
+            "name": "Edwin / Nudie Heavy Straight-Relaxed",
+            "pattern": "\\b(?:edwin|nudie\\s+jeans)\\b",
+            "score": 91.0,
+            "summary_uk": "Щільна органічна бавовна, чесний крій без зайвої синтетики"
+          }
+        ],
+        "A": [
+          {
+            "name": "Carhartt WIP / Dickies Heavy Cotton",
+            "pattern": "\\b(?:carhartt\\s*(?:wip)?|dickies)\\b",
+            "score": 88.0,
+            "summary_uk": "Workwear-денім 12–14 oz, вільний крій (Newel / Simple / Double Knee)"
+          },
+          {
+            "name": "Levi's 501 / 505 / 550 / 568 (100% Cotton)",
+            "pattern": "\\blevi'?s?\\s*(?:501|505|550|568)\\b",
+            "score": 86.0,
+            "summary_uk": "Класичний прямий/вільний крій, шукати 100% бавовну без еластану"
+          },
+          {
+            "name": "Wrangler 13MWZ / Lee Straight / Uniqlo",
+            "pattern": "\\b(?:wrangler|lee\\b|uniqlo)\\b",
+            "score": 82.0,
+            "summary_uk": "Надійна робоча база за чесну ціну на знижках"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (матеріал #1): Selvedge / Japanese Denim 13–15 oz (Edwin Made in Japan, Naked & Famous, Nudie Selvedge, Uniqlo Selvedge)\n🥇 A-клас (щільна 100% бавовна): Carhartt WIP, Dickies, Levi's 501/505/550/568, Wrangler 13MWZ, Lee Straight\n🚫 Жорстко відсікаємо: slim/skinny, рвані/потерті, жіночі/дитячі"
+    },
+    {
+      "task_id": "TASK-WARDROBE-JACKET",
+      "short_label": "Куртка M/S (GTX / Пух / Workwear)",
+      "raw_query": "Чоловіча куртка M / S: Gore-Tex мембрана, 700-800 fill пух, вощена бавовна або workwear (Patagonia, Arc'teryx, Rab, Barbour, Carhartt WIP, TNF, Columbia, Helly Hansen)",
+      "category": "wardrobe_jacket",
+      "deal_radar": true,
+      "size_spec": {
+        "allowed_letter_sizes": [
+          "M",
+          "S"
+        ],
+        "notes": "M для класичного/європейського крою, S для великомірних US брендів (Carhartt/Patagonia/TNF)"
+      },
+      "size_filters": {
+        "zalando_de": "sizes=M.S",
+        "zalando_pl": "sizes=M.S",
+        "bergfreunde_de": "size=M"
+      },
+      "channels": [
+        "bergfreunde_de",
+        "bergzeit_de",
+        "idealo_de",
+        "amazon_de",
+        "zalando_de",
+        "zalando_pl",
+        "zalando_lounge",
+        "modivo_pl",
+        "answear_pl",
+        "aboutyou_de",
+        "bestsecret",
+        "yoox",
+        "vinted_pl"
+      ],
+      "min_price_uah": 2800.0,
+      "max_budget_uah": 11500.0,
+      "target_price_uah": 6200.0,
+      "estimated_weight_kg": 1.1,
+      "customs_mode": "standard_150eur",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "canonical_mpns": [
+        "Patagonia Torrentshell 3L",
+        "Patagonia Down Sweater",
+        "Arc'teryx Beta",
+        "Rab Microlight Alpine",
+        "Barbour Ashby Wax",
+        "Barbour Bedale Wax",
+        "Carhartt WIP Detroit Jacket",
+        "Carhartt WIP Active Jacket",
+        "The North Face Gore-Tex",
+        "Helly Hansen Parka",
+        "Columbia Omni-Tech"
+      ],
+      "queries_i18n": {
+        "de": "Herren Jacke Gore-Tex Daunen Waxed Patagonia Rab Barbour Carhartt WIP M",
+        "pl": "Kurtka męska Gore-Tex puchowa Patagonia Carhartt WIP The North Face M",
+        "en": "Men jacket Gore-Tex down waxed Patagonia Rab Arcteryx Barbour Carhartt WIP M"
+      },
+      "search_queries": [
+        "Patagonia Torrentshell 3L jacket",
+        "Patagonia Down Sweater jacket",
+        "Rab Gore-Tex down jacket",
+        "Carhartt WIP Detroit Active jacket",
+        "Barbour waxed jacket men"
+      ],
+      "channel_queries": {
+        "bergfreunde_de": [
+          "Patagonia Herren Jacke",
+          "Rab Herren Daunenjacke Gore-Tex",
+          "Arc'teryx Herren Jacke",
+          "The North Face Gore-Tex Herren Jacke",
+          "Helly Hansen Herren Jacke"
+        ],
+        "bergzeit_de": [
+          "Patagonia Herren Jacke",
+          "Rab Herren Jacke",
+          "The North Face Gore-Tex Jacke"
+        ],
+        "idealo_de": [
+          "Patagonia Torrentshell 3L Herren",
+          "Patagonia Down Sweater Herren",
+          "Barbour Ashby Wax Herren",
+          "Carhartt WIP Detroit Jacket",
+          "Rab Microlight Alpine Herren"
+        ],
+        "amazon_de": [
+          "Columbia Omni-Tech Herren Jacke",
+          "Helly Hansen Herren Jacke",
+          "Carhartt Herren Jacke",
+          "Jack Wolfskin Texapore Herren",
+          "Alpha Industries Herren Jacke"
+        ],
+        "zalando_de": [
+          "Patagonia Jacke",
+          "Carhartt WIP Jacke",
+          "The North Face Gore-Tex",
+          "Barbour Wachsjacke",
+          "Timberland Jacke"
+        ],
+        "zalando_pl": [
+          "Carhartt WIP kurtka",
+          "Patagonia kurtka",
+          "The North Face kurtka",
+          "Columbia kurtka"
+        ],
+        "zalando_lounge": [
+          "Patagonia",
+          "Carhartt WIP",
+          "The North Face",
+          "Barbour"
+        ],
+        "modivo_pl": [
+          "Carhartt WIP kurtka",
+          "Columbia kurtka męska",
+          "Helly Hansen kurtka",
+          "Napapijri kurtka"
+        ],
+        "answear_pl": [
+          "Carhartt WIP kurtka",
+          "Columbia kurtka",
+          "The North Face kurtka"
+        ],
+        "aboutyou_de": [
+          "Carhartt WIP Jacke",
+          "The North Face Jacke",
+          "Wellensteyn Herren"
+        ],
+        "bestsecret": [
+          "Barbour jacket",
+          "Patagonia jacket",
+          "Wellensteyn jacket"
+        ],
+        "yoox": [
+          "Barbour waxed jacket",
+          "Carhartt WIP jacket",
+          "Napapijri jacket"
+        ],
+        "vinted_pl": [
+          "Patagonia jacket M",
+          "Carhartt WIP Detroit M",
+          "Barbour wax M",
+          "Rab down jacket M"
+        ]
+      },
+      "must_include_any": [
+        "jacket",
+        "jacke",
+        "kurtka",
+        "куртка",
+        "parka",
+        "парка",
+        "anorak",
+        "shell",
+        "coat",
+        "bomber",
+        "patagonia",
+        "arc'teryx",
+        "arcteryx",
+        "rab",
+        "barbour",
+        "carhartt",
+        "north face",
+        "columbia",
+        "helly hansen",
+        "jack wolfskin",
+        "napapijri",
+        "wellensteyn",
+        "alpha industries",
+        "dickies",
+        "timberland"
+      ],
+      "exclude_keywords": [
+        "women",
+        "woman",
+        "damen",
+        "damska",
+        "жіноча",
+        "ladies",
+        "kids",
+        "kinder",
+        "youth",
+        "дитяча",
+        "vest",
+        "gilet",
+        "weste",
+        "жилет",
+        "безрукавка",
+        "t-shirt",
+        "tee",
+        "футболка",
+        "hoodie",
+        "худі",
+        "pants",
+        "trousers",
+        "штани",
+        "shorts",
+        "шорти",
+        "cap",
+        "beanie",
+        "шапка",
+        "bag",
+        "рюкзак",
+        "backpack",
+        "gloves",
+        "рукавиці"
+      ],
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Gore-Tex / 3L Hardshell",
+            "pattern": "\\b(?:gore-?tex|gtx|3l\\b|h2no\\s*3|torrentshell\\s*3l|arc'?teryx|beta\\s+(?:lt|ar|sl))\\b",
+            "score": 96.0,
+            "summary_uk": "Максимум захисту від дощу/вітру: 3-шарова мембрана Gore-Tex / H2No"
+          },
+          {
+            "name": "700–800 Fill Down / Waxed Cotton / Heavy Duck",
+            "pattern": "\\b(?:800\\s*-?fill|700\\s*-?fill|down\\s+sweater|microlight\\s+alpine|waxed|wachsjacke|barbour\\s+(?:ashby|bedale|beaufort)|detroit\\s+jacket|dearborn\\s+canvas)\\b",
+            "score": 94.0,
+            "summary_uk": "Преміальні матеріали: натуральний пух 700–800 fill, вощена бавовна Barbour або щільний канвас Carhartt"
+          }
+        ],
+        "A": [
+          {
+            "name": "Patagonia / Rab / Carhartt WIP / Barbour",
+            "pattern": "\\b(?:patagonia|rab\\b|carhartt\\s*(?:wip)?|barbour)\\b",
+            "score": 89.0,
+            "summary_uk": "Топ-якість пошиття і довговічність"
+          },
+          {
+            "name": "TNF / Columbia / Helly Hansen / Jack Wolfskin / Wellensteyn",
+            "pattern": "\\b(?:the\\s+north\\s+face|columbia|helly\\s+hansen|jack\\s+wolfskin|napapijri|wellensteyn|alpha\\s+industries|dickies|timberland)\\b",
+            "score": 84.0,
+            "summary_uk": "Надійна міська/зимова база (Omni-Tech, Texapore, Helly Tech)"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (матеріал #1): Gore-Tex / 3L мембрана (Arc'teryx, Patagonia Torrentshell 3L, TNF GTX), пух 700–800 fill (Patagonia Down Sweater, Rab), вощена бавовна (Barbour) або щільний канвас (Carhartt Detroit)\n🥇 A-клас: Columbia, Helly Hansen, Jack Wolfskin, Napapijri, Wellensteyn, Alpha Industries, Dickies, Timberland"
+    },
+    {
+      "task_id": "TASK-WARDROBE-SHOES",
+      "short_label": "Взуття 26–26.5см (GTX/Vibram)",
+      "raw_query": "Чоловіче взуття EU 40.5–41.5 (стопа 26 см / устілка 26–26.5 см): Gore-Tex, Vibram, натуральна шкіра (Salomon, Lowa, Merrell, ECCO, Timberland, Clarks, Dr. Martens, New Balance 990/2002R, ASICS, Hoka)",
+      "category": "wardrobe_shoes",
+      "deal_radar": true,
+      "size_spec": {
+        "allowed_eu_sizes": [
+          40.5,
+          41.0,
+          41.5
+        ],
+        "foot_cm": 26.0,
+        "insole_cm_range": [
+          26.0,
+          26.5
+        ],
+        "notes": "Стопа 26 см -> устілка 26–26.5 см (EU 41 / US 8 / UK 7, залежно від бренду 40.5–41.5)"
+      },
+      "size_filters": {
+        "zalando_de": "sizes=41.41.5.40.5",
+        "zalando_pl": "sizes=41.41.5.40.5",
+        "eobuwie_pl": "rozmiar:41",
+        "bergfreunde_de": "size=41"
+      },
+      "channels": [
+        "eobuwie_pl",
+        "bergfreunde_de",
+        "bergzeit_de",
+        "idealo_de",
+        "amazon_de",
+        "zalando_de",
+        "zalando_pl",
+        "zalando_lounge",
+        "modivo_pl",
+        "answear_pl",
+        "aboutyou_de",
+        "bestsecret",
+        "yoox",
+        "vinted_pl"
+      ],
+      "min_price_uah": 2200.0,
+      "max_budget_uah": 9200.0,
+      "target_price_uah": 4800.0,
+      "estimated_weight_kg": 1.35,
+      "customs_mode": "standard_150eur",
+      "allowed_conditions": [
+        "brand_new",
+        "open_box"
+      ],
+      "canonical_mpns": [
+        "Salomon XT-6 GTX",
+        "Salomon X Ultra GTX",
+        "Lowa Renegade GTX",
+        "Merrell Moab 3 GTX Vibram",
+        "New Balance 990",
+        "New Balance 2002R GTX",
+        "New Balance 1906R",
+        "ASICS Gel-Kayano 14",
+        "ASICS Gel-NYC",
+        "ECCO Biom GTX",
+        "Timberland 6-Inch Waterproof",
+        "Dr. Martens 1460",
+        "Clarks Wallabee GTX",
+        "Hoka Anacapa GTX"
+      ],
+      "queries_i18n": {
+        "de": "Herren Schuhe 41 Gore-Tex Vibram Leder Salomon Lowa Merrell New Balance ECCO Timberland",
+        "pl": "Buty męskie 41 Gore-Tex Vibram skóra Salomon Lowa Merrell New Balance ECCO Timberland",
+        "en": "Men shoes EU 41 Gore-Tex Vibram leather Salomon Lowa Merrell New Balance ECCO Timberland"
+      },
+      "search_queries": [
+        "Salomon Gore-Tex 41",
+        "Lowa GTX Vibram 41",
+        "New Balance 2002R 990 41",
+        "ECCO Biom Timberland 41",
+        "ASICS Gel-Kayano Merrell GTX 41"
+      ],
+      "channel_queries": {
+        "eobuwie_pl": [
+          "Salomon Gore-Tex męskie",
+          "New Balance 2002R 1906R",
+          "ECCO męskie skóra Gore-Tex",
+          "Timberland 6 inch męskie",
+          "ASICS Gel-NYC Gel-Kayano",
+          "Clarks Camper męskie skóra"
+        ],
+        "bergfreunde_de": [
+          "Salomon Gore-Tex Herren",
+          "Lowa GTX Vibram Herren",
+          "Merrell Moab GTX Vibram",
+          "Hoka Gore-Tex Herren",
+          "On Running Waterproof Herren"
+        ],
+        "bergzeit_de": [
+          "Lowa GTX Herren",
+          "Salomon X Ultra GTX Herren",
+          "Merrell Vibram GTX Herren"
+        ],
+        "idealo_de": [
+          "Salomon XT-6 GTX Herren",
+          "Lowa Renegade GTX Herren",
+          "New Balance 2002R GTX Herren",
+          "ECCO Biom GTX Herren",
+          "Timberland 6-Inch Waterproof Herren"
+        ],
+        "amazon_de": [
+          "Merrell Moab 3 GTX Herren 41",
+          "ECCO Herren Leder Gore-Tex 41",
+          "Timberland 6 Inch Herren 41",
+          "Clarks Herren Leder 41",
+          "Salomon X Ultra GTX 41"
+        ],
+        "zalando_de": [
+          "Salomon Gore-Tex",
+          "New Balance 2002R",
+          "ASICS Gel-NYC",
+          "Timberland Waterproof",
+          "Dr. Martens 1460",
+          "ECCO Biom"
+        ],
+        "zalando_pl": [
+          "Salomon Gore-Tex",
+          "New Balance 2002R",
+          "Timberland męskie",
+          "ASICS Gel"
+        ],
+        "zalando_lounge": [
+          "Salomon",
+          "New Balance",
+          "ECCO",
+          "Timberland"
+        ],
+        "modivo_pl": [
+          "New Balance 2002R",
+          "Timberland męskie",
+          "Clarks męskie",
+          "Dr. Martens"
+        ],
+        "answear_pl": [
+          "Salomon męskie",
+          "New Balance 2002R",
+          "Timberland męskie",
+          "ASICS męskie"
+        ],
+        "aboutyou_de": [
+          "New Balance 2002R",
+          "Timberland Boots",
+          "Dr. Martens"
+        ],
+        "bestsecret": [
+          "ECCO men",
+          "Timberland men",
+          "New Balance men",
+          "Salomon men"
+        ],
+        "yoox": [
+          "New Balance 990 991",
+          "Salomon XT-6",
+          "Camper Clarks leather"
+        ],
+        "vinted_pl": [
+          "Salomon GTX 41",
+          "New Balance 2002R 41",
+          "Lowa GTX 41",
+          "Timberland 41"
+        ]
+      },
+      "must_include_any": [
+        "salomon",
+        "lowa",
+        "merrell",
+        "hoka",
+        "on running",
+        "cloud",
+        "ecco",
+        "timberland",
+        "clarks",
+        "martens",
+        "camper",
+        "geox",
+        "vagabond",
+        "new balance",
+        "asics",
+        "nike",
+        "adidas",
+        "saucony",
+        "vibram",
+        "gore-tex",
+        "gtx"
+      ],
+      "exclude_keywords": [
+        "women",
+        "woman",
+        "damen",
+        "damskie",
+        "жіночі",
+        "ladies",
+        "kids",
+        "kinder",
+        "junior",
+        "дитячі",
+        "insole",
+        "устілки",
+        "wkładki",
+        "laces",
+        "шнурки",
+        "socks",
+        "шкарпетки",
+        "slippers",
+        "тапочки",
+        "sandals",
+        "сандалі",
+        "flip flop",
+        "slides",
+        "шльопанці",
+        "spray",
+        "impregnat",
+        "cream",
+        "крем",
+        "brush",
+        "щітка",
+        "shoe tree",
+        "колодки"
+      ],
+      "expert_tiers": {
+        "S": [
+          {
+            "name": "Gore-Tex + Vibram / Full-Grain Leather / Made in USA-UK",
+            "pattern": "\\b(?:gore-?tex|gtx|vibram|megagrip|goodyear\\s+welt|made\\s+in\\s+(?:usa|uk)|990v\\d|991|993|renegade\\s+gtx|6-?inch\\s+premium|1460\\s+bex|full-?grain)\\b",
+            "score": 96.0,
+            "summary_uk": "Топ-конструкція: мембрана Gore-Tex, підошва Vibram, товста натуральна шкіра або NB Made in USA/UK"
+          },
+          {
+            "name": "Salomon / Lowa / ECCO Biom / Timberland / Dr. Martens",
+            "pattern": "\\b(?:salomon\\s+(?:xt-?6|x\\s*ultra|speedcross)|lowa|ecco\\s+biom|timberland|dr\\.?\\s*martens)\\b",
+            "score": 91.0,
+            "summary_uk": "Надійна інженерія підошви й довговічність на осінь/зиму та місто"
+          }
+        ],
+        "A": [
+          {
+            "name": "New Balance 2002R / 1906R / 574 & ASICS Gel / Hoka / Merrell / On",
+            "pattern": "\\b(?:new\\s+balance|asics\\s+gel|hoka|merrell|on\\s+running|saucony|clarks|camper|geox|vagabond)\\b",
+            "score": 86.0,
+            "summary_uk": "Комфортна щоденна амортизація й натуральні матеріали"
+          },
+          {
+            "name": "Nike / Adidas Originals",
+            "pattern": "\\b(?:nike|adidas)\\b",
+            "score": 80.0,
+            "summary_uk": "Перевірена класика, вигідно брати при знижках ≥40%"
+          }
+        ]
+      },
+      "tier_summary_uk": "🏆 S-клас (матеріал #1): Gore-Tex + Vibram (Salomon GTX, Lowa, Merrell Vibram, Hoka GTX), натуральна товста шкіра (Timberland 6-Inch, ECCO Biom, Dr. Martens, Clarks), NB 990/991/2002R GTX\n🥇 A-клас: NB 2002R/1906R/574, ASICS Gel-Kayano/NYC, Camper, Geox, Vagabond, Saucony, On Running"
     }
   ]
 }

@@ -487,7 +487,7 @@ def test_tasks_manifest_omron_asus_and_bat_crlf() -> None:
     assert "m7" in tonom["must_include_any"]
     assert "S" in tonom["expert_tiers"]
 
-    assert "TASK-MESH-008" in by_id
+    assert "TASK-MESH-008" not in by_id
     asus = by_id["TASK-ROUTER-ASUS"]
     assert asus["category"] == "wifi_router"
     assert "RT-AX86U Pro" in asus["canonical_mpns"]

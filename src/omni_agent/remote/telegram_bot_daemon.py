@@ -63,9 +63,23 @@ CHANNEL_LABELS: dict[str, str] = {
     "hotline": "Hotline 🇺🇦",
     "olx": "OLX 🇺🇦",
     "aliexpress": "AliExpress 🇨🇳",
+    "temu": "Temu 🟠",
     "amazon_de": "Amazon DE 🇩🇪",
     "idealo_de": "Idealo DE 🇩🇪",
     "ceneo_pl": "Ceneo PL 🇵🇱",
+    "zalando_de": "Zalando DE 🇩🇪",
+    "zalando_pl": "Zalando PL 🇵🇱",
+    "zalando_lounge": "Zalando Lounge 🇩🇪",
+    "modivo_pl": "Modivo PL 🇵🇱",
+    "eobuwie_pl": "Eobuwie PL 🇵🇱",
+    "bergfreunde_de": "Bergfreunde DE 🇩🇪",
+    "bergzeit_de": "Bergzeit DE 🇩🇪",
+    "answear_pl": "Answear PL 🇵🇱",
+    "bestsecret": "BestSecret 🇪🇺",
+    "aboutyou_de": "AboutYou DE 🇩🇪",
+    "asos": "ASOS 🇪🇺",
+    "yoox": "YOOX 🇮🇹",
+    "vinted_pl": "Vinted PL (NWT) 🇵🇱",
     "allegro": "Allegro 🇵🇱",
     "ebay": "eBay 🌍",
     "telegram_promo": "Telegram 🇺🇦",
@@ -595,7 +609,16 @@ class TelegramRelayDaemon:
             manifest_task = self._get_task_from_manifest(task_id)
             if manifest_task:
                 t_dict = bundle["task"]
-                for fld in ("channels", "expert_tiers", "tier_summary_uk", "next_tier_benefit_uk", "must_include_any"):
+                for fld in (
+                    "channels",
+                    "expert_tiers",
+                    "tier_summary_uk",
+                    "next_tier_benefit_uk",
+                    "must_include_any",
+                    "short_label",
+                    "size_spec",
+                    "deal_radar",
+                ):
                     if not t_dict.get(fld) and manifest_task.get(fld):
                         t_dict[fld] = manifest_task[fld]
         return bundle
@@ -2428,6 +2451,8 @@ class TelegramRelayDaemon:
                 prof_path = Path(prof_raw).expanduser()
                 if prof_path.is_dir():
                     cmd.extend(["--chrome-profile", str(prof_path.resolve())])
+            if os.environ.get("OMNI_INTERACTIVE_BROWSER", "0").strip().lower() in ("1", "true", "yes", "on"):
+                cmd.append("--interactive-browser")
 
             child_env = {
                 **os.environ,
@@ -2443,9 +2468,54 @@ class TelegramRelayDaemon:
                 errors="replace",
                 env=child_env,
             )
-            out_text, _ = await asyncio.to_thread(self._active_proc.communicate)
-            rc = self._active_proc.returncode
-            self._active_proc = None
+
+            pause_sig_path = Path(os.environ.get("OMNI_CAPTCHA_PAUSE_SIGNAL") or "data/captcha_pause.json")
+            watcher_stop = asyncio.Event()
+
+            async def _watch_captcha_pause() -> None:
+                notified_key = ""
+                while not watcher_stop.is_set():
+                    try:
+                        if pause_sig_path.exists():
+                            sig = json.loads(pause_sig_path.read_text(encoding="utf-8"))
+                            sig_key = f"{sig.get('channel')}|{sig.get('started_at')}"
+                            if sig.get("status") == "WAITING_FOR_HUMAN" and sig_key != notified_key:
+                                notified_key = sig_key
+                                ch_n = CHANNEL_LABELS.get(str(sig.get("channel") or "").lower(), str(sig.get("channel") or ""))
+                                await self.send_message(
+                                    chat_id,
+                                    f"⏸ <b>Потрібна капча / вхід на {_esc(ch_n)}</b>\n"
+                                    "Відкрийте вікно <b>Chrome</b> на ноутбуці й пройдіть перевірку — "
+                                    "щойно з'являться товари, бот сам забере сторінку (без Ctrl+S) і продовжить пошук!",
+                                    parse_mode="HTML",
+                                )
+                        elif notified_key:
+                            ch_prev = notified_key.split("|", 1)[0]
+                            notified_key = ""
+                            ch_n = CHANNEL_LABELS.get(ch_prev.lower(), ch_prev)
+                            await self.send_message(
+                                chat_id,
+                                f"✅ <b>Капчу на {_esc(ch_n)} пройдено</b> — забираю результати і продовжую!",
+                                parse_mode="HTML",
+                            )
+                    except Exception:
+                        pass
+                    try:
+                        await asyncio.wait_for(watcher_stop.wait(), timeout=2.0)
+                    except asyncio.TimeoutError:
+                        pass
+
+            watcher_task = asyncio.create_task(_watch_captcha_pause())
+            try:
+                out_text, _ = await asyncio.to_thread(self._active_proc.communicate)
+                rc = self._active_proc.returncode
+                self._active_proc = None
+            finally:
+                watcher_stop.set()
+                try:
+                    await watcher_task
+                except Exception:
+                    pass
             try:
                 from omni_agent.core.pipeline_telemetry import sanitize_harvester_log_tail
 
@@ -2505,6 +2575,8 @@ class TelegramRelayDaemon:
                     f"✅ {'Швидка розвідка' if fast_scout else 'Оновлено ціни'} для {len(bundles)} товар(ів) "
                     f"о {now_str} (стор.: {pages_n}, {total_elapsed}с)"
                 )
+                # Sprint 24: Instant super-deal alerts (>=45% off on trusted channels, size-checked)
+                await self._dispatch_instant_super_deals(chat_id, bundles)
                 if not silent_no_change:
                     for b in bundles[:6]:
                         await self.send_task_card(chat_id, b, max_offers=10)
@@ -3351,6 +3423,62 @@ class TelegramRelayDaemon:
             await self.send_tasks_menu(chat_id)
             return
 
+        if data.startswith("fb:"):
+            parts = data.split(":", 2)
+            if len(parts) == 3:
+                _, action, oid = parts
+                from omni_agent.core.preference_learner import PreferenceLearner
+                from omni_agent.storage.sqlite_store import SQLiteStore
+
+                store = SQLiteStore(self.db_path)
+                try:
+                    row = store._conn.execute(
+                        "SELECT task_id, channel, title, offer_json FROM offers_current WHERE offer_id = ?",
+                        (oid,),
+                    ).fetchone()
+                    tid = str(row["task_id"]) if row else ""
+                    ch = str(row["channel"]) if row else ""
+                    title = str(row["title"]) if row else oid
+                    raw_obj = json.loads(row["offer_json"]) if (row and row["offer_json"]) else {}
+                    specs = raw_obj.get("specs") or {}
+                    landed_uah = float((raw_obj.get("landed_cost") or {}).get("realistic_landed_uah") or 0.0) or None
+                    task_obj = self._get_task_from_manifest(tid) if tid else None
+                    cat = str((task_obj or {}).get("category") or "general")
+                    learner = PreferenceLearner(store)
+                    learner.record_feedback(
+                        offer_id=oid,
+                        action=action,
+                        task_id=tid,
+                        category=cat,
+                        channel=ch,
+                        title=title,
+                        brand=str(specs.get("expert_brand") or ""),
+                        price_uah=landed_uah,
+                        specs=specs,
+                    )
+                finally:
+                    store.close()
+                ack_map = {
+                    "like": "🔥 Запам'ятав! Буду піднімати схожі матеріали й бренди",
+                    "dislike_style": "👎 Запам'ятав — буду відсівати такий стиль",
+                    "bad_size": "📏 Приховав і врахував по розміру",
+                    "too_expensive": "🏷 Запам'ятав ціновий орієнтир",
+                }
+                await self.answer_callback(callback_id, ack_map.get(action, "✅ Враховано"))
+                return
+
+        if data == "fb_reset":
+            from omni_agent.storage.sqlite_store import SQLiteStore
+
+            store = SQLiteStore(self.db_path)
+            try:
+                cnt = store.clear_preference_feedback()
+            finally:
+                store.close()
+            await self.answer_callback(callback_id, f"🗑 Скинуто {cnt} оцінок")
+            await self.send_message(chat_id, f"🗑 Профіль смаку очищено (видалено <code>{cnt}</code> оцінок).", parse_mode="HTML")
+            return
+
         if data.startswith("harvest_ch:"):
             parts = data.split(":", 2)
             if len(parts) == 3:
@@ -4114,6 +4242,32 @@ class TelegramRelayDaemon:
             await self.send_tasks_menu(chat_id)
             return ""
 
+        if cmd == "/digest":
+            await self.send_wardrobe_evening_digest(chat_id)
+            return ""
+
+        if cmd == "/taste":
+            from omni_agent.core.preference_learner import PreferenceLearner
+            from omni_agent.storage.sqlite_store import SQLiteStore
+
+            store = SQLiteStore(self.db_path)
+            try:
+                summary = PreferenceLearner(store).summarize_taste_profile_uk()
+            finally:
+                store.close()
+            await self.send_message(
+                chat_id,
+                summary,
+                parse_mode="HTML",
+                reply_markup={
+                    "inline_keyboard": [
+                        [{"text": "🌙 Топ-5 гардеробу зараз", "callback_data": "tasks"}],
+                        [{"text": "🗑 Скинути профіль смаку", "callback_data": "fb_reset"}],
+                    ]
+                },
+            )
+            return ""
+
         if cmd == "/add":
             if not arg:
                 self._awaiting_add_chats.add(chat_id)
@@ -4404,12 +4558,114 @@ class TelegramRelayDaemon:
         except Exception:
             return None
 
+    async def _dispatch_instant_super_deals(self, chat_id: int, bundles: list[dict[str, Any]]) -> int:
+        """Send immediate Telegram alerts for >=45% super-deals on trusted channels with feedback buttons."""
+        if not bundles:
+            return 0
+        try:
+            from omni_agent.core.deal_radar import (
+                build_feedback_keyboard,
+                evaluate_wardrobe_deals,
+                format_instant_deal_alert_html,
+            )
+            from omni_agent.storage.sqlite_store import SQLiteStore
+
+            min_disc = float(os.environ.get("OMNI_INSTANT_DEAL_MIN_PCT", "45") or 45)
+            store = SQLiteStore(self.db_path)
+            sent_n = 0
+            try:
+                res = evaluate_wardrobe_deals(bundles, store, instant_discount_min=min_disc, only_wardrobe=True)
+                for deal in res.get("instant_super_deals") or []:
+                    await self.send_message(
+                        chat_id,
+                        format_instant_deal_alert_html(deal),
+                        parse_mode="HTML",
+                        reply_markup=build_feedback_keyboard(deal["offer_id"], deal["task_id"]),
+                    )
+                    store.mark_deal_alert_sent(
+                        alert_key=deal["alert_key"],
+                        offer_id=deal["offer_id"],
+                        task_id=deal["task_id"],
+                        alert_type="instant",
+                        discount_pct=deal.get("discount_pct"),
+                        landed_uah=deal.get("landed_uah"),
+                    )
+                    sent_n += 1
+            finally:
+                store.close()
+            return sent_n
+        except Exception:
+            return 0
+
+    async def send_wardrobe_evening_digest(self, chat_id: int, *, top_n: int = 5) -> int:
+        """Compile Top-5 wardrobe deals across active wardrobe tasks and send evening digest with feedback buttons."""
+        from omni_agent.core.deal_radar import (
+            build_feedback_keyboard,
+            evaluate_wardrobe_deals,
+            format_evening_digest_html,
+        )
+        from omni_agent.storage.sqlite_store import SQLiteStore
+
+        manifest = self._load_tasks_manifest()
+        bundles: list[dict[str, Any]] = []
+        for t in manifest.get("tasks") or []:
+            tid = str(t.get("task_id") or "")
+            if not tid:
+                continue
+            b = self._get_bundle_from_db(tid)
+            if b:
+                bundles.append(b)
+
+        store = SQLiteStore(self.db_path)
+        try:
+            res = evaluate_wardrobe_deals(bundles, store, top_n=top_n, only_wardrobe=True)
+            deals = res.get("evening_digest_top") or []
+        finally:
+            store.close()
+
+        await self.send_message(
+            chat_id,
+            format_evening_digest_html(deals),
+            parse_mode="HTML",
+            reply_markup=MAIN_MENU_KEYBOARD,
+        )
+        # Send compact feedback keyboards for top deals so user can train the model in 1 tap
+        for d in deals[:3]:
+            btn_label = f"{d.get('task_label')}: {d.get('title', '')[:60]} ({_fmt_uah(d['landed_uah'])})"
+            await self.send_message(
+                chat_id,
+                f"🎯 <b>Оцінка:</b> {_esc(btn_label)}",
+                parse_mode="HTML",
+                reply_markup=build_feedback_keyboard(d["offer_id"], d["task_id"]),
+            )
+        return len(deals)
+
+    async def _maybe_send_evening_digest_tick(self) -> bool:
+        """Fire once per local calendar day at OMNI_DIGEST_HOUR (default 20:00) if wardrobe deals exist."""
+        if not self.allowed_chat_ids:
+            return False
+        if os.environ.get("OMNI_ENABLE_EVENING_DIGEST", "1").strip().lower() not in ("1", "true", "yes", "on"):
+            return False
+        now_local = datetime.now()
+        target_hour = int(os.environ.get("OMNI_DIGEST_HOUR", "20") or 20)
+        today_key = now_local.strftime("%Y-%m-%d")
+        if now_local.hour < target_hour or getattr(self, "_last_evening_digest_date", "") == today_key:
+            return False
+        self._last_evening_digest_date = today_key
+        primary_chat = sorted(self.allowed_chat_ids)[0]
+        try:
+            cnt = await self.send_wardrobe_evening_digest(primary_chat, top_n=5)
+            return cnt > 0
+        except Exception:
+            return False
+
     async def _tick_research_scheduler(self) -> bool:
         """
         Periodically advance one background multi-wave research job from `ResearchJobQueue`
         when `OMNI_ENABLE_BG_RESEARCH=1`, no harvest is currently running, and Power Manager allows.
         Returns True if a background wave was triggered, False otherwise.
         """
+        await self._maybe_send_evening_digest_tick()
         if os.environ.get("OMNI_ENABLE_BG_RESEARCH", "0").strip().lower() not in ("1", "true", "yes"):
             return False
         if not self.allowed_chat_ids:

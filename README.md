@@ -4,6 +4,20 @@
 
 ---
 
+## Що нового у `v2.2` (Sprint 23–24)
+
+- **Interactive Browser Hub із живою паузою на капчу (Sprint 23, `core/interactive_browser.py`):**
+  - `local_relay/OPEN_OMNI_CHROME.bat` запускає Chrome із `--remote-debugging-port=9222` та профілем `data/chrome_profile`: Playwright підключається по CDP без `CHROME_PROFILE_LOCKED`, а сесії/cookies залишаються живими.
+  - При появі капчі чи запиту входу харвестер ставить паузу, шле миттєве повідомлення в Telegram (*«⏸ Потрібна капча на …»*), пасивно чекає доки ви пройдете її у вікні Chrome, і **сам забирає DOM прямо з пам'яті браузера (без ручного Ctrl+S)**!
+- **14 декларативних EU/Temu маркетплейсів без дублювання коду (Sprint 23):**
+  - Єдиний універсальний рушій `DECLARATIVE_MARKETPLACES` у `local_relay/omni_residential_harvester.py` (stdlib-only) підтримує `temu`, `zalando_de`, `zalando_pl`, `zalando_lounge`, `modivo_pl`, `eobuwie_pl`, `bergfreunde_de`, `bergzeit_de`, `answear_pl`, `bestsecret`, `aboutyou_de`, `asos`, `yoox`, `vinted_pl` (NWT only) із JSON-LD / DOM-парсингом, автоматичним розрахунком `discount_pct` та фільтрами розмірів `size_filters`.
+- **Wardrobe Deal Radar + Online PreferenceLearner (Sprint 24, `core/deal_radar.py`, `core/preference_learner.py`):**
+  - Персональні задачі гардеробу з точними параметрами розмірів (`size_spec`) і пріоритетом якості матеріалів (`Selvedge / 100% бавовна`, `Gore-Tex / 700–800 fill пух / вощена бавовна`, `Gore-Tex / Vibram / натуральна шкіра`).
+  - **Миттєвий Telegram-алерт** при супер-знижці **≥45%** на надійному каналі + **щоденний вечірній дайджест Топ-5 о 20:00** (`/digest`, `OMNI_DIGEST_HOUR=20`).
+  - **Навчання на ваших відповідях:** 4 inline-кнопки (`🔥 Цікаво`, `👎 Не стиль`, `📏 Не розмір`, `🏷 Дорого`) зберігаються у SQLite (`user_preference_feedback`) і динамічно коригують рейтинг брендів, матеріалів, крою, кольорів та ціни. Прозорий перегляд і скидання профілю: `/taste`.
+
+---
+
 ## Що нового у `v2.1` (Sprint 19–22)
 
 - **Big 4 Reliability Overhaul (Sprint 19):**

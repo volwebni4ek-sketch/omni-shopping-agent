@@ -3043,6 +3043,616 @@ def harvest_amazon_de(
 
 
 # ---------------------------------------------------------------------------
+# Sprint 23: Declarative EU & Global Marketplace Engine (Zero-Duplication)
+# ---------------------------------------------------------------------------
+
+_INTERACTIVE_BROWSER_ENABLED: bool = os.environ.get("OMNI_INTERACTIVE_BROWSER", "0").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
+
+DECLARATIVE_MARKETPLACES: dict[str, dict[str, Any]] = {
+    "temu": {
+        "store_name": "Temu",
+        "base_url": "https://www.temu.com",
+        "search_template": "https://www.temu.com/search_result.html?search_key={q}",
+        "domain_markers": ("temu.com",),
+        "currency": "USD",
+        "route_country": "CN",
+        "trust_tier": 2,
+        "delivery_days": 10,
+        "lang": "en",
+        "needs_interactive": True,
+        "product_href_re": r"(?:/goods\.html|/[^/]+-g-\d+\.html)",
+    },
+    "zalando_de": {
+        "store_name": "Zalando.de (NP Shopping DE)",
+        "base_url": "https://www.zalando.de",
+        "search_template": "https://www.zalando.de/herren/?q={q}&order=sale",
+        "domain_markers": ("zalando.de",),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 8,
+        "lang": "de",
+        "needs_interactive": True,
+        "product_href_re": r"\.html(?:$|\?)",
+    },
+    "zalando_pl": {
+        "store_name": "Zalando.pl (NP Shopping PL)",
+        "base_url": "https://www.zalando.pl",
+        "search_template": "https://www.zalando.pl/mezczyzni/?q={q}&order=sale",
+        "domain_markers": ("zalando.pl",),
+        "currency": "PLN",
+        "route_country": "PL",
+        "trust_tier": 1,
+        "delivery_days": 6,
+        "lang": "pl",
+        "needs_interactive": True,
+        "product_href_re": r"\.html(?:$|\?)",
+    },
+    "zalando_lounge": {
+        "store_name": "Lounge by Zalando (DE Outlet)",
+        "base_url": "https://www.zalando-lounge.de",
+        "search_template": "https://www.zalando-lounge.de/campaigns?q={q}",
+        "domain_markers": ("zalando-lounge.de", "zalando-lounge.pl", "lounge by zalando"),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 10,
+        "lang": "de",
+        "needs_interactive": True,
+        "product_href_re": r"/(?:campaigns|articles)/",
+    },
+    "modivo_pl": {
+        "store_name": "Modivo.pl (NP Shopping PL)",
+        "base_url": "https://modivo.pl",
+        "search_template": "https://modivo.pl/c/mezczyzni?q={q}&sort=discount_desc",
+        "domain_markers": ("modivo.pl", "modivo.ua"),
+        "currency": "PLN",
+        "route_country": "PL",
+        "trust_tier": 1,
+        "delivery_days": 6,
+        "lang": "pl",
+        "needs_interactive": False,
+        "product_href_re": r"/p/",
+    },
+    "eobuwie_pl": {
+        "store_name": "Eobuwie.pl (NP Shopping PL)",
+        "base_url": "https://eobuwie.com.pl",
+        "search_template": "https://eobuwie.com.pl/c/meskie?q={q}&sort=discount_desc",
+        "domain_markers": ("eobuwie.com.pl", "eobuv.com.ua"),
+        "currency": "PLN",
+        "route_country": "PL",
+        "trust_tier": 1,
+        "delivery_days": 6,
+        "lang": "pl",
+        "needs_interactive": False,
+        "product_href_re": r"/p/",
+    },
+    "bergfreunde_de": {
+        "store_name": "Bergfreunde.de (NP Shopping DE)",
+        "base_url": "https://www.bergfreunde.de",
+        "search_template": "https://www.bergfreunde.de/suche/?searchparam={q}&gender=maenner",
+        "domain_markers": ("bergfreunde.de",),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 8,
+        "lang": "de",
+        "needs_interactive": False,
+        "product_href_re": r"bergfreunde\.de/[a-z0-9-]+-[a-z0-9-]+/",
+    },
+    "bergzeit_de": {
+        "store_name": "Bergzeit.de (NP Shopping DE)",
+        "base_url": "https://www.bergzeit.de",
+        "search_template": "https://www.bergzeit.de/suche/?q={q}",
+        "domain_markers": ("bergzeit.de",),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 8,
+        "lang": "de",
+        "needs_interactive": False,
+        "product_href_re": r"/p/",
+    },
+    "answear_pl": {
+        "store_name": "Answear.pl (NP Shopping PL)",
+        "base_url": "https://answear.com",
+        "search_template": "https://answear.com/k/on?q={q}&sort=discount_desc",
+        "domain_markers": ("answear.com", "answear.ua"),
+        "currency": "PLN",
+        "route_country": "PL",
+        "trust_tier": 1,
+        "delivery_days": 6,
+        "lang": "pl",
+        "needs_interactive": False,
+        "product_href_re": r"/p/",
+    },
+    "bestsecret": {
+        "store_name": "BestSecret (EU Outlet)",
+        "base_url": "https://www.bestsecret.com",
+        "search_template": "https://www.bestsecret.com/search.htm?q={q}&gender=MALE",
+        "domain_markers": ("bestsecret.com",),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 9,
+        "lang": "en",
+        "needs_interactive": True,
+        "product_href_re": r"/product\.htm",
+    },
+    "aboutyou_de": {
+        "store_name": "AboutYou.de (NP Shopping DE)",
+        "base_url": "https://www.aboutyou.de",
+        "search_template": "https://www.aboutyou.de/suche?term={q}&category=20202",
+        "domain_markers": ("aboutyou.de", "aboutyou.pl"),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 8,
+        "lang": "de",
+        "needs_interactive": False,
+        "product_href_re": r"/p/",
+    },
+    "asos": {
+        "store_name": "ASOS (Direct / EU)",
+        "base_url": "https://www.asos.com",
+        "search_template": "https://www.asos.com/de/herren/search/?q={q}&sort=pricedesc",
+        "domain_markers": ("asos.com",),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 9,
+        "lang": "en",
+        "needs_interactive": True,
+        "product_href_re": r"/prd/\d+",
+    },
+    "yoox": {
+        "store_name": "YOOX (EU Outlet)",
+        "base_url": "https://www.yoox.com",
+        "search_template": "https://www.yoox.com/de/herren/shoponline?textsearch={q}",
+        "domain_markers": ("yoox.com",),
+        "currency": "EUR",
+        "route_country": "DE",
+        "trust_tier": 1,
+        "delivery_days": 9,
+        "lang": "en",
+        "needs_interactive": False,
+        "product_href_re": r"/item\.asp|/men/",
+    },
+    "vinted_pl": {
+        "store_name": "Vinted.pl (NWT / Нове з бірками)",
+        "base_url": "https://www.vinted.pl",
+        "search_template": "https://www.vinted.pl/catalog?search_text={q}&status_ids[]=6&order=price_low_to_high",
+        "domain_markers": ("vinted.pl", "vinted.de"),
+        "currency": "PLN",
+        "route_country": "PL",
+        "trust_tier": 2,
+        "delivery_days": 7,
+        "lang": "pl",
+        "needs_interactive": True,
+        "product_href_re": r"/items/\d+",
+    },
+}
+
+_DECL_PRICE_WITH_CUR_RE = re.compile(
+    r"(?:(?:€|EUR)\s*(\d[\d\s.,]{0,8})|(\d[\d\s.,]{0,8})\s*(?:€|EUR|zł|PLN|USD|\$|₴|грн))",
+    re.I,
+)
+_DECL_OLD_PRICE_RE = re.compile(
+    r"(?:<(?:del|s)\b[^>]*>|(?:old-?price|uvp|rrp|was|regular-?price|original-?price|strikethrough)[^0-9]{0,25})([\d\s.,]{2,10})",
+    re.I,
+)
+
+
+def _fetch_via_interactive_browser(
+    url: str,
+    channel: str,
+    *,
+    timeout_sec: float = 180.0,
+) -> tuple[str, str]:
+    """Invoke the local Playwright/CDP interactive bridge (with human CAPTCHA pause) via stdlib subprocess."""
+    import tempfile
+
+    tmp_path = Path(tempfile.gettempdir()) / f"omni_ib_{channel}_{abs(hash(url)) % 10_000_000}.html"
+    try:
+        cmd = [
+            sys.executable,
+            "-m",
+            "omni_agent.core.interactive_browser",
+            "--url",
+            url,
+            "--channel",
+            channel,
+            "--timeout",
+            str(int(timeout_sec)),
+            "--out-html",
+            str(tmp_path),
+        ]
+        if _ACTIVE_CHROME_PROFILE:
+            cmd.extend(["--profile", _ACTIVE_CHROME_PROFILE])
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec + 25.0,
+        )
+        meta: dict[str, Any] = {}
+        for line in reversed((proc.stdout or "").splitlines()):
+            line_s = line.strip()
+            if line_s.startswith("{") and line_s.endswith("}"):
+                try:
+                    meta = json.loads(line_s)
+                    break
+                except Exception:
+                    pass
+        status = str(meta.get("status") or ("OK" if proc.returncode == 0 else "ERROR"))
+        html_out = tmp_path.read_text(encoding="utf-8", errors="ignore") if tmp_path.exists() else ""
+        return html_out, status
+    except Exception:
+        return "", "INTERACTIVE_BRIDGE_ERROR"
+    finally:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except Exception:
+            pass
+
+
+def _extract_discount_and_rrp(snippet: str, cur_price: float) -> tuple[Optional[float], Optional[float]]:
+    """Extract (original_price_raw, discount_pct) from an HTML snippet containing strikethrough/RRP price."""
+    if not snippet or cur_price <= 0:
+        return None, None
+    m_old = _DECL_OLD_PRICE_RE.search(snippet)
+    if m_old:
+        orig = parse_price_value(m_old.group(1))
+        if orig and orig > cur_price * 1.05 and orig <= cur_price * 6.0:
+            pct = round((1.0 - cur_price / orig) * 100.0, 1)
+            return orig, pct
+    m_pct = re.search(r"-\s*(\d{2})\s*%", snippet)
+    if m_pct:
+        pct = float(m_pct.group(1))
+        if 10.0 <= pct <= 85.0:
+            orig = round(cur_price / (1.0 - pct / 100.0), 2)
+            return orig, pct
+    return None, None
+
+
+def parse_declarative_marketplace_html(
+    html_text: str,
+    task: dict[str, Any],
+    search_url: str,
+    channel: str,
+) -> tuple[list[dict[str, Any]], Optional[dict[str, Any]]]:
+    """Universal zero-duplication parser for any marketplace in DECLARATIVE_MARKETPLACES."""
+    import html as _html_mod
+
+    spec = DECLARATIVE_MARKETPLACES.get(channel)
+    if not spec:
+        return [], None
+
+    task_id = str(task.get("task_id") or "")
+    base_url = spec["base_url"]
+    default_cur = spec["currency"]
+    route = spec["route_country"]
+    store_name = spec["store_name"]
+    trust_tier = int(spec.get("trust_tier", 1))
+    delivery_days = int(spec.get("delivery_days", 8))
+
+    if not html_text or is_antibot_challenge(200, html_text):
+        return [], _make_manual_link(
+            task,
+            channel=channel,
+            route_country=route,
+            currency=default_cur,
+            reason_status="INTERACTIVE_LOGIN_OR_CAPTCHA",
+            direct_search_url=search_url,
+        )
+
+    offers: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+
+    def _add_offer(
+        title: str,
+        url: str,
+        price_val: float,
+        currency: str,
+        *,
+        image_url: str = "",
+        orig_price: Optional[float] = None,
+        discount_pct: Optional[float] = None,
+        source: str = "declarative_dom",
+        raw_snippet: str = "",
+    ) -> None:
+        t_clean = re.sub(r"\s+", " ", _html_mod.unescape(title or "")).strip()
+        if len(t_clean) < 4 or price_val <= 0:
+            return
+        u_clean = (url or "").strip()
+        if u_clean.startswith("//"):
+            u_clean = f"https:{u_clean}"
+        elif u_clean.startswith("/"):
+            u_clean = f"{base_url.rstrip('/')}{u_clean}"
+        if not u_clean.startswith("http") or u_clean in seen_urls:
+            return
+        if not is_direct_product_url(u_clean, channel):
+            return
+        seen_urls.add(u_clean)
+        cur_u = (currency or default_cur).strip().upper()
+        if cur_u == "€":
+            cur_u = "EUR"
+        elif cur_u in ("ZŁ", "ZL"):
+            cur_u = "PLN"
+        elif cur_u == "$":
+            cur_u = "USD"
+        oid = f"{channel}_{hashlib.sha1(u_clean.encode('utf-8')).hexdigest()[:10]}"
+        specs_d: dict[str, Any] = {"source": source, "forwarder_hint": f"NP Shopping {route}" if route in ("DE", "PL") else "Direct"}
+        if orig_price and orig_price > price_val:
+            specs_d["original_price_raw"] = round(orig_price, 2)
+        if discount_pct and discount_pct > 0:
+            specs_d["discount_pct"] = round(discount_pct, 1)
+        offers.append(
+            {
+                "offer_id": oid,
+                "task_id": task_id,
+                "channel": channel,
+                "route_country": route,
+                "store_name": store_name,
+                "trust_tier": trust_tier,
+                "title": t_clean[:220],
+                "url": u_clean,
+                "image_url": image_url or "",
+                "price_raw": round(float(price_val), 2),
+                "currency": cur_u,
+                "shipping_raw": 0.0,
+                "raw_price_snippet": raw_snippet or f"{price_val:.2f} {cur_u}",
+                "raw_condition": "Нове з бірками" if channel == "vinted_pl" else "Нове",
+                "in_stock": True,
+                "delivery_days": delivery_days,
+                "warranty_months": 12 if trust_tier == 1 else 0,
+                "specs": specs_d,
+            }
+        )
+
+    # 1. Universal JSON-LD extractor (Product / ItemList)
+    for m_ld in re.finditer(
+        r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+        html_text,
+        re.I | re.S,
+    ):
+        try:
+            payload = json.loads(_html_mod.unescape(m_ld.group(1)).strip())
+        except Exception:
+            continue
+        nodes = payload if isinstance(payload, list) else [payload]
+        expanded: list[dict[str, Any]] = []
+        for nd in nodes:
+            if not isinstance(nd, dict):
+                continue
+            if nd.get("@type") == "ItemList" and isinstance(nd.get("itemListElement"), list):
+                for el in nd["itemListElement"]:
+                    if isinstance(el, dict):
+                        item = el.get("item") if isinstance(el.get("item"), dict) else el
+                        if isinstance(item, dict):
+                            expanded.append(item)
+            elif isinstance(nd.get("@graph"), list):
+                for g in nd["@graph"]:
+                    if isinstance(g, dict):
+                        expanded.append(g)
+            else:
+                expanded.append(nd)
+        for item in expanded:
+            if item.get("@type") not in ("Product", None):
+                continue
+            name = str(item.get("name") or "").strip()
+            url = str(item.get("url") or "").strip()
+            off_node = item.get("offers")
+            if isinstance(off_node, list) and off_node:
+                off_node = off_node[0]
+            if not isinstance(off_node, dict):
+                continue
+            price_val = parse_price_value(str(off_node.get("price") or off_node.get("lowPrice") or ""))
+            if not price_val or price_val <= 0:
+                continue
+            cur = str(off_node.get("priceCurrency") or default_cur)
+            high_val = parse_price_value(str(off_node.get("highPrice") or off_node.get("originalPrice") or ""))
+            disc_pct = round((1.0 - price_val / high_val) * 100.0, 1) if (high_val and high_val > price_val * 1.05) else None
+            img = item.get("image")
+            if isinstance(img, list):
+                img = img[0] if img else ""
+            if isinstance(img, dict):
+                img = img.get("url") or ""
+            _add_offer(
+                name,
+                url or str(off_node.get("url") or ""),
+                price_val,
+                cur,
+                image_url=str(img or ""),
+                orig_price=high_val if disc_pct else None,
+                discount_pct=disc_pct,
+                source="declarative_json_ld",
+            )
+
+    # 2. Universal DOM anchor + price + strikethrough RRP extractor
+    if len(offers) < 4:
+        href_re = re.compile(spec.get("product_href_re") or r"/", re.I)
+        dom = parse_dom(html_text)
+        parent_map: dict[int, Any] = {}
+        stack = [dom]
+        while stack:
+            cur_n = stack.pop()
+            for ch_n in getattr(cur_n, "children", ()):
+                parent_map[id(ch_n)] = cur_n
+                stack.append(ch_n)
+        for a in dom.find_all("a", predicate=lambda n: bool(n.attr("href"))):
+            href = a.attr("href").strip()
+            if not href_re.search(href):
+                continue
+            par = parent_map.get(id(a))
+            card_node = par if (par is not None and len(par.get_text(" ", strip=True)) < 500) else a
+            card_text = card_node.get_text(" ", strip=True)
+            if len(card_text) < 6:
+                continue
+            sale_prices: list[tuple[float, str]] = []
+            old_prices: list[float] = []
+            c_stack = [card_node]
+            while c_stack:
+                cn = c_stack.pop()
+                cn_tag = (getattr(cn, "tag", "") or "").lower()
+                cn_children = getattr(cn, "children", ()) or ()
+                if cn_children:
+                    for ch_c in cn_children:
+                        c_stack.append(ch_c)
+                    continue
+                leaf_txt = cn.get_text(" ", strip=True)
+                if not leaf_txt:
+                    continue
+                for m_p in _DECL_PRICE_WITH_CUR_RE.finditer(leaf_txt):
+                    raw_num = m_p.group(1) or m_p.group(2) or ""
+                    pv = parse_price_value(raw_num)
+                    if not pv or pv <= 0:
+                        continue
+                    if cn_tag in ("del", "s", "strike"):
+                        old_prices.append(pv)
+                    else:
+                        sale_prices.append((pv, m_p.group(0)))
+            if not sale_prices:
+                # Fallback if price is direct text on card_node
+                for m_p in _DECL_PRICE_WITH_CUR_RE.finditer(card_text):
+                    raw_num = m_p.group(1) or m_p.group(2) or ""
+                    pv = parse_price_value(raw_num)
+                    if pv and pv > 0:
+                        sale_prices.append((pv, m_p.group(0)))
+            if not sale_prices:
+                continue
+            sale_prices.sort(key=lambda x: x[0])
+            p_val, p_snip = sale_prices[0]
+            orig_p: Optional[float] = max(old_prices) if old_prices else None
+            if orig_p is None and len(sale_prices) >= 2 and sale_prices[-1][0] > p_val * 1.05:
+                orig_p = sale_prices[-1][0]
+            disc_p: Optional[float] = (
+                round((1.0 - p_val / orig_p) * 100.0, 1)
+                if (orig_p and orig_p > p_val * 1.05 and orig_p <= p_val * 6.0)
+                else None
+            )
+            if disc_p is None:
+                orig_p, disc_p = _extract_discount_and_rrp(card_text, p_val)
+            title_cand = a.attr("title") or a.attr("aria-label") or a.get_text(" ", strip=True) or card_text
+            title_cand = _DECL_PRICE_WITH_CUR_RE.sub("", title_cand).strip(" -|•")
+            if len(title_cand) < 4:
+                title_cand = _DECL_PRICE_WITH_CUR_RE.sub("", card_text).strip(" -|•")[:140]
+            img_node = card_node.find("img")
+            img_u = (img_node.attr("src") or img_node.attr("data-src") or "") if img_node else ""
+            _add_offer(
+                title_cand,
+                href,
+                p_val,
+                default_cur,
+                image_url=img_u,
+                orig_price=orig_p,
+                discount_pct=disc_p,
+                source="declarative_dom",
+                raw_snippet=p_snip,
+            )
+            if len(offers) >= 30:
+                break
+
+    if not offers:
+        return [], _make_manual_link(
+            task,
+            channel=channel,
+            route_country=route,
+            currency=default_cur,
+            reason_status="EMPTY_OR_DYNAMIC_DOM",
+            direct_search_url=search_url,
+        )
+    return offers, None
+
+
+def harvest_declarative_marketplace(
+    task: dict[str, Any],
+    query: str,
+    channel: str,
+    *,
+    use_chrome: bool = False,
+    chrome_path: Optional[str] = None,
+    timeout: float = 15.0,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Generic harvester for all EU wardrobe & Temu marketplaces with optional interactive browser pause."""
+    spec = DECLARATIVE_MARKETPLACES.get(channel)
+    if not spec:
+        return [], []
+    clean_q = _sanitize_query(query)
+    if not clean_q:
+        return [], []
+
+    search_url = spec["search_template"].format(q=urllib.parse.quote_plus(clean_q))
+    size_filters = task.get("size_filters") if isinstance(task.get("size_filters"), dict) else {}
+    extra_qs = str(size_filters.get(channel) or "").strip()
+    if extra_qs:
+        sep = "&" if "?" in search_url else "?"
+        search_url = f"{search_url}{sep}{extra_qs.lstrip('&?')}"
+
+    html_body = ""
+    interactive_on = _INTERACTIVE_BROWSER_ENABLED or os.environ.get("OMNI_INTERACTIVE_BROWSER", "0").strip().lower() in ("1", "true", "yes")
+
+    # 1. If interactive browser is explicitly enabled AND channel requires live login/cookies, use it first
+    if interactive_on and spec.get("needs_interactive"):
+        html_body, ib_status = _fetch_via_interactive_browser(search_url, channel)
+        if html_body and ib_status == "OK":
+            offs, ml = parse_declarative_marketplace_html(html_body, task, search_url, channel)
+            if offs:
+                return offs, []
+
+    # 2. Clean HTTP fetch (fast, zero-browser overhead for Bergfreunde/Modivo/Eobuwie/Answear/AboutYou/YOOX)
+    if not html_body:
+        status, body, _ = http_get(
+            search_url,
+            timeout=timeout,
+            headers={"Accept-Language": "de-DE,de;q=0.9,pl;q=0.8,en;q=0.7"},
+        )
+        if status == 200 and body and not is_antibot_challenge(status, body):
+            offs, ml = parse_declarative_marketplace_html(body, task, search_url, channel)
+            if offs:
+                return offs, []
+
+    # 3. Interactive browser fallback (if enabled) OR headless Chrome DOM fallback
+    if interactive_on and not spec.get("needs_interactive"):
+        ib_html, ib_status = _fetch_via_interactive_browser(search_url, channel)
+        if ib_html and ib_status == "OK":
+            offs, _ = parse_declarative_marketplace_html(ib_html, task, search_url, channel)
+            if offs:
+                return offs, []
+    elif use_chrome and chrome_path:
+        profile_dir = _resolve_chrome_profile_dir()
+        dom_html = _dump_dom_with_chrome(
+            search_url,
+            chrome_path,
+            timeout=max(timeout, 25.0),
+            user_data_dir=profile_dir,
+            virtual_time_budget_ms=6000,
+        )
+        if dom_html and not is_antibot_challenge(200, dom_html):
+            offs, _ = parse_declarative_marketplace_html(dom_html, task, search_url, channel)
+            if offs:
+                return offs, []
+
+    reason = "INTERACTIVE_BROWSER_RECOMMENDED" if spec.get("needs_interactive") else "ANTIBOT_OR_EMPTY"
+    return [], [
+        _make_manual_link(
+            task,
+            channel=channel,
+            route_country=spec["route_country"],
+            currency=spec["currency"],
+            reason_status=reason,
+            direct_search_url=search_url,
+        )
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Task Execution & Output Rendering
 # ---------------------------------------------------------------------------
 
@@ -3073,6 +3683,13 @@ CHANNEL_HARVESTERS = {
     ),
 }
 
+for _decl_ch in DECLARATIVE_MARKETPLACES:
+    CHANNEL_HARVESTERS[_decl_ch] = (
+        lambda t, q, use_chrome, chrome_path, timeout, max_pages=1, page_delay_sec=None, _ch=_decl_ch: harvest_declarative_marketplace(
+            t, q, _ch, use_chrome=use_chrome, chrome_path=chrome_path, timeout=timeout
+        )
+    )
+
 
 def _simplify_raw_query(raw_query: str) -> str:
     s = _sanitize_query(raw_query)
@@ -3092,7 +3709,10 @@ def _simplify_raw_query(raw_query: str) -> str:
 def _select_wide_scout_query(task: dict[str, Any], ch: str) -> str:
     """Pick at most 1 broad query for Phase-1 Wide-Scout mode for a given channel."""
     i18n = task.get("queries_i18n") or {}
-    if ch in ("idealo_de", "amazon_de"):
+    decl_spec = DECLARATIVE_MARKETPLACES.get(ch)
+    if decl_spec:
+        lang = str(decl_spec.get("lang") or "en")
+    elif ch in ("idealo_de", "amazon_de"):
         lang = "de"
     elif ch == "ceneo_pl":
         lang = "pl"
@@ -3103,14 +3723,14 @@ def _select_wide_scout_query(task: dict[str, Any], ch: str) -> str:
 
     if i18n.get(lang):
         return _sanitize_query(str(i18n[lang]))
-    if ch in ("idealo_de", "amazon_de", "ceneo_pl") and i18n.get("en"):
+    if (decl_spec or ch in ("idealo_de", "amazon_de", "ceneo_pl")) and i18n.get("en"):
         return _sanitize_query(str(i18n["en"]))
 
     channel_queries = task.get("channel_queries") or {}
     ch_specific = channel_queries.get(ch)
     sub_queries = task.get("search_queries") or []
 
-    if ch in ("idealo_de", "amazon_de", "ceneo_pl", "aliexpress"):
+    if decl_spec or ch in ("idealo_de", "amazon_de", "ceneo_pl", "aliexpress"):
         if isinstance(ch_specific, list) and ch_specific:
             return _sanitize_query(str(ch_specific[0]))
         if isinstance(ch_specific, str) and ch_specific.strip():
@@ -3153,6 +3773,9 @@ def run_task_harvest(
     def _query_for_channel(ch: str, explicit_q: Optional[str] = None) -> str:
         if explicit_q:
             return _sanitize_query(explicit_q)
+        decl_spec = DECLARATIVE_MARKETPLACES.get(ch)
+        if decl_spec:
+            return _select_query(task, lang=str(decl_spec.get("lang") or "en"), prefer_mpn=False)
         if ch in ("idealo_de", "amazon_de"):
             return _select_query(task, lang="de", prefer_mpn=bool(task.get("canonical_mpns")))
         if ch == "ceneo_pl":
@@ -3281,6 +3904,9 @@ def run_task_harvest(
         "expert_tiers": task.get("expert_tiers") or {},
         "tier_summary_uk": task.get("tier_summary_uk") or "",
         "channels": channels,
+        "short_label": task.get("short_label") or "",
+        "size_spec": task.get("size_spec") or {},
+        "deal_radar": bool(task.get("deal_radar", False)),
         "pages_requested": effective_max_pages,
         "wide_scout": bool(wide_scout),
         "offers": offers,
@@ -3310,6 +3936,10 @@ def detect_saved_page_channel(html_text: str, filename: str = "") -> str:
         return "idealo_de"
     if "ceneo.pl" in combined:
         return "ceneo_pl"
+    for decl_ch, spec in DECLARATIVE_MARKETPLACES.items():
+        markers = spec.get("domain_markers") or ()
+        if any(m in combined for m in markers):
+            return decl_ch
     return "unknown"
 
 
@@ -3459,6 +4089,11 @@ def parse_saved_pages_dir(saved_dir: Path) -> dict[str, Any]:
         elif ch == "rozetka":
             parsed_offers, parsed_ml = _parse_rozetka_saved_html(
                 html_text, task, f"https://rozetka.com.ua/ ({source_ref})"
+            )
+        elif ch in DECLARATIVE_MARKETPLACES:
+            spec = DECLARATIVE_MARKETPLACES[ch]
+            parsed_offers, parsed_ml = parse_declarative_marketplace_html(
+                html_text, task, f"{spec['base_url']}/ ({source_ref})", ch
             )
 
         for off in parsed_offers:
@@ -4345,6 +4980,12 @@ def parse_cli_args(
         default=False,
         help="Phase-1 Market Radar mode: execute at most 1 broad query per channel and 1 page",
     )
+    parser.add_argument(
+        "--interactive-browser",
+        action="store_true",
+        default=os.environ.get("OMNI_INTERACTIVE_BROWSER", "0").strip().lower() in ("1", "true", "yes", "on"),
+        help="Use local Chrome CDP / Playwright persistent window with human CAPTCHA pause (no manual Ctrl+S)",
+    )
     parser.add_argument("--self-test", action="store_true", help="Run offline parser sanity checks and exit")
     args = parser.parse_args(argv)
     args.pages = 1 if args.wide_scout else clamp_max_pages(args.pages)
@@ -4352,9 +4993,10 @@ def parse_cli_args(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    global _APIFY_LOW_BALANCE, _ACTIVE_CHROME_PROFILE
+    global _APIFY_LOW_BALANCE, _ACTIVE_CHROME_PROFILE, _INTERACTIVE_BROWSER_ENABLED
     script_dir = Path(__file__).resolve().parent
     args = parse_cli_args(argv, script_dir=script_dir)
+    _INTERACTIVE_BROWSER_ENABLED = bool(args.interactive_browser)
     raw_profile = (args.chrome_profile or "").strip()
     if raw_profile and _is_chrome_profile_locked(raw_profile):
         print(
