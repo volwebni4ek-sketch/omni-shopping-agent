@@ -1875,6 +1875,8 @@ class TelegramRelayDaemon:
             (r"^Unified\s+Memory\s+Mini-PC.*$", "AI Mini-PC 64–128GB"),
             (r"^Smart\s+Home\s*&\s*Server.*$", "SmartHome (SLZB-06)"),
             (r"^Wi-Fi\s+Mesh\s+система.*$", "Wi-Fi Mesh 2-pack"),
+            (r"^Потужний\s+одиночний\s+Wi-Fi\s+роутер\s+ASUS.*$", "Роутер ASUS (AiMesh/VPN)"),
+            (r"^Тонометр\s+OMRON\s+M7.*X7.*$", "Тонометр OMRON M7 / X7"),
             (r"^Тонометр\s+OMRON\s+M7.*$", "Тонометр OMRON M7"),
             (r"^Мультиметр.*$", "Мультиметр + кліщі"),
         )
