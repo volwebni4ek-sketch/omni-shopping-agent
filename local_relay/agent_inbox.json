@@ -7767,7 +7767,702 @@
         "power_mode": "AC_FULL",
         "notes": []
       }
+    },
+    {
+      "report_id": "REP-20261210171946-TASK-ROUTER-ASUS",
+      "created_at": "2026-12-10T17:19:46.789592+00:00",
+      "task_id": "TASK-ROUTER-ASUS",
+      "user_note": "(без коментаря)",
+      "last_run_summary": "✅ Оновлено ціни для 1 товар(ів) о 16:44 UTC (стор.: 2, 229с)",
+      "task_config": {
+        "task_id": "TASK-ROUTER-ASUS",
+        "raw_query": "Потужний одиночний Wi-Fi роутер ASUS (AiMesh + WireGuard VPN, 2.5G WAN, Wi-Fi 6/7)",
+        "category": "wifi_router",
+        "channels": [
+          "hotline",
+          "prom",
+          "rozetka",
+          "olx",
+          "amazon_de",
+          "idealo_de"
+        ],
+        "min_price_uah": 2400.0,
+        "max_budget_uah": 8500.0,
+        "target_price_uah": 5200.0,
+        "estimated_weight_kg": 1.3,
+        "customs_mode": "standard_150eur",
+        "allowed_conditions": [
+          "brand_new",
+          "open_box"
+        ],
+        "canonical_mpns": [
+          "RT-AX86U Pro",
+          "TUF-AX6000",
+          "TUF-AX4200",
+          "RT-AX59U",
+          "RT-BE58U",
+          "TUF-AX3000 V2",
+          "RT-AX58U V2"
+        ],
+        "queries_i18n": {
+          "uk": "роутер ASUS TUF-AX4200 TUF-AX6000 RT-AX86U Pro",
+          "en": "ASUS RT-AX86U Pro TUF-AX6000 TUF-AX4200 router",
+          "de": "ASUS TUF-AX4200 RT-AX86U Pro WLAN Router"
+        },
+        "search_queries": [
+          "ASUS RT-AX86U Pro",
+          "ASUS TUF-AX6000",
+          "ASUS TUF-AX4200",
+          "ASUS RT-AX59U",
+          "ASUS RT-BE58U"
+        ],
+        "channel_queries": {
+          "hotline": [
+            "ASUS RT-AX86U Pro",
+            "ASUS TUF-AX6000",
+            "ASUS TUF-AX4200",
+            "ASUS RT-AX59U",
+            "ASUS RT-BE58U"
+          ],
+          "prom": [
+            "ASUS TUF-AX4200",
+            "ASUS TUF-AX6000",
+            "ASUS RT-AX86U Pro",
+            "ASUS RT-AX59U",
+            "ASUS TUF-AX3000 V2"
+          ],
+          "rozetka": [
+            "маршрутизатор ASUS TUF-AX4200",
+            "маршрутизатор ASUS TUF-AX6000",
+            "маршрутизатор ASUS RT-AX86U Pro",
+            "маршрутизатор ASUS RT-AX59U",
+            "маршрутизатор ASUS RT-BE58U"
+          ],
+          "olx": [
+            "ASUS RT-AX86U",
+            "ASUS TUF-AX4200",
+            "ASUS TUF-AX6000",
+            "ASUS RT-AX58U"
+          ],
+          "amazon_de": [
+            "ASUS TUF-AX4200",
+            "ASUS TUF-AX6000",
+            "ASUS RT-AX86U Pro",
+            "ASUS RT-BE58U"
+          ],
+          "idealo_de": [
+            "ASUS TUF-AX4200",
+            "ASUS RT-AX86U Pro",
+            "ASUS TUF-AX6000"
+          ]
+        },
+        "must_include_any": [
+          "asus",
+          "rt-",
+          "tuf-"
+        ],
+        "exclude_keywords": [
+          "USB-AX",
+          "PCE-AX",
+          "RP-AX",
+          "репітер",
+          "repeater",
+          "кронштейн",
+          "кріплення",
+          "mount",
+          "bracket",
+          "блок живлення",
+          "power supply",
+          "adapter",
+          "антена",
+          "antenna"
+        ],
+        "expert_tiers": {
+          "S": [
+            {
+              "name": "ASUS RT-AX86U Pro",
+              "pattern": "\\brt-?ax86u\\s*pro\\b",
+              "score": 95.0,
+              "summary_uk": "Флагман ASUS: 4-ядерний 2.0 ГГц, 2.5G порт, найдальше покриття 5 ГГц і AiMesh"
+            },
+            {
+              "name": "ASUS TUF-AX6000",
+              "pattern": "\\btuf-?ax6000\\b",
+              "score": 92.0,
+              "summary_uk": "2× 2.5G порти (WAN+LAN), 6 антенових каналів 4×4, WireGuard без гальм"
+            },
+            {
+              "name": "ASUS RT-BE86U / RT-BE58U",
+              "pattern": "\\brt-?be(?:86u|58u)\\b",
+              "score": 90.0,
+              "summary_uk": "Нове покоління Wi-Fi 7 + AiMesh + 2.5G WAN"
+            }
+          ],
+          "A": [
+            {
+              "name": "ASUS TUF-AX4200",
+              "pattern": "\\btuf-?ax4200\\b",
+              "score": 87.0,
+              "summary_uk": "Хіт ціна/потужність: 2.5G WAN, потужні підсилювачі 5 ГГц, WireGuard + AiMesh"
+            },
+            {
+              "name": "ASUS RT-AX59U",
+              "pattern": "\\brt-?ax59u\\b",
+              "score": 84.0,
+              "summary_uk": "Компактний вертикальний корпус для полиці, потужний Wi-Fi 6 + AiMesh"
+            },
+            {
+              "name": "ASUS TUF-AX3000 V2",
+              "pattern": "\\btuf-?ax3000\\s*v2\\b",
+              "score": 83.0,
+              "summary_uk": "Перевірений 2.5G WAN + міцний сигнал для 2–3 кімнат"
+            },
+            {
+              "name": "ASUS RT-AX58U V2",
+              "pattern": "\\brt-?ax58u\\b",
+              "score": 81.0,
+              "summary_uk": "Класика AiMesh + OpenVPN/WireGuard за помірну ціну"
+            }
+          ],
+          "B": [
+            {
+              "name": "ASUS RT-AX57 / RT-AX53U",
+              "pattern": "\\brt-?ax5[37]u?\\b",
+              "score": 73.0,
+              "summary_uk": "Бюджетний вхід у ASUS AiMesh без 2.5G портів"
+            }
+          ]
+        },
+        "tier_summary_uk": "🏆 S-клас (~6 000–8 500 ₴): ASUS RT-AX86U Pro, TUF-AX6000, RT-BE86U/RT-BE58U (2.5G + максимальна дальність і CPU під VPN)\n🥇 A-клас (~3 600–5 800 ₴ / €90–130 в ЄС): ASUS TUF-AX4200, RT-AX59U, TUF-AX3000 V2, RT-AX58U V2 (ідеальна база AiMesh)\n🥈 B-клас (~2 400–3 500 ₴): ASUS RT-AX57 / RT-AX53U (простіший CPU, без 2.5G)",
+        "next_tier_benefit_uk": "Один потужний роутер ASUS (TUF-AX4200 або RT-AX86U Pro) закриває більшість квартир до 80–100 м², а за потреби розширюється другим вузлом ASUS через AiMesh по кабелю або повітрю.",
+        "short_label": "Роутер ASUS (AiMesh/VPN)"
+      },
+      "total_offers": 56,
+      "channel_counts": {
+        "prom": 46,
+        "rozetka": 8,
+        "idealo_de": 2
+      },
+      "models_summary": [
+        {
+          "canonical_id": "prod_asus_rtax1800u",
+          "display_name": "ASUS RT-AX1800U",
+          "offers_count": 2,
+          "min_landed_uah": 3663.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtbe3600e",
+          "display_name": "ASUS RT-BE3600E",
+          "offers_count": 7,
+          "min_landed_uah": 4028.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtax52",
+          "display_name": "ASUS RT-AX52",
+          "offers_count": 2,
+          "min_landed_uah": 4060.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtbe50",
+          "display_name": "ASUS RT-BE50",
+          "offers_count": 8,
+          "min_landed_uah": 4141.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtax53u",
+          "display_name": "ASUS RT-AX53U",
+          "offers_count": 4,
+          "min_landed_uah": 4573.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_ax4200",
+          "display_name": "ASUS AX4200",
+          "offers_count": 5,
+          "min_landed_uah": 4599.0,
+          "channels": [
+            "idealo_de",
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_tufax4200",
+          "display_name": "ASUS TUF-AX4200",
+          "offers_count": 4,
+          "min_landed_uah": 4879.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtax50",
+          "display_name": "ASUS RT-AX50",
+          "offers_count": 1,
+          "min_landed_uah": 5370.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtbe58u",
+          "display_name": "ASUS RT-BE58U",
+          "offers_count": 20,
+          "min_landed_uah": 5551.0,
+          "channels": [
+            "prom",
+            "rozetka"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtax82u",
+          "display_name": "ASUS RT-AX82U",
+          "offers_count": 1,
+          "min_landed_uah": 5680.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_rtax57",
+          "display_name": "ASUS RT-AX57",
+          "offers_count": 1,
+          "min_landed_uah": 5770.0,
+          "channels": [
+            "prom"
+          ]
+        },
+        {
+          "canonical_id": "prod_asus_ax6000",
+          "display_name": "ASUS AX6000",
+          "offers_count": 1,
+          "min_landed_uah": 6019.0,
+          "channels": [
+            "prom"
+          ]
+        }
+      ],
+      "top_15_offers": [
+        {
+          "offer_id": "prom_5299188493903513330",
+          "canonical_id": "prod_asus_tufax4200",
+          "channel": "prom",
+          "title": "ASUS Маршрутизатор TUF-AX4200 4xGE LAN 2,5xGE WAN 1xUSB3.2 MU-MIMO OFDMA MESH gaming",
+          "price_raw": 4809.0,
+          "currency": "UAH",
+          "landed_uah": 4879.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m5299188493903513330-asus-marshrutizator-tuf.html?p=1862843483"
+        },
+        {
+          "offer_id": "prom_5819017063634024199",
+          "canonical_id": "prod_asus_ax4200",
+          "channel": "prom",
+          "title": "Бездротовий маршрутизатор Asus TUF Gaming AX4200 (TUF-AX4200) (90IG07Q0-MO3100)",
+          "price_raw": 4529.0,
+          "currency": "UAH",
+          "landed_uah": 4599.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m5819017063634024199-bezdrotovij-marshrutizator-asus.html?p=2477262831"
+        },
+        {
+          "offer_id": "rozetka_486126779",
+          "canonical_id": "prod_asus_rtbe58u",
+          "channel": "rozetka",
+          "title": "Маршрутизатор ASUS RT-BE58U V2 (90IG0A70-MO9C00)",
+          "price_raw": 5551.0,
+          "currency": "UAH",
+          "landed_uah": 5551.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://rozetka.com.ua/ua/asus-90ig0910-mo3c00/p486126779/"
+        },
+        {
+          "offer_id": "prom_a3f4b1d8a6_4",
+          "canonical_id": "prod_asus_tufax4200",
+          "channel": "prom",
+          "title": "ASUS Маршрутизатор TUF-AX4200 AX4200, 4xGE LAN, 2,5xGE WAN, 1xUSB3.2, MESH EU-UK",
+          "price_raw": 5409.0,
+          "currency": "UAH",
+          "landed_uah": 5479.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-8660116690974922135-asus-marshrutizator-tuf.html?p=2287806390"
+        },
+        {
+          "offer_id": "prom_7565309836806430728",
+          "canonical_id": "prod_asus_rtax53u",
+          "channel": "prom",
+          "title": "Бездротовий маршрутизатор (роутер) Asus RT-AX53U",
+          "price_raw": 4503.0,
+          "currency": "UAH",
+          "landed_uah": 4573.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m7565309836806430728-besprovodnoj-marshrutizator-router.html?p=3177096413"
+        },
+        {
+          "offer_id": "prom_1532394136236659859",
+          "canonical_id": "prod_asus_rtbe58u",
+          "channel": "prom",
+          "title": "Маршрутизатор ASUS RT-BE58U V2 (90IG0A70-MO9C00)",
+          "price_raw": 6088.0,
+          "currency": "UAH",
+          "landed_uah": 6158.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m1532394136236659859-marshrutizator-asus-be58u.html"
+        },
+        {
+          "offer_id": "rozetka_645619001",
+          "canonical_id": "prod_asus_rtbe58u",
+          "channel": "rozetka",
+          "title": "Маршрутизатор ASUS Rt-Be58U Wi-Fi 7 BE3600 Чорний (102600791)",
+          "price_raw": 5991.0,
+          "currency": "UAH",
+          "landed_uah": 5991.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://rozetka.com.ua/ua/645619001/p645619001/"
+        },
+        {
+          "offer_id": "prom_6215250858705679237",
+          "canonical_id": "prod_asus_rtax53u",
+          "channel": "prom",
+          "title": "Роутер ASUS RT-AX53U Wi-Fi 6 AX1800 Dual-band Gigabit Ethernet (90IG06P0-MO3500)",
+          "price_raw": 5300.0,
+          "currency": "UAH",
+          "landed_uah": 5370.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m6215250858705679237-router-asus-ax53u.html"
+        },
+        {
+          "offer_id": "prom_1795290281326244894",
+          "canonical_id": "prod_asus_rtax52",
+          "channel": "prom",
+          "title": "Роутер ASUS RT-AX52 Wi-Fi 6 AX1800 Dual-Band Gigabit Ethernet (90IG08T0-MU2H00)",
+          "price_raw": 3990.0,
+          "currency": "UAH",
+          "landed_uah": 4060.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m1795290281326244894-router-asus-ax52.html?p=3274821998"
+        },
+        {
+          "offer_id": "prom_5262890ddb_2",
+          "canonical_id": "prod_asus_rtax1800u",
+          "channel": "prom",
+          "title": "Маршрутизатор Asus RT-AX1800U Wi-Fi 6 dual band 1800 Мбіт/с",
+          "price_raw": 3593.0,
+          "currency": "UAH",
+          "landed_uah": 3663.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-7741987057237168055-marshrutizator-asus-ax1800u.html?p=3177096453"
+        },
+        {
+          "offer_id": "prom_9176062490414976867",
+          "canonical_id": "prod_asus_ax6000",
+          "channel": "prom",
+          "title": "Бездротовий маршрутизатор Asus TUF Gaming AX6000 (TUF-AX6000)",
+          "price_raw": 5949.0,
+          "currency": "UAH",
+          "landed_uah": 6019.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m9176062490414976867-bezdrotovij-marshrutizator-asus.html?p=2371337785"
+        },
+        {
+          "offer_id": "prom_4f8a411454_14",
+          "canonical_id": "prod_asus_rtax57",
+          "channel": "prom",
+          "title": "Роутер ASUS RT-AX57 Go, Wi-Fi 6, білий (90IG08N0-MU9C00)",
+          "price_raw": 5700.0,
+          "currency": "UAH",
+          "landed_uah": 5770.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-7551211500314295380-router-asus-ax57.html"
+        },
+        {
+          "offer_id": "prom_6344593310824368891",
+          "canonical_id": "prod_asus_rtbe58u",
+          "channel": "prom",
+          "title": "Бездротовий маршрутизатор Asus RT-BE58U V2 (90IG0A70-MO9C00)",
+          "price_raw": 6200.0,
+          "currency": "UAH",
+          "landed_uah": 6270.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m6344593310824368891-besprovodnoj-marshrutizator-asus.html"
+        },
+        {
+          "offer_id": "prom_6017179665947598986",
+          "canonical_id": "prod_asus_rtbe58u",
+          "channel": "prom",
+          "title": "Роутер ASUS RT-BE58U V2 Wi-Fi 7, чорний",
+          "price_raw": 6642.0,
+          "currency": "UAH",
+          "landed_uah": 6712.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m6017179665947598986-router-asus-be58u.html"
+        },
+        {
+          "offer_id": "prom_a64f3f6d0a_1",
+          "canonical_id": "prod_asus_rtbe3600e",
+          "channel": "prom",
+          "title": "Маршрутизатор ASUS RT-BE3600E (90IG09U0-MO3S10)",
+          "price_raw": 3958.0,
+          "currency": "UAH",
+          "landed_uah": 4028.0,
+          "origin_shipping_uah": 0.0,
+          "shipping_estimated": false,
+          "customs_uah": 0.0,
+          "url": "https://prom.ua/ua/m-844295555809145187-marshrutizator-asus-be3600e.html?p=3220461941"
+        }
+      ],
+      "manual_links": [
+        {
+          "channel": "hotline",
+          "reason_status": "SPA_UNHYDRATED_EMPTY",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=ASUS%20TUF-AX6000"
+        },
+        {
+          "channel": "hotline",
+          "reason_status": "SPA_UNHYDRATED_EMPTY",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=ASUS%20RT-BE86U%20/%20RT-BE58U"
+        },
+        {
+          "channel": "hotline",
+          "reason_status": "SPA_UNHYDRATED_EMPTY",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=ASUS%20TUF-AX4200"
+        },
+        {
+          "channel": "hotline",
+          "reason_status": "SPA_UNHYDRATED_EMPTY",
+          "direct_search_url": "https://hotline.ua/ua/sr/?q=ASUS%20RT-AX58U%20V2"
+        },
+        {
+          "channel": "rozetka",
+          "reason_status": "EMPTY_API_RESULT",
+          "direct_search_url": "https://rozetka.com.ua/ua/search/?text=ASUS%20RT-BE86U%20/%20RT-BE58U&seller=rozetka"
+        },
+        {
+          "channel": "olx",
+          "reason_status": "ANTIBOT_HTTP_403",
+          "direct_search_url": "https://www.olx.ua/uk/list/q-ASUS-TUF-AX6000/"
+        },
+        {
+          "channel": "olx",
+          "reason_status": "ANTIBOT_HTTP_403",
+          "direct_search_url": "https://www.olx.ua/uk/list/q-ASUS-RT-BE86U-RT-BE58U/"
+        },
+        {
+          "channel": "olx",
+          "reason_status": "ANTIBOT_HTTP_403",
+          "direct_search_url": "https://www.olx.ua/uk/list/q-ASUS-TUF-AX4200/"
+        },
+        {
+          "channel": "olx",
+          "reason_status": "ANTIBOT_HTTP_403",
+          "direct_search_url": "https://www.olx.ua/uk/list/q-ASUS-RT-AX58U-V2/"
+        },
+        {
+          "channel": "amazon_de",
+          "reason_status": "EMPTY_DOM_OR_CAPTCHA",
+          "direct_search_url": "https://www.amazon.de/s?k=ASUS+TUF-AX6000"
+        }
+      ],
+      "purchases_logged": 10,
+      "pipeline_funnel": {
+        "run_id": "aa8a37cbc2fe",
+        "timestamp_utc": "2026-12-10T16:47:52.323294+00:00",
+        "task_id": "TASK-ROUTER-ASUS",
+        "raw_query": "Потужний одиночний Wi-Fi роутер ASUS (AiMesh + WireGuard VPN, 2.5G WAN, Wi-Fi 6/7)",
+        "timings_sec": {
+          "panel_a_s": 101.36,
+          "panel_b_s": 84.02,
+          "vision_s": 0.0,
+          "total_ingest_s": 186.05
+        },
+        "channels": {
+          "prom": {
+            "raw": 71,
+            "after_category": 70,
+            "after_device": 70,
+            "after_excludes": 68,
+            "after_price_bounds": 60,
+            "after_panel_a_jury": 57,
+            "after_panel_b_risk": 57,
+            "after_vision_gate": 57,
+            "final_ranked": 46,
+            "drop_reasons": {
+              "min_floor<2400": 3,
+              "max_ceiling": 5,
+              "hard_exclude": 2,
+              "category_guard:wifi_router": 1,
+              "jury:HARD_DEVICE_VETO": 3,
+              "funnel:Недопустимий стан товару: used_good": 4,
+              "funnel:Завищена ціна (14169 ₴ > межі IQR 13358 ₴ за ная": 1,
+              "funnel:Завищена ціна (17402 ₴ > межі IQR 13358 ₴ за ная": 1,
+              "funnel:Завищена ціна (15831 ₴ > межі IQR 13358 ₴ за ная": 1,
+              "funnel:Завищена ціна (13750 ₴ > межі IQR 13358 ₴ за ная": 1,
+              "funnel:Завищена ціна (13466 ₴ > межі IQR 13358 ₴ за ная": 1,
+              "funnel:Завищена ціна (14459 ₴ > межі IQR 13358 ₴ за ная": 1,
+              "funnel:Завищена ціна (17170 ₴ > межі IQR 13358 ₴ за ная": 1
+            },
+            "drop_samples": {
+              "min_floor<2400": [
+                "Wi-Fi роутер Asus TUF Gaming TUF-AX6000 No 26220905",
+                "Wi-Fi роутер Asus RT-AC58U No 24260913",
+                "Маршрутизатор ASUS RT-AC1200 v2 RT-AC1200 newyork"
+              ],
+              "max_ceiling": [
+                "Маршрутизатор ASUS TUF Gaming AX6000 Wi-Fi 6 6000 Мбит/з",
+                "Маршрутизатор ASUS TUF-AX4200 WiFi 6 дворівневий",
+                "Маршрутизатор Router ASUS RT-AX58U (90IG04Q0-MO3R10)"
+              ],
+              "hard_exclude": [
+                "Кріплення на стіну для роутера ASUS TUF Gaming AX: Кронштейн на стіну",
+                "Блок живлення 19V для роутера Asus Router RT-AC88U, AC3100, RT-AC87U, RT-AX92U, RT-AC5300,"
+              ],
+              "category_guard:wifi_router": [
+                "Батарея ASUS A83SM A83SV A83TA A83TK A83U A84SJ K43BR K43BY K43E K43SA K43SD K43SJ 14.4V 2"
+              ],
+              "jury:HARD_DEVICE_VETO": [
+                "Маршрутизатор ASUS RT-AX88U Pro",
+                "Маршрутизатор Asus RT-AX88U PRO Wi-Fi 6 AX6000 чорний",
+                "Маршрутизатор Asus RT-AX88U PRO Wi-Fi 6 AX6000 (RTAX88UPRO)"
+              ],
+              "funnel:Недопустимий стан товару: used_good": [
+                "Бездротовий маршрутизатор ASUS TUF Gaming TUF-AX6000 Dual-Band Wi-Fi 6 Чорний Б/В",
+                "Двохдіапазонний маршрутизатор ASUS RT-BE88U WiFi 7 4 ядра 2.6 ГГц Б/В",
+                "Маршрутизатор ASUS RT-AX82U V2 / AX5400 / WiFi6 / 5378 Мбіт/с / Чорний Б/В"
+              ],
+              "funnel:Завищена ціна (14169 ₴ > межі IQR 13358 ₴ за ная": [
+                "Маршрутизатор ASUS RT-BE92U (90IG0950-MO9A0V)"
+              ],
+              "funnel:Завищена ціна (17402 ₴ > межі IQR 13358 ₴ за ная": [
+                "Бездротовий маршрутизатор ASUS RT-BE82U Wi-Fi 7 BE6500 2.4/5 ГГц 5×2.5G Ethernet"
+              ],
+              "funnel:Завищена ціна (15831 ₴ > межі IQR 13358 ₴ за ная": [
+                "Маршрутизатор RT-BE86U BE6800, 3x2.5GE LAN, 1x2.5GE LAN/WAN, 1x10GE LAN/WAN, 1xUSB3.2, 1xU"
+              ],
+              "funnel:Завищена ціна (13750 ₴ > межі IQR 13358 ₴ за ная": [
+                "Маршрутизатор ASUS RT-AX58U (90IG04Q0-MO3R10)"
+              ],
+              "funnel:Завищена ціна (13466 ₴ > межі IQR 13358 ₴ за ная": [
+                "Маршрутизатор ASUS RT-BE92U (90IG0950-MO9A0V) (m726482)"
+              ],
+              "funnel:Завищена ціна (14459 ₴ > межі IQR 13358 ₴ за ная": [
+                "Маршрутизатор ASUS RT-BE86U (90IG08W0-MO9A0V)"
+              ],
+              "funnel:Завищена ціна (17170 ₴ > межі IQR 13358 ₴ за ная": [
+                "Маршрутизатор ASUS RT-BE58U 802.11be (Wi-Fi 7) (наЗамовлення)"
+              ]
+            }
+          },
+          "rozetka": {
+            "raw": 19,
+            "after_category": 19,
+            "after_device": 19,
+            "after_excludes": 19,
+            "after_price_bounds": 19,
+            "after_panel_a_jury": 19,
+            "after_panel_b_risk": 19,
+            "after_vision_gate": 19,
+            "final_ranked": 8,
+            "drop_reasons": {
+              "funnel:Немає в наявності або некоректна ціна": 11
+            },
+            "drop_samples": {
+              "funnel:Немає в наявності або некоректна ціна": [
+                "Бездротовий маршрутизатор Asus TUF Gaming TUF-AX6000",
+                "Бездротовий маршрутизатор Asus TUF Gaming AX4200(90IG07Q0-MO3100)",
+                "Маршрутизатор ASUS TUF-AX4200 (90IG07Q0-MU9100)"
+              ]
+            }
+          },
+          "idealo_de": {
+            "raw": 5,
+            "after_category": 3,
+            "after_device": 3,
+            "after_excludes": 3,
+            "after_price_bounds": 3,
+            "after_panel_a_jury": 2,
+            "after_panel_b_risk": 2,
+            "after_vision_gate": 2,
+            "final_ranked": 2,
+            "drop_reasons": {
+              "category_guard:wifi_router": 2,
+              "jury:HARD_DEVICE_VETO": 1
+            },
+            "drop_samples": {
+              "category_guard:wifi_router": [
+                "ASUS RT-AC86U",
+                "ASUS 4G-AC86U"
+              ],
+              "jury:HARD_DEVICE_VETO": [
+                "ASUS RT-AX86U Pro"
+              ]
+            }
+          }
+        },
+        "vision_gate_status": "PAUSED_BATTERY",
+        "power_mode": "BATTERY_ECO",
+        "notes": []
+      },
+      "harvester_log_tail": [
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[chrome-lock] WARNING: Chrome profile 'C:\\omni-shopping-agent\\data\\chrome_profile' is locked by an open Chrome window — skipping profile to avoid lock conflict.",
+        "[apify] Balance: $2.32 / $5.00 remaining (used $2.68, resets 2026-12-18)",
+        "[relay] Local browser for DOM dump: C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (profile: C:\\omni-shopping-agent\\data\\chrome_profile)",
+        "[relay] Harvesting TASK-ROUTER-ASUS: Потужний одиночний Wi-Fi роутер ASUS (AiMesh + WireGuard VPN, 2.5G WAN, Wi-Fi 6/7) ...",
+        "[relay]   -> 82 direct offers, 17 manual check link(s).",
+        "[verifier] TASK-ROUTER-ASUS: 65/82 verified (79.3% OK) | Link Bank reused: 13",
+        "[relay] Saved JSON: local_relay\\output\\latest_relay_result.json",
+        "[relay] Saved Link Bank: local_relay\\output\\link_bank.json",
+        "[relay] Saved Markdown: local_relay\\output\\COPY_TO_ANTIGRAVITY.md",
+        "[relay] Saved HTML Catalog: local_relay\\output\\CATALOG_REPORT.html (+1 per-task reports)"
+      ]
     }
   ],
-  "updated_at": "2026-12-06T11:32:47.598944+00:00"
+  "updated_at": "2026-12-10T17:19:46.792858+00:00"
 }

@@ -103,6 +103,16 @@
       "notes": "Замовлено на AliExpress за $30 (~1 274 ₴ проти 1 900–2 000 ₴ в Україні)."
     },
     {
+      "purchase_id": "PUR-20261209-MIDI-MVAVE37",
+      "purchased_at": "2026-12-09T18:47:28.701477+00:00",
+      "task_id": "TASK-MIDI-SYNTH",
+      "model": "M-VAVE SMK-37 / SCM-37",
+      "title": "MIDI-клавіатура M-VAVE SMK-37 / SCM-37 (37 клавіш, BT/USB)",
+      "channel": "temu",
+      "decision": "BOUGHT",
+      "notes": "Куплено на Temu (підтверджено користувачем у чаті)."
+    },
+    {
       "purchase_id": "PUR-202612042153-rozetka_63",
       "purchased_at": "2026-12-04T21:53:24.401750+00:00",
       "offer_id": "rozetka_635341694",
