@@ -452,3 +452,36 @@ def test_wardrobe_tasks_and_cdp_launcher_config() -> None:
     bat_txt = bat_raw.decode("utf-8")
     assert "--remote-debugging-port=9222" in bat_txt
     assert "temu.com" in bat_txt and "zalando.de" in bat_txt and "bergfreunde.de" in bat_txt
+
+
+def test_channel_timeout_is_isolated_and_does_not_crash_harvest(monkeypatch: pytest.MonkeyPatch) -> None:
+    relay = _load_relay()
+    monkeypatch.setattr(relay, "_INTERACTIVE_BROWSER_ENABLED", False)
+
+    ok_html = (
+        '<html><script type="application/ld+json">'
+        '{"@type":"Product","name":"Edwin Selvedge Straight Jeans W32 L30",'
+        '"url":"https://www.bergfreunde.de/edwin-jeans-w32/","offers":{"price":"79.00","priceCurrency":"EUR"}}'
+        "</script></html>"
+    )
+
+    def _fake_http(url: str, **_kw: Any) -> tuple[int, str, str]:
+        if "bestsecret.com" in url:
+            raise TimeoutError("The read operation timed out")
+        return 200, ok_html, url
+
+    monkeypatch.setattr(relay, "http_get", _fake_http)
+
+    res = relay.run_task_harvest(
+        {
+            "task_id": "T-ISO",
+            "raw_query": "Edwin Selvedge W32",
+            "channels": ["bestsecret", "bergfreunde_de"],
+        },
+        wide_scout=True,
+        max_workers=2,
+    )
+    assert len(res["offers"]) == 1
+    assert res["offers"][0]["channel"] == "bergfreunde_de"
+    assert res["channel_summary"]["bergfreunde_de"]["status"] == "VERIFIED"
+    assert res["channel_summary"]["bestsecret"]["status"] == "MANUAL_CHECK_LINK"

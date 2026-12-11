@@ -3607,16 +3607,22 @@ def harvest_declarative_marketplace(
                 return offs, []
 
     # 2. Clean HTTP fetch (fast, zero-browser overhead for Bergfreunde/Modivo/Eobuwie/Answear/AboutYou/YOOX)
+    http_err_reason = ""
     if not html_body:
-        status, body, _ = http_get(
-            search_url,
-            timeout=timeout,
-            headers={"Accept-Language": "de-DE,de;q=0.9,pl;q=0.8,en;q=0.7"},
-        )
-        if status == 200 and body and not is_antibot_challenge(status, body):
-            offs, ml = parse_declarative_marketplace_html(body, task, search_url, channel)
-            if offs:
-                return offs, []
+        http_timeout = min(float(timeout), 8.0) if spec.get("needs_interactive") else float(timeout)
+        try:
+            status, body, _ = http_get(
+                search_url,
+                timeout=http_timeout,
+                headers={"Accept-Language": "de-DE,de;q=0.9,pl;q=0.8,en;q=0.7"},
+            )
+            if status == 200 and body and not is_antibot_challenge(status, body):
+                offs, ml = parse_declarative_marketplace_html(body, task, search_url, channel)
+                if offs:
+                    return offs, []
+        except Exception as exc:
+            err_s = f"{type(exc).__name__}: {exc}".lower()
+            http_err_reason = "HTTP_TIMEOUT" if ("timeout" in err_s or "timed out" in err_s) else "HTTP_ERROR"
 
     # 3. Interactive browser fallback (if enabled) OR headless Chrome DOM fallback
     if interactive_on and not spec.get("needs_interactive"):
@@ -3626,20 +3632,27 @@ def harvest_declarative_marketplace(
             if offs:
                 return offs, []
     elif use_chrome and chrome_path:
-        profile_dir = _resolve_chrome_profile_dir()
-        dom_html = _dump_dom_with_chrome(
-            search_url,
-            chrome_path,
-            timeout=max(timeout, 25.0),
-            user_data_dir=profile_dir,
-            virtual_time_budget_ms=6000,
-        )
-        if dom_html and not is_antibot_challenge(200, dom_html):
-            offs, _ = parse_declarative_marketplace_html(dom_html, task, search_url, channel)
-            if offs:
-                return offs, []
+        try:
+            profile_dir = _resolve_chrome_profile_dir()
+            dom_html = _dump_dom_with_chrome(
+                search_url,
+                chrome_path,
+                timeout=max(timeout, 25.0),
+                user_data_dir=profile_dir,
+                virtual_time_budget_ms=6000,
+            )
+            if dom_html and not is_antibot_challenge(200, dom_html):
+                offs, _ = parse_declarative_marketplace_html(dom_html, task, search_url, channel)
+                if offs:
+                    return offs, []
+        except Exception:
+            pass
 
-    reason = "INTERACTIVE_BROWSER_RECOMMENDED" if spec.get("needs_interactive") else "ANTIBOT_OR_EMPTY"
+    reason = (
+        "INTERACTIVE_BROWSER_RECOMMENDED"
+        if spec.get("needs_interactive")
+        else (http_err_reason or "ANTIBOT_OR_EMPTY")
+    )
     return [], [
         _make_manual_link(
             task,
@@ -3830,17 +3843,41 @@ def run_task_harvest(
         ch, q = job
         fn = CHANNEL_HARVESTERS[ch]
         lock = _ch_locks.get(ch)
-        if lock is not None:
-            with lock:
-                elapsed = time.time() - _ch_last_ts.get(ch, 0.0)
-                if _ch_last_ts.get(ch, 0.0) > 0.0 and elapsed < 2.5:
-                    if page_delay_sec is None or page_delay_sec > 0:
-                        time.sleep(2.5 - elapsed)
-                offs, mls = fn(task, q, use_chrome, chrome_path, timeout, effective_max_pages, page_delay_sec)
-                _ch_last_ts[ch] = time.time()
-                return ch, offs, mls
-        offs, mls = fn(task, q, use_chrome, chrome_path, timeout, effective_max_pages, page_delay_sec)
-        return ch, offs, mls
+        try:
+            if lock is not None:
+                with lock:
+                    elapsed = time.time() - _ch_last_ts.get(ch, 0.0)
+                    if _ch_last_ts.get(ch, 0.0) > 0.0 and elapsed < 2.5:
+                        if page_delay_sec is None or page_delay_sec > 0:
+                            time.sleep(2.5 - elapsed)
+                    offs, mls = fn(task, q, use_chrome, chrome_path, timeout, effective_max_pages, page_delay_sec)
+                    _ch_last_ts[ch] = time.time()
+                    return ch, offs, mls
+            offs, mls = fn(task, q, use_chrome, chrome_path, timeout, effective_max_pages, page_delay_sec)
+            return ch, offs, mls
+        except Exception as exc:
+            err_s = f"{type(exc).__name__}: {exc}"
+            print(f"[relay] WARNING: channel={ch} query={q!r} failed ({err_s}) — isolating error.", file=sys.stderr)
+            low_e = err_s.lower()
+            reason = "HTTP_TIMEOUT" if ("timeout" in low_e or "timed out" in low_e) else "CHANNEL_NETWORK_ERROR"
+            decl = DECLARATIVE_MARKETPLACES.get(ch)
+            route = decl["route_country"] if decl else ("DE" if ch.endswith("_de") else ("PL" if ch.endswith("_pl") else "UA"))
+            cur = decl["currency"] if decl else ("EUR" if route == "DE" else ("PLN" if route == "PL" else "UAH"))
+            search_u = (
+                decl["search_template"].format(q=urllib.parse.quote_plus(q))
+                if decl
+                else f"https://www.google.com/search?q={urllib.parse.quote_plus(f'{ch} {q}')}"
+            )
+            return ch, [], [
+                _make_manual_link(
+                    task,
+                    channel=ch,
+                    route_country=route,
+                    currency=cur,
+                    reason_status=reason,
+                    direct_search_url=search_u,
+                )
+            ]
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(jobs) or 1))) as pool:
         for ch, offs, mls in pool.map(_run_job, jobs):
